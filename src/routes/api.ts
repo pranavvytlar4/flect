@@ -1,0 +1,454 @@
+import { Router, type NextFunction, type Request, type Response } from 'express';
+import type { AppConfig } from '../config';
+import {
+  createSessionToken,
+  decryptToken,
+  encryptToken,
+  parseCookies,
+  timingSafeStringEqual,
+  verifySessionToken,
+} from '../crypto';
+import { toPublicAccount, type AutomationStore } from '../db';
+import type { InstagramApiClient } from '../services/instagramApi';
+import { matchRule, validateRuleInput } from '../services/ruleEngine';
+import { getValidAccountToken } from '../services/tokenRefresher';
+import type { QuickReplyOption, RuleMatchType } from '../types';
+
+interface AuthContext {
+  role: 'admin' | 'user';
+  allowedAccountIds: Set<string> | null;
+}
+
+interface AuthenticatedRequest extends Request {
+  auth?: AuthContext;
+}
+
+const VALID_MATCH_TYPES = new Set<RuleMatchType>(['exact', 'contains', 'starts_with', 'regex']);
+
+function parseKeywords(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    return raw.map((item) => String(item).trim()).filter(Boolean);
+  }
+  if (typeof raw === 'string') {
+    return raw
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+  return [];
+}
+
+function parseQuickReplies(raw: unknown): QuickReplyOption[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((item) => {
+      if (!item || typeof item !== 'object') return null;
+      const obj = item as Record<string, unknown>;
+      const title = typeof obj.title === 'string' ? obj.title.trim() : '';
+      const payload = typeof obj.payload === 'string' ? obj.payload.trim() : title;
+      if (!title) return null;
+      return { title, payload };
+    })
+    .filter((item): item is QuickReplyOption => item !== null)
+    .slice(0, 13);
+}
+
+export function createApiRouter(deps: {
+  config: AppConfig;
+  store: AutomationStore;
+  igApi: InstagramApiClient;
+  encryptionKey: Buffer | null;
+}): Router {
+  const router = Router();
+  const { config, store, igApi, encryptionKey } = deps;
+
+  function clearSessionCookie(res: Response): void {
+    const isHttps = config.publicBaseUrl.startsWith('https://');
+    res.setHeader(
+      'Set-Cookie',
+      `ig_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${isHttps ? '; Secure' : ''}`
+    );
+  }
+
+  router.post('/auth/logout', (_req: Request, res: Response) => {
+    clearSessionCookie(res);
+    res.json({ ok: true });
+  });
+
+  function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
+    const headerKey = req.header('x-api-key');
+    const authHeader = req.header('authorization');
+    const bearerKey =
+      authHeader && authHeader.toLowerCase().startsWith('bearer ')
+        ? authHeader.slice(7).trim()
+        : '';
+
+    const providedKey = headerKey || bearerKey;
+    if (providedKey) {
+      if (!config.adminApiKey) {
+        res.status(503).json({
+          error: 'ADMIN_API_KEY is not configured. Set it in .env before using API key auth.',
+        });
+        return;
+      }
+      if (timingSafeStringEqual(providedKey, config.adminApiKey)) {
+        req.auth = { role: 'admin', allowedAccountIds: null };
+        next();
+        return;
+      }
+      res.status(401).json({ error: 'Unauthorized: invalid API key.' });
+      return;
+    }
+
+    const cookies = parseCookies(req.headers.cookie);
+    const session = verifySessionToken(cookies.ig_session ?? '', config.oauthStateSecret);
+    if (session && session.accountIds.length > 0) {
+      req.auth = { role: 'user', allowedAccountIds: new Set(session.accountIds) };
+      next();
+      return;
+    }
+
+    res.status(401).json({
+      error: 'Unauthorized: connect with Instagram or provide a valid Admin API Key.',
+    });
+  }
+
+  router.use(requireAuth);
+
+  router.param('id', (req: AuthenticatedRequest, res: Response, next: NextFunction, id: string) => {
+    if (req.auth?.role === 'user' && !req.auth.allowedAccountIds?.has(id)) {
+      res.status(403).json({ error: 'Forbidden: you do not have access to this account.' });
+      return;
+    }
+    next();
+  });
+
+  router.get('/auth/me', (req: AuthenticatedRequest, res: Response) => {
+    res.json({
+      authenticated: true,
+      role: req.auth?.role ?? 'user',
+      accountIds: req.auth?.allowedAccountIds ? Array.from(req.auth.allowedAccountIds) : null,
+    });
+  });
+
+  router.get('/status', (req: AuthenticatedRequest, res: Response) => {
+    const oauthConfigured =
+      Boolean(config.instagramAppId && config.instagramAppSecret && config.instagramRedirectUri) &&
+      (config.authMode !== 'unified' || Boolean(config.metaConfigId));
+    const visibleAccounts =
+      req.auth?.role === 'user'
+        ? store
+            .listAccounts()
+            .filter((acc) => req.auth?.allowedAccountIds?.has(acc.id))
+        : store.listAccounts();
+
+    res.json({
+      role: req.auth?.role ?? 'user',
+      authMode: config.authMode,
+      oauthConfigured,
+      webhookConfigured: Boolean(config.instagramAppSecret && config.webhookVerifyToken),
+      encryptionEnabled: encryptionKey !== null,
+      graphApiVersion: config.graphApiVersion,
+      redirectUri: config.instagramRedirectUri,
+      webhookUrl: `${config.publicBaseUrl}/webhook/instagram`,
+      accountCount: visibleAccounts.length,
+    });
+  });
+
+  router.get('/accounts', (req: AuthenticatedRequest, res: Response) => {
+    const all = store.listAccounts();
+    const visible =
+      req.auth?.role === 'user'
+        ? all.filter((acc) => req.auth?.allowedAccountIds?.has(acc.id))
+        : all;
+    res.json({ accounts: visible.map((acc) => toPublicAccount(acc)) });
+  });
+
+  router.get('/accounts/:id', (req: Request, res: Response) => {
+    const account = store.getAccountById(req.params.id);
+    if (!account) {
+      res.status(404).json({ error: 'Account not found.' });
+      return;
+    }
+    res.json({
+      account: toPublicAccount(account),
+      rules: store.listRules(account.id),
+      logs: store.listMessageLogs(account.id, 50),
+    });
+  });
+
+  router.patch('/accounts/:id', (req: Request, res: Response) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    let cooldownSeconds: number | undefined;
+
+    if (body.cooldownSeconds !== undefined) {
+      const num = Number(body.cooldownSeconds);
+      if (!Number.isFinite(num) || num < 0 || num > 86400) {
+        res.status(400).json({ error: 'cooldownSeconds must be between 0 and 86400.' });
+        return;
+      }
+      cooldownSeconds = Math.floor(num);
+    }
+
+    if (
+      body.defaultReplyText !== undefined &&
+      typeof body.defaultReplyText !== 'string'
+    ) {
+      res.status(400).json({ error: 'defaultReplyText must be a string.' });
+      return;
+    }
+
+    const updated = store.updateAccountSettings(req.params.id, {
+      isActive: typeof body.isActive === 'boolean' ? body.isActive : undefined,
+      defaultReplyEnabled:
+        typeof body.defaultReplyEnabled === 'boolean' ? body.defaultReplyEnabled : undefined,
+      defaultReplyText:
+        typeof body.defaultReplyText === 'string' ? body.defaultReplyText : undefined,
+      cooldownSeconds,
+    });
+
+    if (!updated) {
+      res.status(404).json({ error: 'Account not found.' });
+      return;
+    }
+
+    res.json({ account: toPublicAccount(updated) });
+  });
+
+  router.post('/accounts/:id/refresh-token', async (req: Request, res: Response) => {
+    const account = store.getAccountById(req.params.id);
+    if (!account) {
+      res.status(404).json({ error: 'Account not found.' });
+      return;
+    }
+
+    try {
+      if (account.tokenExpiresAt === 0 || account.authMode === 'unified') {
+        res.json({
+          account: toPublicAccount(account),
+          refreshed: false,
+          message: 'System-user access tokens from Unified Login do not expire.',
+        });
+        return;
+      }
+      const currentToken = decryptToken(account.accessTokenEnc, encryptionKey);
+      if (account.tokenExpiresAt <= Date.now()) {
+        res.status(400).json({
+          error: 'Stored Instagram access token has already expired. Reconnect via OAuth.',
+        });
+        return;
+      }
+      const refreshed = await igApi.refreshLongLivedToken(currentToken);
+      const nextExpiresAt = Date.now() + refreshed.expiresInSeconds * 1000;
+      store.updateAccountToken(
+        account.id,
+        encryptToken(refreshed.accessToken, encryptionKey),
+        nextExpiresAt
+      );
+      const updated = store.getAccountById(account.id)!;
+      res.json({ account: toPublicAccount(updated) });
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'Failed to refresh Instagram token.',
+      });
+    }
+  });
+
+  router.post('/accounts/:id/subscribe', async (req: Request, res: Response) => {
+    const account = store.getAccountById(req.params.id);
+    if (!account) {
+      res.status(404).json({ error: 'Account not found.' });
+      return;
+    }
+
+    try {
+      const { accessToken } = await getValidAccountToken({
+        account,
+        store,
+        igApi,
+        encryptionKey,
+      });
+      const subscribed = await igApi.subscribeAppToWebhooks(
+        account.igUserId,
+        accessToken,
+        account.authMode
+      );
+      res.json({ subscribed });
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'Failed to subscribe account to webhooks.',
+      });
+    }
+  });
+
+  router.delete('/accounts/:id', (req: AuthenticatedRequest, res: Response) => {
+    const deleted = store.deleteAccount(req.params.id);
+    if (!deleted) {
+      res.status(404).json({ error: 'Account not found.' });
+      return;
+    }
+    if (req.auth?.role === 'user' && req.auth.allowedAccountIds) {
+      const remaining = Array.from(req.auth.allowedAccountIds).filter((id) => id !== req.params.id);
+      if (remaining.length === 0) {
+        clearSessionCookie(res);
+      } else {
+        const nextToken = createSessionToken(config.oauthStateSecret, remaining);
+        const isHttps = config.publicBaseUrl.startsWith('https://') || req.secure;
+        res.setHeader(
+          'Set-Cookie',
+          `ig_session=${encodeURIComponent(nextToken)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${7 * 24 * 60 * 60}${isHttps ? '; Secure' : ''}`
+        );
+      }
+    }
+    res.json({ deleted: true });
+  });
+
+  router.get('/accounts/:id/rules', (req: Request, res: Response) => {
+    const account = store.getAccountById(req.params.id);
+    if (!account) {
+      res.status(404).json({ error: 'Account not found.' });
+      return;
+    }
+    res.json({ rules: store.listRules(account.id) });
+  });
+
+  router.post('/accounts/:id/rules', (req: Request, res: Response) => {
+    const account = store.getAccountById(req.params.id);
+    if (!account) {
+      res.status(404).json({ error: 'Account not found.' });
+      return;
+    }
+
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const name = typeof body.name === 'string' && body.name.trim() ? body.name.trim() : 'Untitled Rule';
+    const matchType = body.matchType as RuleMatchType;
+    if (!VALID_MATCH_TYPES.has(matchType)) {
+      res.status(400).json({
+        error: 'matchType must be one of: exact, contains, starts_with, regex.',
+      });
+      return;
+    }
+
+    const keywords = parseKeywords(body.keywords);
+    const replyText = typeof body.replyText === 'string' ? body.replyText : '';
+    const validationErr = validateRuleInput({ matchType, keywords, replyText });
+    if (validationErr) {
+      res.status(400).json({ error: validationErr });
+      return;
+    }
+
+    const priority =
+      body.priority !== undefined && Number.isFinite(Number(body.priority))
+        ? Math.floor(Number(body.priority))
+        : 100;
+
+    const rule = store.createRule({
+      accountId: account.id,
+      name,
+      matchType,
+      keywords,
+      replyText,
+      quickReplies: parseQuickReplies(body.quickReplies),
+      priority,
+      caseSensitive: body.caseSensitive === true,
+      isActive: body.isActive !== false,
+    });
+
+    res.status(201).json({ rule });
+  });
+
+  router.patch('/accounts/:id/rules/:ruleId', (req: Request, res: Response) => {
+    const existing = store.getRuleById(req.params.ruleId, req.params.id);
+    if (!existing) {
+      res.status(404).json({ error: 'Rule not found.' });
+      return;
+    }
+
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const matchType =
+      body.matchType !== undefined ? (body.matchType as RuleMatchType) : existing.matchType;
+    if (!VALID_MATCH_TYPES.has(matchType)) {
+      res.status(400).json({
+        error: 'matchType must be one of: exact, contains, starts_with, regex.',
+      });
+      return;
+    }
+
+    const keywords =
+      body.keywords !== undefined ? parseKeywords(body.keywords) : existing.keywords;
+    const replyText =
+      typeof body.replyText === 'string' ? body.replyText : existing.replyText;
+
+    const validationErr = validateRuleInput({ matchType, keywords, replyText });
+    if (validationErr) {
+      res.status(400).json({ error: validationErr });
+      return;
+    }
+
+    const updated = store.updateRule(req.params.ruleId, req.params.id, {
+      name: typeof body.name === 'string' && body.name.trim() ? body.name.trim() : undefined,
+      matchType,
+      keywords,
+      replyText,
+      quickReplies:
+        body.quickReplies !== undefined ? parseQuickReplies(body.quickReplies) : undefined,
+      priority:
+        body.priority !== undefined && Number.isFinite(Number(body.priority))
+          ? Math.floor(Number(body.priority))
+          : undefined,
+      caseSensitive:
+        typeof body.caseSensitive === 'boolean' ? body.caseSensitive : undefined,
+      isActive: typeof body.isActive === 'boolean' ? body.isActive : undefined,
+    });
+
+    res.json({ rule: updated });
+  });
+
+  router.delete('/accounts/:id/rules/:ruleId', (req: Request, res: Response) => {
+    const deleted = store.deleteRule(req.params.ruleId, req.params.id);
+    if (!deleted) {
+      res.status(404).json({ error: 'Rule not found.' });
+      return;
+    }
+    res.json({ deleted: true });
+  });
+
+  router.post('/accounts/:id/test-match', (req: Request, res: Response) => {
+    const account = store.getAccountById(req.params.id);
+    if (!account) {
+      res.status(404).json({ error: 'Account not found.' });
+      return;
+    }
+
+    const text = typeof req.body?.text === 'string' ? req.body.text : '';
+    if (!text.trim()) {
+      res.status(400).json({ error: 'text is required.' });
+      return;
+    }
+
+    const rules = store.listRules(account.id);
+    const match = matchRule(text, rules, account);
+    res.json({
+      matched: match !== null,
+      kind: match?.kind ?? null,
+      matchedKeyword: match?.matchedKeyword ?? null,
+      rule: match?.rule ?? null,
+      replyText: match?.replyText ?? null,
+      quickReplies: match?.quickReplies ?? [],
+    });
+  });
+
+  router.get('/accounts/:id/logs', (req: Request, res: Response) => {
+    const account = store.getAccountById(req.params.id);
+    if (!account) {
+      res.status(404).json({ error: 'Account not found.' });
+      return;
+    }
+
+    const limit = Number.parseInt(String(req.query.limit ?? '50'), 10);
+    const logs = store.listMessageLogs(account.id, Number.isFinite(limit) ? limit : 50);
+    res.json({ logs });
+  });
+
+  return router;
+}

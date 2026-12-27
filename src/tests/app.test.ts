@@ -1,0 +1,715 @@
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import type { AddressInfo } from 'node:net';
+import { afterEach, describe, it } from 'node:test';
+import { createApp } from '../app';
+import type { AppConfig } from '../config';
+import {
+  createSignedState,
+  decryptToken,
+  encryptToken,
+  parseEncryptionKey,
+  verifyMetaSignature,
+  verifySignedState,
+} from '../crypto';
+import { matchRule, validateRuleInput } from '../services/ruleEngine';
+import type { RuleRecord } from '../types';
+
+function makeTestConfig(overrides: Partial<AppConfig> = {}): AppConfig {
+  return {
+    port: 0,
+    publicBaseUrl: 'http://localhost:3000',
+    authMode: 'instagram_login',
+    instagramAppId: 'test-ig-app-id',
+    instagramAppSecret: 'test-ig-app-secret',
+    metaConfigId: '',
+    instagramRedirectUri: 'http://localhost:3000/auth/instagram/callback',
+    graphApiVersion: 'v22.0',
+    webhookVerifyToken: 'test-verify-token',
+    adminApiKey: 'test-admin-key',
+    tokenEncryptionKey: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+    oauthStateSecret: 'test-oauth-state-secret',
+    databasePath: ':memory:',
+    ...overrides,
+  };
+}
+
+function signWebhookBody(rawBody: string, secret: string): string {
+  const hex = crypto.createHmac('sha256', secret).update(rawBody, 'utf8').digest('hex');
+  return `sha256=${hex}`;
+}
+
+describe('crypto helpers', () => {
+  it('encrypts and decrypts tokens with AES-256-GCM', () => {
+    const key = parseEncryptionKey(
+      '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
+    );
+    const enc = encryptToken('secret-ig-token-123', key);
+    assert.ok(enc.startsWith('enc:v1:'));
+    assert.ok(!enc.includes('secret-ig-token-123'));
+    assert.equal(decryptToken(enc, key), 'secret-ig-token-123');
+  });
+
+  it('verifies X-Hub-Signature-256 safely', () => {
+    const body = Buffer.from('{"object":"instagram"}', 'utf8');
+    const sig = signWebhookBody(body.toString('utf8'), 'my-secret');
+    assert.equal(verifyMetaSignature(body, sig, 'my-secret'), true);
+    assert.equal(verifyMetaSignature(body, sig, 'wrong-secret'), false);
+    assert.equal(verifyMetaSignature(body, 'sha256=bad', 'my-secret'), false);
+  });
+
+  it('creates and validates HMAC-signed OAuth state tokens', () => {
+    const token = createSignedState('state-secret', { source: 'web' }, 60_000);
+    const parsed = verifySignedState(token, 'state-secret');
+    assert.ok(parsed);
+    assert.equal(parsed.source, 'web');
+    assert.equal(verifySignedState(token, 'wrong-secret'), null);
+
+    const expired = createSignedState('state-secret', {}, -1000);
+    assert.equal(verifySignedState(expired, 'state-secret'), null);
+  });
+});
+
+describe('rule engine', () => {
+  const baseRule = (partial: Partial<RuleRecord>): RuleRecord => ({
+    id: 'r1',
+    accountId: 'a1',
+    name: 'Rule',
+    matchType: 'contains',
+    keywords: ['help'],
+    replyText: 'Hi from @{{username}} ({{keyword}})',
+    quickReplies: [],
+    priority: 10,
+    caseSensitive: false,
+    isActive: true,
+    createdAt: 1,
+    updatedAt: 1,
+    ...partial,
+  });
+
+  it('matches by priority and renders template placeholders', () => {
+    const rules = [
+      baseRule({ id: 'low', name: 'Low', priority: 50, matchType: 'contains', keywords: ['price'], replyText: 'Generic price' }),
+      baseRule({ id: 'high', name: 'High', priority: 5, matchType: 'exact', keywords: ['price'], replyText: 'Exact price for @{{username}}: {{keyword}}' }),
+    ];
+
+    const res = matchRule('  PRICE ', rules, {
+      username: 'myshop',
+      defaultReplyEnabled: false,
+      defaultReplyText: '',
+    });
+
+    assert.ok(res);
+    assert.equal(res.kind, 'rule');
+    assert.equal(res.rule?.id, 'high');
+    assert.equal(res.replyText, 'Exact price for @myshop: price');
+  });
+
+  it('falls back to default reply only when enabled', () => {
+    const res = matchRule('random question', [], {
+      username: 'myshop',
+      defaultReplyEnabled: true,
+      defaultReplyText: 'Thanks for messaging @{{username}}!',
+    });
+    assert.ok(res);
+    assert.equal(res.kind, 'default');
+    assert.equal(res.replyText, 'Thanks for messaging @myshop!');
+  });
+
+  it('rejects invalid or unsafe regex patterns', () => {
+    assert.ok(validateRuleInput({ matchType: 'regex', keywords: ['(a+)+'], replyText: 'hi' }));
+    assert.ok(validateRuleInput({ matchType: 'regex', keywords: ['[unclosed'], replyText: 'hi' }));
+    assert.equal(
+      validateRuleInput({ matchType: 'regex', keywords: ['^order\\s+#?\\d+$'], replyText: 'Checking order!' }),
+      null
+    );
+  });
+});
+
+describe('multi-tenant OAuth, webhooks, and admin API integration', () => {
+  const cleanups: Array<() => Promise<void>> = [];
+
+  afterEach(async () => {
+    while (cleanups.length > 0) {
+      const fn = cleanups.pop()!;
+      await fn();
+    }
+  });
+
+  async function startTestServer(fetchImpl: typeof fetch, configOverrides: Partial<AppConfig> = {}) {
+    const config = makeTestConfig(configOverrides);
+    const ctx = createApp({ config, fetchImpl });
+    const server = await new Promise<import('node:http').Server>((resolve) => {
+      const s = ctx.app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+    const addr = server.address() as AddressInfo;
+    const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+    cleanups.push(
+      () =>
+        new Promise<void>((resolve, reject) => {
+          server.close((err) => {
+            ctx.store.close();
+            if (err) reject(err);
+            else resolve();
+          });
+        })
+    );
+
+    return { baseUrl, ctx, config };
+  }
+
+  it('handles full OAuth connect -> webhook verify -> DM auto-reply -> dedup -> cooldown', async () => {
+    const sentMessages: Array<{ url: string; body: Record<string, unknown>; auth: string | null }> = [];
+    let refreshCalls = 0;
+
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+
+      if (url === 'https://api.instagram.com/oauth/access_token') {
+        return new Response(JSON.stringify({ access_token: 'short-tok-1', user_id: '178414000001' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.startsWith('https://graph.instagram.com/access_token')) {
+        return new Response(
+          JSON.stringify({ access_token: 'long-tok-1', token_type: 'bearer', expires_in: 5184000 }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.startsWith('https://graph.instagram.com/refresh_access_token')) {
+        refreshCalls += 1;
+        return new Response(
+          JSON.stringify({ access_token: 'long-tok-refreshed', token_type: 'bearer', expires_in: 5184000 }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.startsWith('https://graph.instagram.com/v22.0/me')) {
+        return new Response(
+          JSON.stringify({ id: '9990001', user_id: '178414000001', username: 'acme_store', account_type: 'BUSINESS' }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.includes('/subscribed_apps')) {
+        return new Response(JSON.stringify({ success: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.endsWith('/178414000001/messages')) {
+        const headers = new Headers(init?.headers);
+        sentMessages.push({
+          url,
+          body: JSON.parse(String(init?.body || '{}')) as Record<string, unknown>,
+          auth: headers.get('authorization'),
+        });
+        return new Response(
+          JSON.stringify({ recipient_id: 'igsid-user-42', message_id: 'm_reply_1' }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+
+      throw new Error(`Unexpected fetch URL in test: ${url}`);
+    };
+
+    const { baseUrl, ctx, config } = await startTestServer(mockFetch);
+
+    // 0. Health, Home landing page, and Dashboard static HTML
+    const healthRes = await fetch(`${baseUrl}/health`);
+    assert.equal(healthRes.status, 200);
+    const homeRes = await fetch(`${baseUrl}/`);
+    assert.equal(homeRes.status, 200);
+    const homeHtml = await homeRes.text();
+    assert.ok(homeHtml.includes('FLECT — Instagram DM Automation'));
+    const dashRes = await fetch(`${baseUrl}/dashboard`);
+    assert.equal(dashRes.status, 200);
+    const dashHtml = await dashRes.text();
+    assert.ok(dashHtml.includes('Instagram DM Automation Dashboard'));
+
+    // 1. Start OAuth connect
+    const connectRes = await fetch(`${baseUrl}/auth/instagram/connect?format=json`);
+    assert.equal(connectRes.status, 200);
+    const { url: authUrl } = (await connectRes.json()) as { url: string };
+    const parsedAuth = new URL(authUrl);
+    assert.equal(parsedAuth.origin + parsedAuth.pathname, 'https://api.instagram.com/oauth/authorize');
+    const state = parsedAuth.searchParams.get('state')!;
+    assert.ok(state);
+
+    // 2. Complete OAuth callback
+    const cbRes = await fetch(
+      `${baseUrl}/auth/instagram/callback?code=sample-code&state=${encodeURIComponent(state)}&format=json`
+    );
+    assert.equal(cbRes.status, 200);
+    const cbJson = (await cbRes.json()) as {
+      connected: boolean;
+      isNew: boolean;
+      webhookSubscribed: boolean;
+      account: { id: string; igUserId: string; username: string };
+    };
+    assert.equal(cbJson.connected, true);
+    assert.equal(cbJson.isNew, true);
+    assert.equal(cbJson.webhookSubscribed, true);
+    assert.equal(cbJson.account.username, 'acme_store');
+
+    // Verify stored token is encrypted at rest
+    const storedAccount = ctx.store.getAccountById(cbJson.account.id)!;
+    assert.ok(storedAccount.accessTokenEnc.startsWith('enc:v1:'));
+
+    // 3. Admin API auth check & create custom rule
+    const unauthRes = await fetch(`${baseUrl}/api/accounts`);
+    assert.equal(unauthRes.status, 401);
+
+    const createRuleRes = await fetch(
+      `${baseUrl}/api/accounts/${cbJson.account.id}/rules`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': config.adminApiKey,
+        },
+        body: JSON.stringify({
+          name: 'Pricing Rule',
+          matchType: 'contains',
+          keywords: ['price', 'cost'],
+          replyText: 'Plans start at $19/mo at @{{username}}!',
+          priority: 1,
+        }),
+      }
+    );
+    assert.equal(createRuleRes.status, 201);
+
+    // 4. Meta Webhook verification handshake
+    const verifyRes = await fetch(
+      `${baseUrl}/webhook/instagram?hub.mode=subscribe&hub.verify_token=${config.webhookVerifyToken}&hub.challenge=challenge-123`
+    );
+    assert.equal(verifyRes.status, 200);
+    assert.equal(await verifyRes.text(), 'challenge-123');
+
+    // 5. Reject unsigned webhook POST
+    const badSigRes = await fetch(`${baseUrl}/webhook/instagram`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-hub-signature-256': 'sha256=' + '0'.repeat(64) },
+      body: JSON.stringify({ object: 'instagram', entry: [] }),
+    });
+    assert.equal(badSigRes.status, 401);
+
+    // 6. Send valid incoming DM webhook ("what is the price?")
+    const dmPayload = JSON.stringify({
+      object: 'instagram',
+      entry: [
+        {
+          id: '178414000001',
+          time: Date.now(),
+          messaging: [
+            {
+              sender: { id: 'igsid-user-42' },
+              recipient: { id: '178414000001' },
+              timestamp: Date.now(),
+              message: { mid: 'mid-100', text: 'Hi, what is the price?' },
+            },
+            // Echo message from business account should be ignored
+            {
+              sender: { id: '178414000001' },
+              recipient: { id: 'igsid-user-42' },
+              timestamp: Date.now(),
+              message: { is_echo: true, mid: 'mid-echo', text: 'Earlier reply' },
+            },
+          ],
+        },
+      ],
+    });
+
+    const dmRes = await fetch(`${baseUrl}/webhook/instagram`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-hub-signature-256': signWebhookBody(dmPayload, config.instagramAppSecret),
+      },
+      body: dmPayload,
+    });
+    assert.equal(dmRes.status, 200);
+    assert.equal(sentMessages.length, 1);
+    assert.equal(sentMessages[0].auth, 'Bearer long-tok-1');
+    assert.deepEqual(sentMessages[0].body, {
+      recipient: { id: 'igsid-user-42' },
+      message: { text: 'Plans start at $19/mo at @acme_store!' },
+    });
+
+    // 7. Replay the same webhook (duplicate mid-100) -> should NOT send again
+    await fetch(`${baseUrl}/webhook/instagram`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-hub-signature-256': signWebhookBody(dmPayload, config.instagramAppSecret),
+      },
+      body: dmPayload,
+    });
+    assert.equal(sentMessages.length, 1);
+
+    // 8. Different mid from same sender within 10s cooldown -> skipped_cooldown
+    const secondPayload = JSON.stringify({
+      object: 'instagram',
+      entry: [
+        {
+          id: '178414000001',
+          time: Date.now(),
+          messaging: [
+            {
+              sender: { id: 'igsid-user-42' },
+              recipient: { id: '178414000001' },
+              timestamp: Date.now(),
+              message: { mid: 'mid-101', text: 'Hello again' },
+            },
+          ],
+        },
+      ],
+    });
+    await fetch(`${baseUrl}/webhook/instagram`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-hub-signature-256': signWebhookBody(secondPayload, config.instagramAppSecret),
+      },
+      body: secondPayload,
+    });
+    assert.equal(sentMessages.length, 1);
+
+    // 9. Verify activity logs and dry-run test-match endpoint
+    const logsRes = await fetch(`${baseUrl}/api/accounts/${cbJson.account.id}/logs`, {
+      headers: { 'x-api-key': config.adminApiKey },
+    });
+    assert.equal(logsRes.status, 200);
+    const { logs } = (await logsRes.json()) as {
+      logs: Array<{ status: string; incomingMid: string }>;
+    };
+    assert.equal(logs.length, 2);
+    assert.equal(logs[0].status, 'skipped_cooldown');
+    assert.equal(logs[1].status, 'replied');
+
+    const dryRunRes = await fetch(`${baseUrl}/api/accounts/${cbJson.account.id}/test-match`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': config.adminApiKey,
+      },
+      body: JSON.stringify({ text: 'hello' }),
+    });
+    assert.equal(dryRunRes.status, 200);
+    const dryRun = (await dryRunRes.json()) as { matched: boolean; replyText: string };
+    assert.equal(dryRun.matched, true);
+    assert.ok(dryRun.replyText.includes('@acme_store'));
+
+    // 10. Manual token refresh invokes refresh_access_token once and updates encrypted token
+    const refreshRes = await fetch(`${baseUrl}/api/accounts/${cbJson.account.id}/refresh-token`, {
+      method: 'POST',
+      headers: { 'x-api-key': config.adminApiKey },
+    });
+    assert.equal(refreshRes.status, 200);
+    assert.equal(refreshCalls, 1);
+    const refreshedAccount = ctx.store.getAccountById(cbJson.account.id)!;
+    assert.equal(
+      decryptToken(refreshedAccount.accessTokenEnc, ctx.encryptionKey),
+      'long-tok-refreshed'
+    );
+
+    // 11. Quick-reply payload triggers starter Welcome rule and sends quick_replies
+    const qrPayload = JSON.stringify({
+      object: 'instagram',
+      entry: [
+        {
+          id: '178414000001',
+          time: Date.now(),
+          messaging: [
+            {
+              sender: { id: 'igsid-user-99' },
+              recipient: { id: '178414000001' },
+              timestamp: Date.now(),
+              message: {
+                mid: 'mid-qr-1',
+                text: 'Main Menu',
+                quick_reply: { payload: 'menu' },
+              },
+            },
+            // Message older than 24h should be skipped
+            {
+              sender: { id: 'igsid-user-old' },
+              recipient: { id: '178414000001' },
+              timestamp: Date.now() - 25 * 60 * 60 * 1000,
+              message: { mid: 'mid-old-1', text: 'price' },
+            },
+          ],
+        },
+      ],
+    });
+    const qrRes = await fetch(`${baseUrl}/webhook/instagram`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-hub-signature-256': signWebhookBody(qrPayload, config.instagramAppSecret),
+      },
+      body: qrPayload,
+    });
+    assert.equal(qrRes.status, 200);
+    assert.equal(sentMessages.length, 2);
+    assert.equal(sentMessages[1].auth, 'Bearer long-tok-refreshed');
+    const msgPayload = sentMessages[1].body.message as {
+      text: string;
+      quick_replies?: Array<{ content_type: string; title: string; payload: string }>;
+    };
+    assert.ok(Array.isArray(msgPayload.quick_replies));
+    assert.equal(msgPayload.quick_replies?.length, 2);
+
+    // 12. Pausing account skips outgoing replies cleanly
+    await fetch(`${baseUrl}/api/accounts/${cbJson.account.id}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': config.adminApiKey,
+      },
+      body: JSON.stringify({ isActive: false }),
+    });
+    const pausedPayload = JSON.stringify({
+      object: 'instagram',
+      entry: [
+        {
+          id: '178414000001',
+          time: Date.now(),
+          messaging: [
+            {
+              sender: { id: 'igsid-user-100' },
+              recipient: { id: '178414000001' },
+              timestamp: Date.now(),
+              message: { mid: 'mid-paused-1', text: 'price' },
+            },
+          ],
+        },
+      ],
+    });
+    await fetch(`${baseUrl}/webhook/instagram`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-hub-signature-256': signWebhookBody(pausedPayload, config.instagramAppSecret),
+      },
+      body: pausedPayload,
+    });
+    assert.equal(sentMessages.length, 2);
+  });
+
+  it('supports Meta Unified Login (config_id, SUAT token, graph.facebook.com)', async () => {
+    const sentMessages: Array<{ url: string; body: Record<string, unknown> }> = [];
+
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+
+      if (url.startsWith('https://graph.facebook.com/v22.0/oauth/access_token')) {
+        return new Response(JSON.stringify({ access_token: 'suat-token-123' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.startsWith('https://graph.facebook.com/v22.0/me/assigned_instagram_accounts')) {
+        return new Response(
+          JSON.stringify({
+            data: [{ id: '178414999999', username: 'unified_shop' }],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.includes('/178414999999/subscribed_apps')) {
+        return new Response(JSON.stringify({ success: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url === 'https://graph.facebook.com/v22.0/178414999999/messages') {
+        sentMessages.push({
+          url,
+          body: JSON.parse(String(init?.body || '{}')) as Record<string, unknown>,
+        });
+        return new Response(
+          JSON.stringify({ recipient_id: 'igsid-u-1', message_id: 'm_u_1' }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+
+      throw new Error(`Unexpected fetch URL in Unified Login test: ${url}`);
+    };
+
+    const { baseUrl, ctx, config } = await startTestServer(mockFetch, {
+      authMode: 'unified',
+      metaConfigId: 'cfg-987654321',
+    });
+
+    const connectRes = await fetch(`${baseUrl}/auth/instagram/connect?format=json`);
+    assert.equal(connectRes.status, 200);
+    const { url: authUrl } = (await connectRes.json()) as { url: string };
+    const parsedAuth = new URL(authUrl);
+    assert.equal(parsedAuth.origin + parsedAuth.pathname, 'https://www.facebook.com/dialog/oauth');
+    assert.equal(parsedAuth.searchParams.get('config_id'), 'cfg-987654321');
+    const state = parsedAuth.searchParams.get('state')!;
+
+    const cbRes = await fetch(
+      `${baseUrl}/auth/instagram/callback?code=u-code&state=${encodeURIComponent(state)}&format=json`
+    );
+    assert.equal(cbRes.status, 200);
+    const cbJson = (await cbRes.json()) as {
+      connected: boolean;
+      account: { id: string; igUserId: string; username: string; authMode: string; tokenExpiresAt: number };
+    };
+    assert.equal(cbJson.connected, true);
+    assert.equal(cbJson.account.authMode, 'unified');
+    assert.equal(cbJson.account.tokenExpiresAt, 0);
+    assert.equal(cbJson.account.username, 'unified_shop');
+
+    const stored = ctx.store.getAccountById(cbJson.account.id)!;
+    assert.equal(decryptToken(stored.accessTokenEnc, ctx.encryptionKey), 'suat-token-123');
+
+    const dmPayload = JSON.stringify({
+      object: 'instagram',
+      entry: [
+        {
+          id: '178414999999',
+          time: Date.now(),
+          messaging: [
+            {
+              sender: { id: 'igsid-u-1' },
+              recipient: { id: '178414999999' },
+              timestamp: Date.now(),
+              message: { mid: 'mid-u-1', text: 'hi' },
+            },
+          ],
+        },
+      ],
+    });
+    const dmRes = await fetch(`${baseUrl}/webhook/instagram`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-hub-signature-256': signWebhookBody(dmPayload, config.instagramAppSecret),
+      },
+      body: dmPayload,
+    });
+    assert.equal(dmRes.status, 200);
+    assert.equal(sentMessages.length, 1);
+    assert.equal(sentMessages[0].url, 'https://graph.facebook.com/v22.0/178414999999/messages');
+  });
+
+  it('provides public legal/data-deletion routes and scoped self-serve user sessions', async () => {
+    const mockFetch: typeof fetch = async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.startsWith('https://graph.facebook.com/v22.0/oauth/access_token')) {
+        return new Response(JSON.stringify({ access_token: 'public-user-suat' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.startsWith('https://graph.facebook.com/v22.0/me/assigned_instagram_accounts')) {
+        return new Response(
+          JSON.stringify({ data: [{ id: '178414777777', username: 'public_creator' }] }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.includes('/subscribed_apps')) {
+        return new Response(JSON.stringify({ success: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      throw new Error(`Unexpected fetch URL: ${url}`);
+    };
+
+    const { baseUrl, ctx, config } = await startTestServer(mockFetch, {
+      authMode: 'unified',
+      metaConfigId: 'cfg-public',
+    });
+
+    // Seed an unrelated tenant account owned by someone else
+    const { account: otherAccount } = ctx.store.upsertAccount({
+      igUserId: '178414888888',
+      username: 'other_tenant',
+      authMode: 'unified',
+      accessTokenEnc: 'plain:tok',
+      tokenExpiresAt: 0,
+    });
+
+    // 1. Public legal pages
+    for (const path of ['/privacy', '/terms', '/data-deletion']) {
+      const r = await fetch(`${baseUrl}${path}`);
+      assert.equal(r.status, 200);
+      assert.ok((await r.text()).length > 100);
+    }
+
+    // 2. Browser OAuth callback sets HttpOnly ig_session cookie
+    const connectRes = await fetch(`${baseUrl}/auth/instagram/connect?format=json`);
+    const { url: authUrl } = (await connectRes.json()) as { url: string };
+    const state = new URL(authUrl).searchParams.get('state')!;
+
+    const cbRes = await fetch(
+      `${baseUrl}/auth/instagram/callback?code=pub-code&state=${encodeURIComponent(state)}`
+    );
+    assert.equal(cbRes.status, 200);
+    const setCookie = cbRes.headers.get('set-cookie') || '';
+    assert.ok(setCookie.includes('ig_session='));
+    const cookiePair = setCookie.split(';')[0];
+
+    // 3. Authenticated user sees only their own account and gets 403 on other tenant
+    const meRes = await fetch(`${baseUrl}/api/auth/me`, { headers: { Cookie: cookiePair } });
+    assert.equal(meRes.status, 200);
+    const me = (await meRes.json()) as { role: string; accountIds: string[] };
+    assert.equal(me.role, 'user');
+    assert.equal(me.accountIds.length, 1);
+    const ownId = me.accountIds[0];
+
+    const listRes = await fetch(`${baseUrl}/api/accounts`, { headers: { Cookie: cookiePair } });
+    assert.equal(listRes.status, 200);
+    const { accounts } = (await listRes.json()) as { accounts: Array<{ id: string }> };
+    assert.equal(accounts.length, 1);
+    assert.equal(accounts[0].id, ownId);
+
+    const forbiddenRes = await fetch(`${baseUrl}/api/accounts/${otherAccount.id}`, {
+      headers: { Cookie: cookiePair },
+    });
+    assert.equal(forbiddenRes.status, 403);
+
+    const ruleRes = await fetch(`${baseUrl}/api/accounts/${ownId}/rules`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookiePair },
+      body: JSON.stringify({
+        name: 'Public User Rule',
+        matchType: 'contains',
+        keywords: ['hello'],
+        replyText: 'Hi!',
+      }),
+    });
+    assert.equal(ruleRes.status, 201);
+
+    // 4. Meta Data Deletion Callback deletes user's account and returns confirmation URL
+    const payloadB64 = Buffer.from(
+      JSON.stringify({ user_id: '178414777777', algorithm: 'HMAC-SHA256' }),
+      'utf8'
+    ).toString('base64url');
+    const sigB64 = crypto
+      .createHmac('sha256', config.instagramAppSecret)
+      .update(payloadB64)
+      .digest('base64url');
+    const delRes = await fetch(`${baseUrl}/data-deletion/callback`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ signed_request: `${sigB64}.${payloadB64}` }).toString(),
+    });
+    assert.equal(delRes.status, 200);
+    const delJson = (await delRes.json()) as { url: string; confirmation_code: string };
+    assert.ok(delJson.confirmation_code.startsWith('del_'));
+    assert.equal(ctx.store.getAccountById(ownId), null);
+
+    // 5. Logout clears cookie
+    const logoutRes = await fetch(`${baseUrl}/api/auth/logout`, {
+      method: 'POST',
+      headers: { Cookie: cookiePair },
+    });
+    assert.equal(logoutRes.status, 200);
+    assert.ok((logoutRes.headers.get('set-cookie') || '').includes('Max-Age=0'));
+  });
+});

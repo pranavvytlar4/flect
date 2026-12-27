@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FLECT — Instagram DM Automation</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23000'/%3E%3Cpath d='M7 6.5H25.5L22.2 12.2H7V6.5Z' fill='%23d4ff33'/%3E%3Cpath d='M7 14.8H19.6L16.8 19.8H7V14.8Z' fill='%23ffffff'/%3E%3Cpath d='M7 22.4H13.4L11.6 25.5H7V22.4Z' fill='%23d4ff33' fill-opacity='0.5'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,SOFT,wght@9..144,30,400&family=Geist+Mono:wght@400;500&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/vesper.css?v=4" />
+</head>
+<body>
+  <div id="scroll-progress" aria-hidden="true"></div>
+
+  <!-- Fixed Top Indexed Navbar -->
+  <header class="v-nav" id="v-nav">
+    <a href="/" class="v-brand">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M4 3.5H20L17.2 8.8H4V3.5Z" fill="#D4FF33" />
+        <path d="M4 11.2H15L12.6 15.8H4V11.2Z" fill="currentColor" />
+        <path d="M4 18.2H9.2L7.6 21H4V18.2Z" fill="currentColor" fill-opacity="0.48" />
+      </svg>
+      <span>FLECT</span>
+    </a>
+
+    <nav class="v-nav-links" aria-label="Primary">
+      <a href="#hero" class="v-nav-link v-hide-sm">
+        <span class="v-nav-idx">[00]</span>
+        <span class="v-nav-label">Home</span>
+      </a>
+      <a href="#about" class="v-nav-link v-hide-sm">
+        <span class="v-nav-idx">[01]</span>
+        <span class="v-nav-label">About</span>
+      </a>
+      <a href="#features" class="v-nav-link v-hide-sm">
+        <span class="v-nav-idx">[02]</span>
+        <span class="v-nav-label">Platform</span>
+      </a>
+      <a href="#templates" class="v-nav-link v-hide-sm">
+        <span class="v-nav-idx">[03]</span>
+        <span class="v-nav-label">Templates</span>
+      </a>
+      <a href="/dashboard" class="v-nav-link">
+        <span class="v-nav-idx">[04]</span>
+        <span class="v-nav-label">Dashboard</span>
+      </a>
+      <a href="/auth/instagram/connect" class="v-nav-link">
+        <span class="v-nav-idx">[05]</span>
+        <span class="v-nav-label">Connect</span>
+      </a>
+    </nav>
+  </header>
+
+  <!-- DARK COSMIC PARTICLE STAGE -->
+  <div class="v-dark-stage" id="dark-stage">
+    <canvas id="nebula-canvas" aria-hidden="true"></canvas>
+    <canvas id="particle-canvas" aria-hidden="true"></canvas>
+
+    <!-- Full-Viewport Hero -->
+    <section class="v-hero" id="hero">
+      <div class="v-eyebrow">
+        <span><span class="u">_</span>Replies</span>
+        <span><span class="u">_</span>Rules</span>
+        <span><span class="u">_</span>Growth</span>
+        <span><span class="u">_</span>Effortless</span>
+      </div>
+      <h1 class="v-hero-title">
+        Smarter replies for a faster,<br />
+        always-on Instagram inbox
+      </h1>
+      <div class="v-hero-actions">
+        <a href="#vision" class="btn-rotating">
+          <span>Explore more</span>
+          <span aria-hidden="true">&darr;</span>
+        </a>
+      </div>
+    </section>
+
+    <!-- Full-Viewport Scroll Morph Sequence -->
+    <section class="v-vision" id="vision">
+      <article class="v-phase">
+        <div class="v-phase-inner reveal">
+          <div class="v-phase-idx">[01] &mdash; Instant Triggers</div>
+          <h2>Reply faster than humanly possible</h2>
+          <p>Match exact phrases, keywords, prefixes, or regex patterns in milliseconds inside Meta's official 24-hour messaging window.</p>
+          <a href="/dashboard" class="btn-rotating">Configure Rules &rarr;</a>
+        </div>
+      </article>
+
+      <article class="v-phase right">
+        <div class="v-phase-inner reveal">
+          <div class="v-phase-idx">[02] &mdash; Interactive Flows</div>
+          <h2>Guided quick replies that convert</h2>
+          <p>Send up to 13 tappable quick-reply buttons per message so customers reach pricing, booking, or support in a single tap.</p>
+          <a href="/dashboard" class="btn-rotating">Open Simulator &rarr;</a>
+        </div>
+      </article>
+
+      <article class="v-phase">
+        <div class="v-phase-inner reveal">
+          <div class="v-phase-idx">[03] &mdash; Unified Security</div>
+          <h2>Official API, zero ban risk</h2>
+          <p>Built on Meta Unified Login with non-expiring System-User tokens, AES-256-GCM encryption, and HMAC webhook verification.</p>
+          <a href="/auth/instagram/connect" class="btn-rotating">Connect Account &rarr;</a>
+        </div>
+      </article>
+    </section>
+  </div>
+
+  <!-- LIGHT SWISS EDITORIAL CANVAS -->
+  <div class="v-light">
+    <!-- Full-Viewport Bridge Statement with Word-by-Word Scroll Scrub -->
+    <section class="v-bridge" id="bridge">
+      <p id="bridge-text">
+        We power Instagram DM automation that responds instantly, protects every connected account, and scales across brands without losing the human touch.
+      </p>
+    </section>
+
+    <!-- About / Value Props -->
+    <section class="v-about" id="about">
+      <div class="v-container">
+        <span class="v-mono-label reveal">About</span>
+        <div class="v-about-grid">
+          <div class="reveal">
+            <h2 class="v-about-title">
+              An independent messaging studio focused on <span class="v-marker">instant engagement</span>
+            </h2>
+            <div class="v-about-copy">
+              <p>FLECT connects directly to Meta's official Instagram Platform using Unified Login—eliminating brittle browser bots, passwords, and manual copy-pasting.</p>
+              <p>Every Business or Creator account receives isolated rules, real-time webhook verification, and live activity logs inside a calm workspace.</p>
+            </div>
+          </div>
+
+          <div class="v-value-list reveal">
+            <div class="v-value-item">
+              <span class="v-value-dot">01</span>
+              <div>
+                <h4>Official Meta Compliance</h4>
+                <p>Built strictly around the 24-hour standard reply window and webhook signature verification.</p>
+              </div>
+            </div>
+            <div class="v-value-item">
+              <span class="v-value-dot">02</span>
+              <div>
+                <h4>Self-Serve Multi-Tenancy</h4>
+                <p>Each connected Instagram account manages its own scoped session, rules, and activity logs.</p>
+              </div>
+            </div>
+            <div class="v-value-item">
+              <span class="v-value-dot">03</span>
+              <div>
+                <h4>Loop &amp; Spam Protection</h4>
+                <p>Automatic echo filtering, webhook deduplication, and configurable per-sender cooldowns.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3x2 Hairline KPI Stats Grid -->
+    <section class="v-kpi-section" id="stats">
+      <div class="v-container">
+        <div class="v-kpi-grid reveal">
+          <div class="v-kpi-cell">
+            <span class="v-kpi-title">Response Latency</span>
+            <div class="v-kpi-bottom">
+              <span class="v-kpi-num">&lt;1s</span>
+              <span class="v-kpi-unit">average</span>
+            </div>
+          </div>
+          <div class="v-kpi-cell">
+            <span class="v-kpi-title">Availability</span>
+            <div class="v-kpi-bottom">
+              <span class="v-kpi-num">24/7</span>
+              <span class="v-kpi-unit">listening</span>
+            </div>
+          </div>
+          <div class="v-kpi-cell">
+            <span class="v-kpi-title">Token Security</span>
+            <div class="v-kpi-bottom">
+              <span class="v-kpi-num">256</span>
+              <span class="v-kpi-unit">bit AES</span>
+            </div>
+          </div>
+          <div class="v-kpi-cell">
+            <span class="v-kpi-title">Quick Replies</span>
+            <div class="v-kpi-bottom">
+              <span class="v-kpi-num">13</span>
+              <span class="v-kpi-unit">per DM</span>
+            </div>
+          </div>
+          <div class="v-kpi-cell">
+            <span class="v-kpi-title">Meta Window</span>
+            <div class="v-kpi-bottom">
+              <span class="v-kpi-num">24h</span>
+              <span class="v-kpi-unit">compliant</span>
+            </div>
+          </div>
+          <div class="v-kpi-cell">
+            <span class="v-kpi-title">Isolation</span>
+            <div class="v-kpi-bottom">
+              <span class="v-kpi-num">100%</span>
+              <span class="v-kpi-unit">scoped</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Founding Principles / 3 Tall Pillar Cards with Technical Wireframe Art -->
+    <section class="v-principles" id="features">
+      <div class="v-container">
+        <span class="v-mono-label reveal">Core Principles</span>
+        <h2 class="v-sec-head reveal">
+          Precision-built <span class="v-marker">DM Automation</span>
+        </h2>
+        <p class="v-sec-sub reveal">
+          Every webhook, trigger rule, and token is engineered for clarity—pairing instant matching with disciplined anti-spam safeguards.
+        </p>
+
+        <div class="v-pillars">
+          <!-- Pillar 1: Contour Wave Wireframe -->
+          <article class="v-pillar-card reveal">
+            <div class="v-pillar-art" aria-hidden="true">
+              <svg width="280" height="200" viewBox="0 0 280 200" fill="none">
+                <g stroke="#000" stroke-opacity="0.16" stroke-width="0.8">
+                  <path d="M10 170 Q80 40 150 110 T270 60" />
+                  <path d="M10 158 Q80 28 150 98 T270 48" />
+                  <path d="M10 146 Q80 16 150 86 T270 36" />
+                  <path d="M10 134 Q80 12 150 74 T270 24" />
+                  <path d="M10 122 Q80 24 150 62 T270 40" stroke="#7f9b00" stroke-opacity="0.6" stroke-width="1.1" />
+                  <path d="M10 110 Q80 36 150 50 T270 52" />
+                  <path d="M10 98 Q80 48 150 38 T270 64" />
+                  <path d="M10 86 Q80 60 150 26 T270 76" />
+                  <path d="M10 74 Q80 72 150 34 T270 88" stroke="#148f7a" stroke-opacity="0.55" />
+                  <path d="M10 62 Q80 84 150 46 T270 100" />
+                  <path d="M10 50 Q80 96 150 58 T270 112" />
+                  <path d="M10 182 Q80 56 150 122 T270 72" />
+                </g>
+                <g stroke="#000" stroke-opacity="0.12" stroke-dasharray="3 3" stroke-width="0.7">
+                  <line x1="80" y1="10" x2="80" y2="190" />
+                  <line x1="150" y1="10" x2="150" y2="190" />
+                  <line x1="220" y1="10" x2="220" y2="190" />
+                </g>
+                <circle cx="80" cy="60" r="3.2" fill="#cde738" stroke="#000" stroke-width="0.9" />
+                <circle cx="150" cy="62" r="3.2" fill="#cde738" stroke="#000" stroke-width="0.9" />
+                <circle cx="220" cy="70" r="3.2" fill="#148f7a" stroke="#000" stroke-width="0.9" />
+                <text x="86" y="54" font-family="Geist Mono, monospace" font-size="8" fill="#555">01 · 12ms</text>
+                <text x="156" y="56" font-family="Geist Mono, monospace" font-size="8" fill="#555">02 · MATCH</text>
+                <text x="200" y="90" font-family="Geist Mono, monospace" font-size="8" fill="#555">03 · SENT</text>
+              </svg>
+            </div>
+            <div>
+              <h3>Keyword Triggers and <span class="v-lime-accent">Smart Rules</span></h3>
+              <p>Combine exact phrases, contains checks, prefixes, and validated regex patterns with priority ordering, template variables, and one-click starter templates.</p>
+              <a href="/dashboard" class="btn-solid-black">Manage Rules &rarr;</a>
+            </div>
+          </article>
+
+          <!-- Pillar 2: Concentric Security Matrix -->
+          <article class="v-pillar-card reveal">
+            <div class="v-pillar-art" aria-hidden="true">
+              <svg width="260" height="200" viewBox="0 0 260 200" fill="none">
+                <g stroke="#000" stroke-opacity="0.14" stroke-width="0.8">
+                  <path d="M130 16 L204 42 V94 C204 138 172 166 130 182 C88 166 56 138 56 94 V42 Z" />
+                  <path d="M130 32 L190 52 V95 C190 130 164 153 130 166 C96 153 70 130 70 95 V52 Z" />
+                  <path d="M130 48 L176 62 V96 C176 122 156 140 130 150 C104 140 84 122 84 96 V62 Z" stroke="#148f7a" stroke-opacity="0.55" />
+                  <path d="M130 64 L162 74 V97 C162 114 148 127 130 134 C112 127 98 114 98 97 V74 Z" stroke="#7f9b00" stroke-opacity="0.7" stroke-width="1.1" />
+                  <line x1="20" y1="100" x2="240" y2="100" stroke-dasharray="3 4" />
+                  <line x1="130" y1="8" x2="130" y2="192" stroke-dasharray="3 4" />
+                </g>
+                <circle cx="130" cy="100" r="14" fill="rgba(205,231,56,0.45)" stroke="#000" stroke-width="0.9" />
+                <path d="M124 100 L128.5 104.5 L136.5 96" stroke="#000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                <text x="16" y="34" font-family="Geist Mono, monospace" font-size="8" fill="#555">HMAC-SHA256</text>
+                <text x="184" y="176" font-family="Geist Mono, monospace" font-size="8" fill="#555">AES-256-GCM</text>
+              </svg>
+            </div>
+            <div>
+              <h3>Centrality of <span class="v-lime-accent">Account Safety</span></h3>
+              <p>Strict HMAC-SHA256 webhook verification, echo-loop prevention, duplicate message deduplication, and per-sender cooldowns protect every connected account.</p>
+              <a href="/privacy" class="btn-solid-black">Security &amp; Privacy &rarr;</a>
+            </div>
+          </article>
+
+          <!-- Pillar 3: Isometric Node Grid -->
+          <article class="v-pillar-card reveal">
+            <div class="v-pillar-art" aria-hidden="true">
+              <svg width="280" height="200" viewBox="0 0 280 200" fill="none">
+                <g stroke="#000" stroke-opacity="0.16" stroke-width="0.8">
+                  <polygon points="140,22 238,70 140,118 42,70" />
+                  <polygon points="140,46 238,94 140,142 42,94" stroke="#148f7a" stroke-opacity="0.55" />
+                  <polygon points="140,70 238,118 140,166 42,118" />
+                  <line x1="140" y1="22" x2="140" y2="166" stroke-dasharray="2 3" />
+                  <line x1="42" y1="70" x2="42" y2="118" />
+                  <line x1="238" y1="70" x2="238" y2="118" />
+                  <line x1="91" y1="46" x2="189" y2="94" stroke-opacity="0.1" />
+                  <line x1="189" y1="46" x2="91" y2="94" stroke-opacity="0.1" />
+                </g>
+                <polygon points="140,56 174,73 140,90 106,73" fill="rgba(205,231,56,0.45)" stroke="#000" stroke-width="0.9" />
+                <circle cx="140" cy="22" r="2.8" fill="#148f7a" />
+                <circle cx="238" cy="70" r="2.8" fill="#000" />
+                <circle cx="42" cy="70" r="2.8" fill="#000" />
+                <text x="192" y="34" font-family="Geist Mono, monospace" font-size="8" fill="#555">MULTI-TENANT</text>
+                <text x="20" y="182" font-family="Geist Mono, monospace" font-size="8" fill="#555">SUAT · OAUTH 2.0</text>
+              </svg>
+            </div>
+            <div>
+              <h3>Multi-Tenant <span class="v-lime-accent">Unified Login</span> Control</h3>
+              <p>Any Instagram Business or Creator account can connect via Meta OAuth and manage its own isolated rules, live simulator, and logs automatically.</p>
+              <a href="/auth/instagram/connect" class="btn-solid-black">Connect Account &rarr;</a>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Templates Showcase (3x2 Grid Matching Vesperam Editorial Rhythm) -->
+    <section class="v-showcase" id="templates">
+      <div class="v-container">
+        <span class="v-mono-label reveal">Built-In Templates</span>
+        <h2 class="v-sec-head reveal">Ready-to-use <span class="v-marker">DM Workflows</span></h2>
+
+        <div class="v-showcase-grid reveal">
+          <div class="v-tile">
+            <span class="v-tile-num">[01]</span>
+            <div>
+              <h4>Welcome Menu</h4>
+              <p>Greet new messages with quick-reply buttons for instant routing.</p>
+            </div>
+          </div>
+          <div class="v-tile">
+            <span class="v-tile-num">[02]</span>
+            <div>
+              <h4>Pricing &amp; Plans</h4>
+              <p>Share rates and links automatically on price, cost, or plan inquiries.</p>
+            </div>
+          </div>
+          <div class="v-tile">
+            <span class="v-tile-num">[03]</span>
+            <div>
+              <h4>Book a Call</h4>
+              <p>Send calendar booking links whenever leads ask for a demo.</p>
+            </div>
+          </div>
+          <div class="v-tile">
+            <span class="v-tile-num">[04]</span>
+            <div>
+              <h4>Order Support</h4>
+              <p>Match order numbers with regex and acknowledge requests instantly.</p>
+            </div>
+          </div>
+          <div class="v-tile">
+            <span class="v-tile-num">[05]</span>
+            <div>
+              <h4>Fallback Reply</h4>
+              <p>Optional calm catch-all reply inside Meta's 24-hour window.</p>
+            </div>
+          </div>
+          <div class="v-tile">
+            <span class="v-tile-num">[06]</span>
+            <div>
+              <h4>Live Simulator</h4>
+              <p>Dry-run every trigger and quick-reply tap before going live.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Updates / Changelog Rows (Matching Vesperam News Band) -->
+    <section class="v-updates" id="updates">
+      <div class="v-container">
+        <span class="v-mono-label reveal">Platform Updates</span>
+        <h2 class="v-sec-head reveal" style="margin-bottom:40px;">Latest Releases</h2>
+
+        <div class="reveal">
+          <a href="/dashboard" class="v-update-row">
+            <span class="v-update-date">Dec 2026</span>
+            <span class="v-update-title">Unified Login OAuth &amp; Non-Expiring System-User Access Tokens</span>
+            <span aria-hidden="true">&rarr;</span>
+          </a>
+          <a href="/dashboard" class="v-update-row">
+            <span class="v-update-date">Dec 2026</span>
+            <span class="v-update-title">Self-Serve Multi-Tenant Sessions &amp; Cross-Account Isolation</span>
+            <span aria-hidden="true">&rarr;</span>
+          </a>
+          <a href="/data-deletion" class="v-update-row">
+            <span class="v-update-date">Dec 2026</span>
+            <span class="v-update-title">Meta Compliance Suite: Privacy Policy, Terms &amp; Signed Data Deletion Callback</span>
+            <span aria-hidden="true">&rarr;</span>
+          </a>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- FOOTER WITH FLOATING FROSTED CARD OVER DENSE 3D WIREFRAME TERRAIN -->
+  <footer class="v-footer">
+    <canvas id="footer-wave-canvas" aria-hidden="true"></canvas>
+    <div class="v-footer-inner">
+      <div class="v-footer-panel">
+        <div>
+          <span class="v-mono-label">FLECT</span>
+          <h2 class="v-footer-title">Official Instagram Messaging Automation</h2>
+          <p style="margin:0;max-width:440px;color:var(--v-body);font-size:0.95rem;line-height:1.68;">
+            Self-serve automation workspace powered by Meta Unified Login, real-time HTTPS webhooks, and AES-256-GCM encrypted token storage.
+          </p>
+          <div class="v-footer-links">
+            <a href="/dashboard">Dashboard</a>
+            <a href="/privacy">Privacy Policy</a>
+            <a href="/terms">Terms of Service</a>
+            <a href="/data-deletion">Data Deletion</a>
+          </div>
+        </div>
+
+        <div>
+          <span class="v-mono-label">Quick Launch</span>
+          <h2 class="v-footer-title">Let's Get Connected</h2>
+          <form class="v-underline-form" action="/auth/instagram/connect" method="get">
+            <input class="v-underline-input" type="text" placeholder="Your brand name (optional)" />
+            <input class="v-underline-input" type="text" placeholder="Instagram @username (optional)" />
+            <div style="padding-top:10px;display:flex;gap:12px;flex-wrap:wrap;">
+              <button type="submit" class="btn-solid-black">Connect Instagram &rarr;</button>
+              <a href="/dashboard" style="display:inline-flex;align-items:center;padding:12px 24px;border-radius:100px;border:1px solid #ccc;color:#000;text-decoration:none;font-size:0.92rem;font-weight:500;">Open Dashboard</a>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <div class="v-footer-bottom">
+        <span>&copy; 2026 FLECT. All Rights Reserved.</span>
+        <span>Built on the official Meta Instagram API</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/vesper-bg.js?v=8"></script>
+</body>
+</html>

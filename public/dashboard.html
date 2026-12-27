@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FLECT — Instagram DM Automation Dashboard</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23000'/%3E%3Cpath d='M7 6.5H25.5L22.2 12.2H7V6.5Z' fill='%23d4ff33'/%3E%3Cpath d='M7 14.8H19.6L16.8 19.8H7V14.8Z' fill='%23ffffff'/%3E%3Cpath d='M7 22.4H13.4L11.6 25.5H7V22.4Z' fill='%23d4ff33' fill-opacity='0.5'/%3E%3C/svg%3E" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('ig_theme');
+        var theme = (saved === 'light' || saved === 'dark')
+          ? saved
+          : (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+        document.documentElement.setAttribute('data-theme', theme);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css?v=10" />
+</head>
+<body>
+  <div class="bg-canvas" aria-hidden="true">
+    <div class="aurora-blob aurora-1"></div>
+    <div class="aurora-blob aurora-2"></div>
+    <div class="aurora-blob aurora-3"></div>
+    <div class="bg-grid"></div>
+  </div>
+
+  <div class="layout">
+    <!-- Left Navigation Rail -->
+    <aside class="sidebar">
+      <a href="/" class="brand" style="text-decoration:none;color:inherit;cursor:pointer;" title="Go to Home page">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <path d="M4 3.5H20L17.2 8.8H4V3.5Z" fill="#D4FF33" />
+            <path d="M4 11.2H15L12.6 15.8H4V11.2Z" fill="#FFFFFF" />
+            <path d="M4 18.2H9.2L7.6 21H4V18.2Z" fill="#D4FF33" fill-opacity="0.5" />
+          </svg>
+        </div>
+        <div>
+          <div class="brand-name" style="letter-spacing:0.12em;">
+            <span>FLECT</span>
+          </div>
+          <div class="brand-tag">Instagram Messaging API</div>
+        </div>
+      </a>
+
+      <div>
+        <div class="sidebar-section-label">
+          <span>Accounts</span>
+          <button id="refreshAccountsBtn" type="button" class="btn-ghost btn-icon" title="Refresh accounts">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+          </button>
+        </div>
+        <div id="accountsList" class="account-switcher" style="margin-top:8px;">
+          <div class="muted" style="padding:8px;">Sign in to load accounts.</div>
+        </div>
+      </div>
+
+      <div>
+        <div class="sidebar-section-label" style="margin-bottom:8px;">Workspace</div>
+        <nav class="nav-list" aria-label="Primary">
+          <button type="button" class="nav-item active" data-view="overview">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+            <span>Home</span>
+          </button>
+          <button type="button" class="nav-item" data-view="rules">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg>
+            <span>Rules</span>
+            <span class="nav-count" id="navRulesCount">0</span>
+          </button>
+          <button type="button" class="nav-item" data-view="simulator">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>
+            <span>Test DM</span>
+          </button>
+          <button type="button" class="nav-item" data-view="logs">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg>
+            <span>Logs</span>
+            <span class="nav-count" id="navLogsCount">0</span>
+          </button>
+          <button type="button" class="nav-item" data-view="settings">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+            <span>Settings</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="sidebar-footer">
+        <a href="/auth/instagram/connect" class="btn btn-shimmer" style="width:100%;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+          <span>Connect Instagram</span>
+        </a>
+      </div>
+    </aside>
+
+    <!-- Main Workspace Column -->
+    <div class="main-area">
+      <header class="topbar">
+        <div class="page-heading">
+          <h1 id="viewTitle" class="page-title">Home</h1>
+          <span id="headerAccountBadge" class="badge accent hidden"></span>
+        </div>
+
+        <div class="topbar-controls">
+          <div id="unlockedPill" class="badge good hidden" style="padding:5px 11px;cursor:pointer;" title="Signed in">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>
+            <span id="authRoleLabel">Signed in</span>
+          </div>
+
+          <button id="logoutBtn" type="button" class="btn-ghost btn-sm hidden">Sign out</button>
+
+          <div id="headerAccountToggle" class="hidden">
+            <label class="switch" title="Pause or resume automation for selected account">
+              <input id="activeSwitch" type="checkbox" />
+              <span class="switch-track"><span class="switch-thumb"></span></span>
+              <span id="activeSwitchLabel" style="font-size:0.8rem;font-weight:700;">Active</span>
+            </label>
+          </div>
+
+          <button id="themeToggleBtn" type="button" class="theme-toggle" title="Switch Light / Dark theme" aria-label="Toggle Light and Dark theme">
+            <span class="theme-toggle-thumb"></span>
+            <span class="theme-icon-slot moon">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+            </span>
+            <span class="theme-icon-slot sun">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+            </span>
+          </button>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- Sign-In Card (visible when unauthenticated) -->
+        <section id="unlockBanner" class="bento-card unlock-hero">
+          <div>
+            <div style="font-weight:800;font-size:1rem;">Sign in to Your Workspace</div>
+            <div class="muted">Connect your Instagram Business or Creator account to manage your auto-replies.</div>
+          </div>
+          <div class="row" style="gap:10px;flex-wrap:wrap;">
+            <a href="/auth/instagram/connect" class="btn btn-shimmer">Connect with Instagram</a>
+          </div>
+        </section>
+
+        <!-- VIEW: SIMPLE & CLEAN HOME -->
+        <section id="view-overview" class="view-panel stack" style="gap:18px;">
+          <!-- 1. Clean Hero Card -->
+          <article class="bento-card home-hero">
+            <div class="stack" style="gap:4px;">
+              <h2 id="homeHeroTitle" class="home-hero-title">Instagram DM Automation</h2>
+              <div id="overviewAccountSub" class="muted">Select or connect an Instagram Business/Creator account to get started.</div>
+            </div>
+            <div class="row" id="overviewAccountActions"></div>
+          </article>
+
+          <!-- 2. Clean 3-Metric Row -->
+          <div class="kpi-grid-3">
+            <article class="bento-card kpi-card">
+              <div class="kpi-head">
+                <span>Active Rules</span>
+                <span class="kpi-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg></span>
+              </div>
+              <div class="kpi-val" id="kpiRules">--</div>
+              <div class="kpi-foot" id="kpiRulesFoot">Keyword auto-replies</div>
+            </article>
+
+            <article class="bento-card kpi-card">
+              <div class="kpi-head">
+                <span>Replies Sent</span>
+                <span class="kpi-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg></span>
+              </div>
+              <div class="kpi-val" id="kpiReplies">--</div>
+              <div class="kpi-foot" id="kpiRepliesFoot">Recent activity</div>
+            </article>
+
+            <article class="bento-card kpi-card">
+              <div class="kpi-head">
+                <span>Status</span>
+                <span class="kpi-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg></span>
+              </div>
+              <div class="kpi-val" id="kpiHealth">--</div>
+              <div class="kpi-foot" id="kpiHealthFoot">OAuth &amp; Webhooks</div>
+            </article>
+          </div>
+
+          <!-- 3. Clean Recent Activity -->
+          <article class="bento-card stack">
+            <div class="row" style="justify-content:space-between;">
+              <h2 style="margin:0;font-size:0.98rem;">Recent Messages</h2>
+              <button type="button" class="btn-ghost btn-sm" id="overviewViewAllLogsBtn">View all</button>
+            </div>
+            <div id="overviewLogsPreview" class="stack">
+              <div class="empty-state">No messages yet. Send a DM to test your automation.</div>
+            </div>
+          </article>
+        </section>
+
+        <!-- VIEW: RULES -->
+        <section id="view-rules" class="view-panel hidden stack" style="gap:16px;">
+          <article class="bento-card">
+            <div class="row" style="justify-content:space-between;margin-bottom:12px;">
+              <div>
+                <h2 style="margin:0;font-size:0.98rem;">One-Click Starter Templates</h2>
+                <div class="muted">Prefill a ready-to-use Instagram DM rule in seconds</div>
+              </div>
+            </div>
+            <div class="templates-grid" id="ruleTemplatesGrid">
+              <button type="button" class="template-tile" data-template="welcome">
+                <strong style="font-size:0.86rem;">Welcome Menu</strong>
+                <span class="muted">Triggers on hi/hello + quick buttons</span>
+              </button>
+              <button type="button" class="template-tile" data-template="pricing">
+                <strong style="font-size:0.86rem;">Pricing &amp; Plans</strong>
+                <span class="muted">Triggers on price, cost, rates</span>
+              </button>
+              <button type="button" class="template-tile" data-template="booking">
+                <strong style="font-size:0.86rem;">Book a Call / Demo</strong>
+                <span class="muted">Triggers on book, call, demo</span>
+              </button>
+              <button type="button" class="template-tile" data-template="support">
+                <strong style="font-size:0.86rem;">Order Support</strong>
+                <span class="muted">Regex order # or help keywords</span>
+              </button>
+            </div>
+
+            <div class="row" style="justify-content:space-between;margin-bottom:14px;">
+              <div class="search-box">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--muted);"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                <input id="ruleSearchInput" type="search" placeholder="Filter rules by name, keyword, or reply..." />
+              </div>
+              <button id="openNewRuleBtn" type="button" class="btn-primary">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+                <span>New Rule</span>
+              </button>
+            </div>
+
+            <div id="rulesList" class="stack"></div>
+          </article>
+        </section>
+
+        <!-- VIEW: SIMULATOR -->
+        <section id="view-simulator" class="view-panel hidden">
+          <article class="bento-card">
+            <div class="sim-grid">
+              <div class="phone-stage">
+                <div class="phone-frame" id="phoneFrame">
+                  <div class="phone-header">
+                    <div class="acct-identity">
+                      <div class="avatar-ring"><div class="avatar-inner" id="simAvatar">IG</div></div>
+                      <div>
+                        <div id="simHandle" style="font-weight:700;font-size:0.88rem;">@account</div>
+                        <div style="font-size:0.7rem;color:var(--good-text);">Interactive Dry-Run Preview</div>
+                      </div>
+                    </div>
+                    <button id="clearSimBtn" type="button" class="btn-ghost btn-sm">Clear</button>
+                  </div>
+                  <div id="simChat" class="phone-chat">
+                    <div class="bubble-row bot">
+                      <div class="bubble">Type a DM below (for example: <code>hi</code> or <code>price</code>) to preview how your active rules and quick-reply buttons respond.</div>
+                      <div class="bubble-meta">Simulator</div>
+                    </div>
+                  </div>
+                  <form id="testMatchForm" class="phone-input-bar">
+                    <input id="testDmText" placeholder="Message..." autocomplete="off" />
+                    <button type="submit" class="btn-primary btn-sm" style="border-radius:999px;padding:7px 14px;">Send</button>
+                  </form>
+                </div>
+              </div>
+
+              <div class="stack">
+                <div class="rule-card">
+                  <div style="font-weight:700;font-size:0.9rem;">Quick Test Prompts</div>
+                  <div class="muted">Tap any trigger to simulate an incoming customer DM:</div>
+                  <div class="chip-row">
+                    <button type="button" class="btn-sm" data-sim="hi">hi</button>
+                    <button type="button" class="btn-sm" data-sim="help">help</button>
+                    <button type="button" class="btn-sm" data-sim="pricing">pricing</button>
+                    <button type="button" class="btn-sm" data-sim="support">support</button>
+                  </div>
+                </div>
+                <div class="rule-card">
+                  <div style="font-weight:700;font-size:0.9rem;">Rule Match Trace</div>
+                  <div id="testMatchResult" class="muted">Send a message in the preview phone to inspect rule matching.</div>
+                </div>
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <!-- VIEW: LOGS -->
+        <section id="view-logs" class="view-panel hidden">
+          <article class="bento-card">
+            <div class="row" style="justify-content:space-between;margin-bottom:14px;">
+              <div class="tabs" id="logFilterTabs">
+                <button type="button" class="tab-btn active" data-log-filter="all">All</button>
+                <button type="button" class="tab-btn" data-log-filter="replied">Replied</button>
+                <button type="button" class="tab-btn" data-log-filter="skipped">Skipped</button>
+                <button type="button" class="tab-btn" data-log-filter="error">Errors</button>
+              </div>
+              <button id="refreshLogsBtn" type="button" class="btn-sm">Refresh Logs</button>
+            </div>
+            <div id="logsList" class="stack"></div>
+          </article>
+        </section>
+
+        <!-- VIEW: SETTINGS & API -->
+        <section id="view-settings" class="view-panel hidden stack" style="gap:16px;">
+          <article class="bento-card stack">
+            <h2 style="margin:0;font-size:1rem;">Account Automation Settings</h2>
+            <form id="settingsForm" class="form-stack">
+              <div class="form-2col">
+                <label class="field">
+                  Cooldown per sender (seconds)
+                  <input id="cooldownInput" class="input" type="number" min="0" max="86400" />
+                  <span class="muted">Prevents spamming the same user on consecutive DMs.</span>
+                </label>
+                <label class="field">
+                  Fallback reply when no rule matches
+                  <select id="defaultReplyEnabledInput">
+                    <option value="false">Disabled (stay silent)</option>
+                    <option value="true">Enabled (send fallback reply)</option>
+                  </select>
+                  <span class="muted">Applies only within Meta's 24-hour reply window.</span>
+                </label>
+              </div>
+              <label class="field">
+                Fallback reply message (supports <code>{{username}}</code>)
+                <textarea id="defaultReplyTextInput"></textarea>
+              </label>
+              <div class="row" style="justify-content:space-between;">
+                <button type="submit" class="btn-primary">Save Settings</button>
+                <div class="row">
+                  <button id="subscribeWebhookBtn" type="button" class="btn-sm">Sync Webhook</button>
+                  <button id="refreshTokenBtn" type="button" class="btn-sm">Refresh Token</button>
+                  <button id="deleteAccountBtn" type="button" class="btn-danger btn-sm">Disconnect Account</button>
+                </div>
+              </div>
+            </form>
+          </article>
+
+          <article class="bento-card stack">
+            <h2 style="margin:0;font-size:1rem;">Meta Webhook &amp; OAuth Endpoints</h2>
+            <div class="form-2col">
+              <div class="stack" style="gap:6px;">
+                <span class="muted" style="font-weight:600;">Webhook Callback URL</span>
+                <div class="row">
+                  <code class="endpoint-code" id="webhookUrlCode" style="flex:1;">Sign in to view</code>
+                  <button type="button" class="btn-sm" id="copyWebhookBtn" disabled>Copy</button>
+                </div>
+              </div>
+              <div class="stack" style="gap:6px;">
+                <span class="muted" style="font-weight:600;">OAuth Redirect URI</span>
+                <div class="row">
+                  <code class="endpoint-code" id="redirectUriCode" style="flex:1;">Sign in to view</code>
+                  <button type="button" class="btn-sm" id="copyRedirectBtn" disabled>Copy</button>
+                </div>
+              </div>
+            </div>
+          </article>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Create / Edit Rule Modal -->
+  <div id="ruleModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="row" style="justify-content:space-between;margin-bottom:14px;">
+        <h2 id="ruleModalTitle" style="margin:0;font-size:1.05rem;">New Auto-Reply Rule</h2>
+        <button id="closeRuleModalBtn" type="button" class="btn-ghost btn-sm">Close</button>
+      </div>
+      <form id="ruleModalForm" class="form-stack">
+        <input id="editRuleId" type="hidden" />
+        <div class="form-2col">
+          <label class="field">
+            Rule Name
+            <input id="ruleName" class="input" required placeholder="e.g. Pricing Inquiry" />
+          </label>
+          <label class="field">
+            Match Type
+            <select id="ruleMatchType">
+              <option value="contains">Contains keyword</option>
+              <option value="exact">Exact match</option>
+              <option value="starts_with">Starts with</option>
+              <option value="regex">Regex pattern</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="form-2col">
+          <label class="field">
+            Trigger Keywords (comma-separated)
+            <input id="ruleKeywords" class="input" required placeholder="price, pricing, cost" />
+          </label>
+          <label class="field">
+            Priority (lower runs first)
+            <input id="rulePriority" class="input" type="number" value="50" />
+          </label>
+        </div>
+
+        <label class="field">
+          <div class="row" style="justify-content:space-between;">
+            <span>Reply Message</span>
+            <div class="row" style="gap:6px;">
+              <button type="button" class="btn-ghost btn-sm" data-insert="{{username}}">+ {{username}}</button>
+              <button type="button" class="btn-ghost btn-sm" data-insert="{{keyword}}">+ {{keyword}}</button>
+            </div>
+          </div>
+          <textarea id="ruleReplyText" required placeholder="Thanks for messaging @{{username}}!"></textarea>
+        </label>
+
+        <div class="field">
+          <div class="row" style="justify-content:space-between;">
+            <span>Quick Reply Buttons (optional, up to 13)</span>
+            <button id="addQuickReplyRowBtn" type="button" class="btn-sm">+ Add Button</button>
+          </div>
+          <div id="quickRepliesContainer" class="stack"></div>
+        </div>
+
+        <div class="row" style="justify-content:space-between;">
+          <label class="switch">
+            <input id="ruleCaseSensitive" type="checkbox" />
+            <span class="switch-track"><span class="switch-thumb"></span></span>
+            <span style="font-size:0.83rem;">Case sensitive</span>
+          </label>
+          <div class="row">
+            <button id="cancelRuleModalBtn" type="button">Cancel</button>
+            <button type="submit" class="btn-primary">Save Rule</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 21st.dev Command Palette (Ctrl+K) -->
+  <div id="cmdModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card cmd-card">
+      <div class="cmd-input-wrap">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--muted);"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input id="cmdSearchInput" placeholder="Type a command or destination..." autocomplete="off" />
+        <span class="kbd">Esc</span>
+      </div>
+      <div id="cmdList" class="cmd-list"></div>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script src="/bg-canvas.js?v=11"></script>
+  <script src="/app.js?v=2"></script>
+</body>
+</html>

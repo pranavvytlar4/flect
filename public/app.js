@@ -1,0 +1,823 @@
+const VIEW_TITLES = {
+  overview: 'Home',
+  rules: 'Rules',
+  simulator: 'Test DM',
+  logs: 'Logs',
+  settings: 'Settings',
+};
+
+const RULE_TEMPLATES = {
+  welcome: {
+    name: 'Welcome & Help Menu',
+    matchType: 'exact',
+    keywords: 'hi, hello, hey, help, menu',
+    priority: 10,
+    replyText: 'Hi! Thanks for reaching out to @{{username}}. Tap an option below or reply with a keyword.',
+    quickReplies: [
+      { title: 'Pricing', payload: 'pricing' },
+      { title: 'Book a Call', payload: 'book' },
+      { title: 'Support', payload: 'support' },
+    ],
+  },
+  pricing: {
+    name: 'Pricing & Plans',
+    matchType: 'contains',
+    keywords: 'price, pricing, cost, plans, rates',
+    priority: 20,
+    replyText: 'Thanks for asking about pricing at @{{username}}! Here are our plans: https://example.com/pricing',
+    quickReplies: [{ title: 'Book a Call', payload: 'book' }],
+  },
+  booking: {
+    name: 'Book a Call',
+    matchType: 'contains',
+    keywords: 'book, call, demo, schedule, appointment',
+    priority: 30,
+    replyText: 'You can pick a time that works for you here: https://cal.com/your-link',
+    quickReplies: [],
+  },
+  support: {
+    name: 'Order & Support',
+    matchType: 'regex',
+    keywords: 'support|help|order\\s*#?\\d+',
+    priority: 40,
+    replyText: 'Got your support note! Our team at @{{username}} will follow up shortly.',
+    quickReplies: [],
+  },
+};
+
+const state = {
+  apiKey: sessionStorage.getItem('ig_admin_key') || '',
+  authenticated: false,
+  role: null,
+  status: null,
+  accounts: [],
+  selectedAccountId: null,
+  selectedAccount: null,
+  rules: [],
+  logs: [],
+  activeView: 'overview',
+  logFilter: 'all',
+  ruleSearch: '',
+};
+
+function esc(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function toast(message, kind = 'good') {
+  const container = document.getElementById('toastContainer');
+  const el = document.createElement('div');
+  el.className = `toast ${kind}`;
+  el.innerHTML = `<span style="width:8px;height:8px;border-radius:50%;background:${kind === 'bad' ? 'var(--bad)' : 'var(--good)'};flex-shrink:0;"></span><span>${esc(message)}</span>`;
+  container.appendChild(el);
+  setTimeout(() => {
+    el.style.opacity = '0';
+    el.style.transform = 'translateY(6px)';
+    el.style.transition = 'all 0.2s ease';
+    setTimeout(() => el.remove(), 220);
+  }, 3400);
+}
+
+async function api(path, options = {}) {
+  const headers = {
+    'Content-Type': 'application/json',
+    ...(options.headers || {}),
+  };
+  if (state.apiKey) {
+    headers['x-api-key'] = state.apiKey;
+  }
+  const res = await fetch(path, {
+    ...options,
+    credentials: 'same-origin',
+    headers,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || `Request failed (${res.status})`);
+  }
+  return data;
+}
+
+/* Theme System (Light & Dark) */
+function getTheme() {
+  return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+}
+
+function setTheme(theme) {
+  document.documentElement.setAttribute('data-theme', theme);
+  try {
+    localStorage.setItem('ig_theme', theme);
+  } catch (e) {}
+}
+
+document.getElementById('themeToggleBtn').addEventListener('click', () => {
+  const next = getTheme() === 'dark' ? 'light' : 'dark';
+  setTheme(next);
+  toast(`Switched to ${next} theme.`);
+});
+
+/* ReactBits Cursor Spotlight on Bento Cards */
+document.addEventListener('mousemove', (e) => {
+  document.querySelectorAll('.bento-card').forEach((card) => {
+    const rect = card.getBoundingClientRect();
+    card.style.setProperty('--mouse-x', `${e.clientX - rect.left}px`);
+    card.style.setProperty('--mouse-y', `${e.clientY - rect.top}px`);
+  });
+});
+
+/* ThreeUI Subtle 3D Tilt on Simulator Phone */
+const phoneFrame = document.getElementById('phoneFrame');
+if (phoneFrame && window.matchMedia && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  phoneFrame.addEventListener('mousemove', (e) => {
+    const rect = phoneFrame.getBoundingClientRect();
+    const x = (e.clientX - rect.left) / rect.width - 0.5;
+    const y = (e.clientY - rect.top) / rect.height - 0.5;
+    phoneFrame.style.transform = `rotateY(${(x * 5).toFixed(2)}deg) rotateX(${(-y * 5).toFixed(2)}deg)`;
+  });
+  phoneFrame.addEventListener('mouseleave', () => {
+    phoneFrame.style.transform = 'rotateY(0deg) rotateX(0deg)';
+  });
+}
+
+function copyText(text, btn) {
+  if (!text) return;
+  navigator.clipboard.writeText(text).then(() => {
+    const prev = btn.textContent;
+    btn.textContent = 'Copied!';
+    setTimeout(() => {
+      btn.textContent = prev;
+    }, 1400);
+  });
+}
+
+function switchView(view) {
+  if (!VIEW_TITLES[view]) return;
+  state.activeView = view;
+  document.getElementById('viewTitle').textContent = VIEW_TITLES[view];
+  document.querySelectorAll('[data-view]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.view === view);
+  });
+  document.querySelectorAll('.view-panel').forEach((panel) => {
+    panel.classList.toggle('hidden', panel.id !== `view-${view}`);
+  });
+}
+
+function renderAccountsSidebar() {
+  const list = document.getElementById('accountsList');
+  if (!state.authenticated) {
+    list.innerHTML = `<div class="muted" style="padding:8px;">Sign in to load accounts.</div>`;
+    return;
+  }
+  if (state.accounts.length === 0) {
+    list.innerHTML = `<div class="muted" style="padding:8px;">No accounts connected yet.</div>`;
+    return;
+  }
+  list.innerHTML = state.accounts
+    .map((a) => {
+      const selectedCls = a.id === state.selectedAccountId ? 'selected' : '';
+      const initial = (a.username || 'IG').slice(0, 2).toUpperCase();
+      return `<button type="button" class="acct-pill ${selectedCls}" data-account-id="${esc(a.id)}">
+        <span class="acct-identity">
+          <span class="avatar-ring"><span class="avatar-inner">${esc(initial)}</span></span>
+          <span class="acct-handle">@${esc(a.username)}</span>
+        </span>
+        <span class="acct-status-dot ${a.isActive ? 'on' : 'off'}" title="${a.isActive ? 'Active' : 'Paused'}"></span>
+      </button>`;
+    })
+    .join('');
+
+  list.querySelectorAll('[data-account-id]').forEach((el) => {
+    el.addEventListener('click', () => selectAccount(el.dataset.accountId));
+  });
+}
+
+function renderOverview() {
+  const status = state.status;
+  if (status) {
+    const ready = status.oauthConfigured && status.webhookConfigured;
+    document.getElementById('kpiHealth').innerHTML =
+      `<span class="badge ${ready ? 'good' : 'warn'}">${ready ? 'Connected' : 'Setup Needed'}</span>`;
+    document.getElementById('kpiHealthFoot').textContent =
+      `OAuth ${status.oauthConfigured ? '✓' : '✗'} · Webhooks ${status.webhookConfigured ? '✓' : '✗'}`;
+
+    document.getElementById('webhookUrlCode').textContent = status.webhookUrl;
+    document.getElementById('redirectUriCode').textContent = status.redirectUri;
+    const cw = document.getElementById('copyWebhookBtn');
+    const cr = document.getElementById('copyRedirectBtn');
+    cw.disabled = false;
+    cr.disabled = false;
+    cw.onclick = () => copyText(status.webhookUrl, cw);
+    cr.onclick = () => copyText(status.redirectUri, cr);
+  }
+
+  const heroTitle = document.getElementById('homeHeroTitle');
+  const logsPrev = document.getElementById('overviewLogsPreview');
+  const acctActions = document.getElementById('overviewAccountActions');
+
+  if (!state.selectedAccount) {
+    heroTitle.textContent = 'Instagram DM Automation';
+    document.getElementById('kpiRules').textContent = '--';
+    document.getElementById('kpiRulesFoot').textContent = 'Keyword auto-replies';
+    document.getElementById('kpiReplies').textContent = '--';
+    document.getElementById('kpiRepliesFoot').textContent = 'Recent activity';
+    document.getElementById('overviewAccountSub').textContent =
+      state.authenticated
+        ? 'No Instagram account connected yet.'
+        : 'Sign in above to view your account, rules, and live activity.';
+    acctActions.innerHTML = state.authenticated
+      ? `<a href="/auth/instagram/connect" class="btn btn-primary">+ Connect Instagram</a>`
+      : '';
+    logsPrev.innerHTML = `<div class="empty-state">No messages yet. Connect an account and send a DM to test.</div>`;
+    return;
+  }
+
+  const acc = state.selectedAccount;
+  const activeRules = state.rules.filter((r) => r.isActive);
+  const replied = state.logs.filter((l) => l.status === 'replied').length;
+
+  heroTitle.textContent = `@${acc.username}`;
+  document.getElementById('kpiRules').textContent = String(activeRules.length);
+  document.getElementById('kpiRulesFoot').textContent = `${state.rules.length} total rules`;
+  document.getElementById('kpiReplies').textContent = String(replied);
+  document.getElementById('kpiRepliesFoot').textContent = `${state.logs.length} messages logged`;
+
+  document.getElementById('overviewAccountSub').textContent =
+    acc.isActive
+      ? 'Auto-reply is active and listening for incoming DMs.'
+      : 'Auto-reply is currently paused.';
+
+  acctActions.innerHTML = `
+    <button type="button" class="btn" id="ovTestBtn">Test DM</button>
+    <button type="button" class="btn-primary" id="ovAddRuleBtn">+ New Rule</button>
+  `;
+  document.getElementById('ovTestBtn').onclick = () => switchView('simulator');
+  document.getElementById('ovAddRuleBtn').onclick = () => {
+    switchView('rules');
+    openRuleModal(null);
+  };
+
+  if (state.logs.length === 0) {
+    logsPrev.innerHTML = `<div class="empty-state">No messages yet — send <code>hi</code> to @${esc(acc.username)} on Instagram to test.</div>`;
+  } else {
+    logsPrev.innerHTML = state.logs
+      .slice(0, 5)
+      .map((l) => {
+        const cls = l.status === 'replied' ? 'good' : l.status === 'error' ? 'bad' : 'warn';
+        return `<div class="log-card">
+          <div class="row" style="justify-content:space-between;">
+            <span class="badge ${cls}">${esc(l.status)}</span>
+            <span class="muted">${new Date(l.createdAt).toLocaleTimeString()}</span>
+          </div>
+          <div style="font-size:0.86rem;">${esc(l.incomingText)}</div>
+          ${l.replyText ? `<div class="muted">Replied: ${esc(l.replyText)}</div>` : ''}
+        </div>`;
+      })
+      .join('');
+  }
+}
+
+function renderRules() {
+  const el = document.getElementById('rulesList');
+  if (!state.selectedAccount) {
+    el.innerHTML = `<div class="empty-state">Select an account on the left to manage its auto-reply rules.</div>`;
+    return;
+  }
+
+  const q = state.ruleSearch.trim().toLowerCase();
+  const filtered = state.rules.filter((r) => {
+    if (!q) return true;
+    return (
+      r.name.toLowerCase().includes(q) ||
+      r.replyText.toLowerCase().includes(q) ||
+      r.keywords.some((k) => k.toLowerCase().includes(q))
+    );
+  });
+
+  if (filtered.length === 0) {
+    el.innerHTML = `<div class="empty-state"><div>${state.rules.length === 0 ? 'No rules yet. Pick a starter template above or click New Rule.' : 'No rules match your filter.'}</div></div>`;
+    return;
+  }
+
+  el.innerHTML = filtered
+    .map((r) => {
+      const kws = r.keywords.map((k) => `<span class="kw-chip mono">${esc(k)}</span>`).join('');
+      const qrs = (r.quickReplies || [])
+        .map((qr) => `<span class="qr-chip">${esc(qr.title)} → <span class="mono">${esc(qr.payload)}</span></span>`)
+        .join('');
+      return `<div class="rule-card">
+        <div class="row" style="justify-content:space-between;">
+          <div class="row" style="gap:8px;">
+            <strong>${esc(r.name)}</strong>
+            <span class="badge accent">${esc(r.matchType)}</span>
+            <span class="badge">priority ${r.priority}</span>
+            ${r.caseSensitive ? '<span class="badge">case-sensitive</span>' : ''}
+          </div>
+          <div class="row" style="gap:8px;">
+            <label class="switch" title="Enable or disable rule">
+              <input type="checkbox" data-toggle-rule="${esc(r.id)}" ${r.isActive ? 'checked' : ''} />
+              <span class="switch-track"><span class="switch-thumb"></span></span>
+            </label>
+            <button type="button" class="btn-sm" data-edit-rule="${esc(r.id)}">Edit</button>
+            <button type="button" class="btn-danger btn-sm" data-delete-rule="${esc(r.id)}">Delete</button>
+          </div>
+        </div>
+        <div class="chip-row">${kws}</div>
+        <div class="rule-reply-preview">${esc(r.replyText)}</div>
+        ${qrs ? `<div class="chip-row">${qrs}</div>` : ''}
+      </div>`;
+    })
+    .join('');
+
+  el.querySelectorAll('[data-toggle-rule]').forEach((input) => {
+    input.addEventListener('change', async () => {
+      try {
+        await api(`/api/accounts/${encodeURIComponent(state.selectedAccountId)}/rules/${encodeURIComponent(input.dataset.toggleRule)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ isActive: input.checked }),
+        });
+        toast(`Rule ${input.checked ? 'enabled' : 'disabled'}.`);
+        await selectAccount(state.selectedAccountId);
+      } catch (err) {
+        toast(err.message, 'bad');
+      }
+    });
+  });
+
+  el.querySelectorAll('[data-edit-rule]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const rule = state.rules.find((r) => r.id === btn.dataset.editRule);
+      if (rule) openRuleModal(rule);
+    });
+  });
+
+  el.querySelectorAll('[data-delete-rule]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        await api(`/api/accounts/${encodeURIComponent(state.selectedAccountId)}/rules/${encodeURIComponent(btn.dataset.deleteRule)}`, {
+          method: 'DELETE',
+        });
+        toast('Rule deleted.');
+        await selectAccount(state.selectedAccountId);
+      } catch (err) {
+        toast(err.message, 'bad');
+      }
+    });
+  });
+}
+
+function renderLogs() {
+  const el = document.getElementById('logsList');
+  if (!state.selectedAccount) {
+    el.innerHTML = `<div class="empty-state">Select an account to view DM activity logs.</div>`;
+    return;
+  }
+
+  const filtered = state.logs.filter((l) => {
+    if (state.logFilter === 'all') return true;
+    if (state.logFilter === 'replied') return l.status === 'replied';
+    if (state.logFilter === 'error') return l.status === 'error';
+    return l.status.startsWith('skipped_');
+  });
+
+  if (filtered.length === 0) {
+    el.innerHTML = `<div class="empty-state"><div>No logs match this filter yet.</div></div>`;
+    return;
+  }
+
+  el.innerHTML = filtered
+    .map((l) => {
+      const cls = l.status === 'replied' ? 'good' : l.status === 'error' ? 'bad' : 'warn';
+      return `<div class="log-card">
+        <div class="row" style="justify-content:space-between;">
+          <span class="badge ${cls}">${esc(l.status)}</span>
+          <span class="muted">${new Date(l.createdAt).toLocaleString()}</span>
+        </div>
+        <div><strong class="mono">${esc(l.senderIgsid)}:</strong> ${esc(l.incomingText)}</div>
+        ${l.replyText ? `<div class="muted"><strong>Reply (${esc(l.matchedRuleName || 'rule')}):</strong> ${esc(l.replyText)}</div>` : ''}
+        ${l.errorMessage ? `<div style="color:var(--bad-text);font-size:0.84rem;">${esc(l.errorMessage)}</div>` : ''}
+      </div>`;
+    })
+    .join('');
+}
+
+async function loadDashboard(silent = false) {
+  try {
+    const [me, status, acctRes] = await Promise.all([
+      api('/api/auth/me'),
+      api('/api/status'),
+      api('/api/accounts'),
+    ]);
+    state.authenticated = true;
+    state.role = me.role;
+    state.status = status;
+    state.accounts = acctRes.accounts;
+
+    document.getElementById('unlockBanner').classList.add('hidden');
+    document.getElementById('unlockedPill').classList.remove('hidden');
+    document.getElementById('logoutBtn').classList.remove('hidden');
+    document.getElementById('authRoleLabel').textContent =
+      me.role === 'admin' ? 'Admin' : 'Signed in';
+
+    renderAccountsSidebar();
+    if (state.selectedAccountId && state.accounts.some((a) => a.id === state.selectedAccountId)) {
+      await selectAccount(state.selectedAccountId);
+    } else if (state.accounts.length > 0) {
+      await selectAccount(state.accounts[0].id);
+    } else {
+      state.selectedAccountId = null;
+      state.selectedAccount = null;
+      document.getElementById('headerAccountBadge').classList.add('hidden');
+      document.getElementById('headerAccountToggle').classList.add('hidden');
+      renderOverview();
+      renderRules();
+      renderLogs();
+    }
+  } catch (err) {
+    state.authenticated = false;
+    state.role = null;
+    document.getElementById('unlockBanner').classList.remove('hidden');
+    document.getElementById('unlockedPill').classList.add('hidden');
+    document.getElementById('logoutBtn').classList.add('hidden');
+    renderAccountsSidebar();
+    renderOverview();
+    if (!silent) {
+      toast(err.message, 'bad');
+    }
+  }
+}
+
+async function selectAccount(accountId) {
+  state.selectedAccountId = accountId;
+  renderAccountsSidebar();
+  try {
+    const data = await api(`/api/accounts/${encodeURIComponent(accountId)}`);
+    const { account, rules, logs } = data;
+    state.selectedAccount = account;
+    state.rules = rules;
+    state.logs = logs;
+
+    document.getElementById('navRulesCount').textContent = String(rules.length);
+    document.getElementById('navLogsCount').textContent = String(logs.length);
+
+    const badge = document.getElementById('headerAccountBadge');
+    badge.textContent = `@${account.username}`;
+    badge.classList.remove('hidden');
+
+    const toggleWrap = document.getElementById('headerAccountToggle');
+    toggleWrap.classList.remove('hidden');
+    const activeSwitch = document.getElementById('activeSwitch');
+    const activeLabel = document.getElementById('activeSwitchLabel');
+    activeSwitch.checked = account.isActive;
+    activeLabel.textContent = account.isActive ? 'Active' : 'Paused';
+    activeSwitch.onchange = async () => {
+      await api(`/api/accounts/${encodeURIComponent(account.id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ isActive: activeSwitch.checked }),
+      });
+      toast(`Automation ${activeSwitch.checked ? 'resumed' : 'paused'} for @${account.username}.`);
+      await loadDashboard();
+    };
+
+    const initial = (account.username || 'IG').slice(0, 2).toUpperCase();
+    document.getElementById('simAvatar').textContent = initial;
+    document.getElementById('simHandle').textContent = `@${account.username}`;
+
+    document.getElementById('cooldownInput').value = account.cooldownSeconds;
+    document.getElementById('defaultReplyEnabledInput').value = String(account.defaultReplyEnabled);
+    document.getElementById('defaultReplyTextInput').value = account.defaultReplyText;
+
+    document.getElementById('subscribeWebhookBtn').onclick = async () => {
+      const res = await api(`/api/accounts/${encodeURIComponent(account.id)}/subscribe`, { method: 'POST' });
+      toast(res.subscribed ? 'Webhook subscription synced.' : 'Subscription checked.');
+    };
+    document.getElementById('refreshTokenBtn').onclick = async () => {
+      const res = await api(`/api/accounts/${encodeURIComponent(account.id)}/refresh-token`, { method: 'POST' });
+      toast(res.message || 'Token refreshed.');
+    };
+    document.getElementById('deleteAccountBtn').onclick = async () => {
+      if (!confirm(`Disconnect @${account.username}?`)) return;
+      await api(`/api/accounts/${encodeURIComponent(account.id)}`, { method: 'DELETE' });
+      state.selectedAccountId = null;
+      state.selectedAccount = null;
+      toast(`Disconnected @${account.username}.`);
+      await loadDashboard();
+    };
+
+    renderOverview();
+    renderRules();
+    renderLogs();
+  } catch (err) {
+    toast(err.message, 'bad');
+  }
+}
+
+/* Rule Modal */
+function addQuickReplyRow(title = '', payload = '') {
+  const container = document.getElementById('quickRepliesContainer');
+  if (container.children.length >= 13) {
+    toast('Instagram supports up to 13 quick replies per message.', 'bad');
+    return;
+  }
+  const row = document.createElement('div');
+  row.className = 'row';
+  row.innerHTML = `
+    <input class="input qr-title" placeholder="Button label (max 20 chars)" maxlength="20" value="${esc(title)}" style="flex:1;min-width:140px;" />
+    <input class="input qr-payload" placeholder="Payload trigger" value="${esc(payload)}" style="flex:1;min-width:140px;" />
+    <button type="button" class="btn-danger btn-sm">Remove</button>
+  `;
+  row.querySelector('button').onclick = () => row.remove();
+  container.appendChild(row);
+}
+
+function openRuleModal(existing = null, preset = null) {
+  if (!state.selectedAccountId) {
+    toast('Select or connect an Instagram account first.', 'bad');
+    return;
+  }
+  const src = existing || preset;
+  document.getElementById('ruleModalTitle').textContent = existing ? 'Edit Auto-Reply Rule' : 'New Auto-Reply Rule';
+  document.getElementById('editRuleId').value = existing ? existing.id : '';
+  document.getElementById('ruleName').value = src ? src.name : '';
+  document.getElementById('ruleMatchType').value = src ? src.matchType : 'contains';
+  document.getElementById('ruleKeywords').value = existing
+    ? existing.keywords.join(', ')
+    : preset
+      ? preset.keywords
+      : '';
+  document.getElementById('rulePriority').value = src ? String(src.priority) : '50';
+  document.getElementById('ruleReplyText').value = src ? src.replyText : '';
+  document.getElementById('ruleCaseSensitive').checked = existing ? Boolean(existing.caseSensitive) : false;
+
+  const qrContainer = document.getElementById('quickRepliesContainer');
+  qrContainer.innerHTML = '';
+  for (const qr of src?.quickReplies || []) {
+    addQuickReplyRow(qr.title, qr.payload);
+  }
+  document.getElementById('ruleModal').classList.remove('hidden');
+}
+
+function closeRuleModal() {
+  document.getElementById('ruleModal').classList.add('hidden');
+}
+
+/* Interactive DM Simulator */
+async function runSimulation(text) {
+  if (!state.selectedAccountId || !text.trim()) {
+    if (!state.selectedAccountId) toast('Select an account first.', 'bad');
+    return;
+  }
+  const chat = document.getElementById('simChat');
+  const diag = document.getElementById('testMatchResult');
+
+  const userRow = document.createElement('div');
+  userRow.className = 'bubble-row user';
+  userRow.innerHTML = `<div class="bubble">${esc(text)}</div><div class="bubble-meta">Test User</div>`;
+  chat.appendChild(userRow);
+  chat.scrollTop = chat.scrollHeight;
+
+  try {
+    const res = await api(`/api/accounts/${encodeURIComponent(state.selectedAccountId)}/test-match`, {
+      method: 'POST',
+      body: JSON.stringify({ text }),
+    });
+
+    const botRow = document.createElement('div');
+    botRow.className = 'bubble-row bot';
+    if (!res.matched) {
+      botRow.innerHTML = `<div class="bubble" style="opacity:0.75;font-style:italic;">No active rule or fallback reply matched.</div><div class="bubble-meta">Silent</div>`;
+      diag.innerHTML = `<span class="badge warn">No Match</span> Did not match any active rule.`;
+    } else {
+      const ruleName = res.rule ? res.rule.name : 'Default Fallback';
+      let qrHtml = '';
+      if (res.quickReplies && res.quickReplies.length > 0) {
+        qrHtml = `<div class="sim-qr-bar">${res.quickReplies
+          .map((qr) => `<button type="button" class="sim-qr-btn" data-qr-payload="${esc(qr.payload)}">${esc(qr.title)}</button>`)
+          .join('')}</div>`;
+      }
+      botRow.innerHTML = `<div class="bubble">${esc(res.replyText)}</div>${qrHtml}<div class="bubble-meta">Matched: ${esc(ruleName)}</div>`;
+      diag.innerHTML = `<span class="badge good">Matched</span> <strong>${esc(ruleName)}</strong>${res.matchedKeyword ? ` via <code>${esc(res.matchedKeyword)}</code>` : ''}`;
+    }
+    chat.appendChild(botRow);
+    botRow.querySelectorAll('[data-qr-payload]').forEach((btn) => {
+      btn.addEventListener('click', () => runSimulation(btn.dataset.qrPayload));
+    });
+    chat.scrollTop = chat.scrollHeight;
+  } catch (err) {
+    toast(err.message, 'bad');
+  }
+}
+
+/* Command Palette (Ctrl+K) */
+const COMMANDS = [
+  { label: 'Go to Overview', hint: 'View', action: () => switchView('overview') },
+  { label: 'Go to Auto-Reply Rules', hint: 'View', action: () => switchView('rules') },
+  { label: 'Go to DM Simulator', hint: 'View', action: () => switchView('simulator') },
+  { label: 'Go to Activity Logs', hint: 'View', action: () => switchView('logs') },
+  { label: 'Go to Settings & API', hint: 'View', action: () => switchView('settings') },
+  { label: 'Create New Auto-Reply Rule', hint: 'Action', action: () => { switchView('rules'); openRuleModal(null); } },
+  { label: 'Toggle Light / Dark Theme', hint: 'Theme', action: () => { const n = getTheme() === 'dark' ? 'light' : 'dark'; setTheme(n); toast(`Switched to ${n} theme.`); } },
+  { label: 'Connect Instagram Account', hint: 'OAuth', action: () => { window.location.href = '/auth/instagram/connect'; } },
+];
+
+function renderCommands(filter = '') {
+  const q = filter.trim().toLowerCase();
+  const list = document.getElementById('cmdList');
+  const items = COMMANDS.filter((c) => !q || c.label.toLowerCase().includes(q));
+  list.innerHTML = items
+    .map((c, idx) => `<button type="button" class="cmd-item" data-cmd-idx="${idx}"><span>${esc(c.label)}</span><span class="badge">${esc(c.hint)}</span></button>`)
+    .join('');
+  list.querySelectorAll('[data-cmd-idx]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const cmd = items[Number(btn.dataset.cmdIdx)];
+      closeCmdModal();
+      cmd?.action();
+    });
+  });
+}
+
+function openCmdModal() {
+  const m = document.getElementById('cmdModal');
+  const input = document.getElementById('cmdSearchInput');
+  input.value = '';
+  renderCommands('');
+  m.classList.remove('hidden');
+  input.focus();
+}
+
+function closeCmdModal() {
+  document.getElementById('cmdModal').classList.add('hidden');
+}
+
+/* Bindings */
+document.querySelectorAll('[data-view]').forEach((btn) => {
+  btn.addEventListener('click', () => switchView(btn.dataset.view));
+});
+
+document.getElementById('overviewViewAllLogsBtn').addEventListener('click', () => switchView('logs'));
+
+document.getElementById('refreshAccountsBtn').addEventListener('click', loadDashboard);
+document.getElementById('refreshLogsBtn').addEventListener('click', () => {
+  if (state.selectedAccountId) selectAccount(state.selectedAccountId);
+});
+
+document.querySelectorAll('[data-log-filter]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    state.logFilter = btn.dataset.logFilter;
+    document.querySelectorAll('[data-log-filter]').forEach((b) => b.classList.toggle('active', b === btn));
+    renderLogs();
+  });
+});
+
+document.getElementById('ruleSearchInput').addEventListener('input', (e) => {
+  state.ruleSearch = e.target.value;
+  renderRules();
+});
+
+document.querySelectorAll('[data-template]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const preset = RULE_TEMPLATES[btn.dataset.template];
+    if (preset) openRuleModal(null, preset);
+  });
+});
+
+document.getElementById('openNewRuleBtn').addEventListener('click', () => openRuleModal(null));
+document.getElementById('closeRuleModalBtn').addEventListener('click', closeRuleModal);
+document.getElementById('cancelRuleModalBtn').addEventListener('click', closeRuleModal);
+document.getElementById('addQuickReplyRowBtn').addEventListener('click', () => addQuickReplyRow());
+
+document.querySelectorAll('[data-insert]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const ta = document.getElementById('ruleReplyText');
+    ta.value += btn.dataset.insert;
+    ta.focus();
+  });
+});
+
+document.getElementById('ruleModalForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!state.selectedAccountId) return;
+  const editId = document.getElementById('editRuleId').value;
+  const quickReplies = Array.from(document.querySelectorAll('#quickRepliesContainer .row'))
+    .map((row) => ({
+      title: row.querySelector('.qr-title').value.trim(),
+      payload: row.querySelector('.qr-payload').value.trim(),
+    }))
+    .filter((qr) => qr.title.length > 0);
+
+  const payload = {
+    name: document.getElementById('ruleName').value,
+    matchType: document.getElementById('ruleMatchType').value,
+    keywords: document.getElementById('ruleKeywords').value,
+    priority: Number(document.getElementById('rulePriority').value),
+    replyText: document.getElementById('ruleReplyText').value,
+    caseSensitive: document.getElementById('ruleCaseSensitive').checked,
+    quickReplies,
+  };
+
+  try {
+    if (editId) {
+      await api(`/api/accounts/${encodeURIComponent(state.selectedAccountId)}/rules/${encodeURIComponent(editId)}`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      });
+      toast('Rule updated.');
+    } else {
+      await api(`/api/accounts/${encodeURIComponent(state.selectedAccountId)}/rules`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      toast('Rule created.');
+    }
+    closeRuleModal();
+    await selectAccount(state.selectedAccountId);
+  } catch (err) {
+    toast(err.message, 'bad');
+  }
+});
+
+document.getElementById('settingsForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!state.selectedAccountId) return;
+  try {
+    await api(`/api/accounts/${encodeURIComponent(state.selectedAccountId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        cooldownSeconds: Number(document.getElementById('cooldownInput').value),
+        defaultReplyEnabled: document.getElementById('defaultReplyEnabledInput').value === 'true',
+        defaultReplyText: document.getElementById('defaultReplyTextInput').value,
+      }),
+    });
+    toast('Settings saved.');
+    await selectAccount(state.selectedAccountId);
+  } catch (err) {
+    toast(err.message, 'bad');
+  }
+});
+
+document.getElementById('testMatchForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const input = document.getElementById('testDmText');
+  const text = input.value;
+  input.value = '';
+  runSimulation(text);
+});
+
+document.querySelectorAll('[data-sim]').forEach((btn) => {
+  btn.addEventListener('click', () => runSimulation(btn.dataset.sim));
+});
+
+document.getElementById('clearSimBtn').addEventListener('click', () => {
+  document.getElementById('simChat').innerHTML = `<div class="bubble-row bot"><div class="bubble">Simulator cleared. Send a message below to test again.</div><div class="bubble-meta">Simulator</div></div>`;
+  document.getElementById('testMatchResult').textContent = 'Send a message in the preview phone to inspect rule matching.';
+});
+
+document.getElementById('openCmdBtn')?.addEventListener('click', openCmdModal);
+document.getElementById('cmdSearchInput').addEventListener('input', (e) => renderCommands(e.target.value));
+document.getElementById('cmdModal').addEventListener('click', (e) => {
+  if (e.target.id === 'cmdModal') closeCmdModal();
+});
+document.getElementById('ruleModal').addEventListener('click', (e) => {
+  if (e.target.id === 'ruleModal') closeRuleModal();
+});
+
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    openCmdModal();
+  } else if (e.key === 'Escape') {
+    closeCmdModal();
+    closeRuleModal();
+  }
+});
+
+document.getElementById('logoutBtn').addEventListener('click', async () => {
+  try {
+    await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+  } catch (e) {}
+  state.apiKey = '';
+  state.authenticated = false;
+  state.role = null;
+  state.accounts = [];
+  state.selectedAccountId = null;
+  state.selectedAccount = null;
+  state.rules = [];
+  state.logs = [];
+  sessionStorage.removeItem('ig_admin_key');
+  document.getElementById('headerAccountBadge').classList.add('hidden');
+  document.getElementById('headerAccountToggle').classList.add('hidden');
+  document.getElementById('unlockBanner').classList.remove('hidden');
+  document.getElementById('unlockedPill').classList.add('hidden');
+  document.getElementById('logoutBtn').classList.add('hidden');
+  renderAccountsSidebar();
+  renderOverview();
+  renderRules();
+  renderLogs();
+  toast('Signed out.');
+});
+
+void loadDashboard(true);
