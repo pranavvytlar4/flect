@@ -1131,6 +1131,150 @@ label.field {
 
 textarea { min-height: 86px; resize: vertical; }
 
+/* Custom FLECT Select Dropdowns (replaces native system-blue <select> popups) */
+select option {
+  background: var(--surface-solid);
+  color: var(--text);
+}
+
+.flect-select-wrap {
+  position: relative;
+  width: 100%;
+}
+
+.flect-select-native {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+  margin: 0;
+  padding: 0;
+}
+
+.flect-select-trigger {
+  width: 100%;
+  justify-content: space-between;
+  font: inherit;
+  font-size: 0.87rem;
+  font-weight: 500;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--input-bg);
+  color: var(--text);
+  padding: 9px 12px;
+  cursor: pointer;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+
+.flect-select-trigger:hover {
+  background: var(--surface-hover);
+  border-color: var(--accent-border);
+  transform: none;
+}
+
+.flect-select-trigger:focus-visible,
+.flect-select-trigger.is-open {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.flect-select-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.flect-select-chevron {
+  color: var(--muted);
+  flex-shrink: 0;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), color 0.2s ease;
+}
+
+.flect-select-trigger.is-open .flect-select-chevron {
+  transform: rotate(180deg);
+  color: var(--accent);
+}
+
+.flect-select-menu {
+  position: fixed;
+  z-index: 200;
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--surface-solid) 94%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.42);
+  display: grid;
+  gap: 3px;
+  opacity: 0;
+  transform: translateY(-6px) scale(0.98);
+  transform-origin: top center;
+  transition: opacity 0.14s ease, transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-theme="light"] .flect-select-menu {
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.14);
+}
+
+.flect-select-menu[data-side="top"] {
+  transform: translateY(6px) scale(0.98);
+  transform-origin: bottom center;
+}
+
+.flect-select-menu.is-visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.flect-select-option {
+  width: 100%;
+  justify-content: space-between;
+  padding: 9px 11px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-soft);
+  font-size: 0.86rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.flect-select-option:hover,
+.flect-select-option.is-active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent-border);
+  transform: none;
+}
+
+.flect-select-option.is-selected {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.flect-select-option.is-selected:hover,
+.flect-select-option.is-selected.is-active {
+  color: var(--accent);
+}
+
+.flect-select-check {
+  opacity: 0;
+  color: var(--accent);
+  flex-shrink: 0;
+  transition: opacity 0.12s ease;
+}
+
+.flect-select-option.is-selected .flect-select-check {
+  opacity: 1;
+}
+
 /* Segmented Pills */
 .tabs {
   display: inline-flex;
