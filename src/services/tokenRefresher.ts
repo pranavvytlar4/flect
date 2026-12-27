@@ -38,7 +38,7 @@ export async function getValidAccountToken(options: {
     const refreshed = await igApi.refreshLongLivedToken(currentToken);
     const nextExpiresAt = now + refreshed.expiresInSeconds * 1000;
     const encrypted = encryptToken(refreshed.accessToken, encryptionKey);
-    store.updateAccountToken(account.id, encrypted, nextExpiresAt);
+    await store.updateAccountToken(account.id, encrypted, nextExpiresAt);
     return { accessToken: refreshed.accessToken, refreshed: true };
   } catch (err) {
     console.warn(
@@ -56,7 +56,7 @@ export async function refreshExpiringAccounts(options: {
   withinMs?: number;
 }): Promise<{ checked: number; refreshed: number; failed: number }> {
   const withinMs = options.withinMs ?? DEFAULT_REFRESH_WINDOW_MS;
-  const expiring = options.store.listExpiringAccounts(withinMs);
+  const expiring = await options.store.listExpiringAccounts(withinMs);
   let refreshed = 0;
   let failed = 0;
 
@@ -65,7 +65,7 @@ export async function refreshExpiringAccounts(options: {
       const currentToken = decryptToken(account.accessTokenEnc, options.encryptionKey);
       const next = await options.igApi.refreshLongLivedToken(currentToken);
       const encrypted = encryptToken(next.accessToken, options.encryptionKey);
-      options.store.updateAccountToken(
+      await options.store.updateAccountToken(
         account.id,
         encrypted,
         Date.now() + next.expiresInSeconds * 1000

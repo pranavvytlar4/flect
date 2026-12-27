@@ -29,6 +29,7 @@ function makeTestConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     adminApiKey: 'test-admin-key',
     tokenEncryptionKey: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
     oauthStateSecret: 'test-oauth-state-secret',
+    databaseUrl: '',
     databasePath: ':memory:',
     ...overrides,
   };
@@ -139,6 +140,7 @@ describe('multi-tenant OAuth, webhooks, and admin API integration', () => {
   async function startTestServer(fetchImpl: typeof fetch, configOverrides: Partial<AppConfig> = {}) {
     const config = makeTestConfig(configOverrides);
     const ctx = createApp({ config, fetchImpl });
+    await ctx.store.init();
     const server = await new Promise<import('node:http').Server>((resolve) => {
       const s = ctx.app.listen(0, '127.0.0.1', () => resolve(s));
     });
@@ -149,9 +151,10 @@ describe('multi-tenant OAuth, webhooks, and admin API integration', () => {
       () =>
         new Promise<void>((resolve, reject) => {
           server.close((err) => {
-            ctx.store.close();
-            if (err) reject(err);
-            else resolve();
+            void ctx.store.close().finally(() => {
+              if (err) reject(err);
+              else resolve();
+            });
           });
         })
     );
@@ -253,7 +256,7 @@ describe('multi-tenant OAuth, webhooks, and admin API integration', () => {
     assert.equal(cbJson.account.username, 'acme_store');
 
     // Verify stored token is encrypted at rest
-    const storedAccount = ctx.store.getAccountById(cbJson.account.id)!;
+    const storedAccount = (await ctx.store.getAccountById(cbJson.account.id))!;
     assert.ok(storedAccount.accessTokenEnc.startsWith('enc:v1:'));
 
     // 3. Admin API auth check & create custom rule
@@ -407,7 +410,7 @@ describe('multi-tenant OAuth, webhooks, and admin API integration', () => {
     });
     assert.equal(refreshRes.status, 200);
     assert.equal(refreshCalls, 1);
-    const refreshedAccount = ctx.store.getAccountById(cbJson.account.id)!;
+    const refreshedAccount = (await ctx.store.getAccountById(cbJson.account.id))!;
     assert.equal(
       decryptToken(refreshedAccount.accessTokenEnc, ctx.encryptionKey),
       'long-tok-refreshed'
@@ -563,7 +566,7 @@ describe('multi-tenant OAuth, webhooks, and admin API integration', () => {
     assert.equal(cbJson.account.tokenExpiresAt, 0);
     assert.equal(cbJson.account.username, 'unified_shop');
 
-    const stored = ctx.store.getAccountById(cbJson.account.id)!;
+    const stored = (await ctx.store.getAccountById(cbJson.account.id))!;
     assert.equal(decryptToken(stored.accessTokenEnc, ctx.encryptionKey), 'suat-token-123');
 
     const dmPayload = JSON.stringify({
@@ -626,7 +629,7 @@ describe('multi-tenant OAuth, webhooks, and admin API integration', () => {
     });
 
     // Seed an unrelated tenant account owned by someone else
-    const { account: otherAccount } = ctx.store.upsertAccount({
+    const { account: otherAccount } = await ctx.store.upsertAccount({
       igUserId: '178414888888',
       username: 'other_tenant',
       authMode: 'unified',
@@ -702,7 +705,7 @@ describe('multi-tenant OAuth, webhooks, and admin API integration', () => {
     assert.equal(delRes.status, 200);
     const delJson = (await delRes.json()) as { url: string; confirmation_code: string };
     assert.ok(delJson.confirmation_code.startsWith('del_'));
-    assert.equal(ctx.store.getAccountById(ownId), null);
+    assert.equal(await ctx.store.getAccountById(ownId), null);
 
     // 5. Logout clears cookie
     const logoutRes = await fetch(`${baseUrl}/api/auth/logout`, {

@@ -62,6 +62,14 @@ export function createApiRouter(deps: {
   const router = Router();
   const { config, store, igApi, encryptionKey } = deps;
 
+  function asyncHandler(
+    fn: (req: AuthenticatedRequest, res: Response, next: NextFunction) => Promise<void>
+  ) {
+    return (req: AuthenticatedRequest, res: Response, next: NextFunction): void => {
+      void fn(req, res, next).catch(next);
+    };
+  }
+
   function clearSessionCookie(res: Response): void {
     const isHttps = config.publicBaseUrl.startsWith('https://');
     res.setHeader(
@@ -131,16 +139,15 @@ export function createApiRouter(deps: {
     });
   });
 
-  router.get('/status', (req: AuthenticatedRequest, res: Response) => {
+  router.get('/status', asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
     const oauthConfigured =
       Boolean(config.instagramAppId && config.instagramAppSecret && config.instagramRedirectUri) &&
       (config.authMode !== 'unified' || Boolean(config.metaConfigId));
+    const allAccounts = await store.listAccounts();
     const visibleAccounts =
       req.auth?.role === 'user'
-        ? store
-            .listAccounts()
-            .filter((acc) => req.auth?.allowedAccountIds?.has(acc.id))
-        : store.listAccounts();
+        ? allAccounts.filter((acc) => req.auth?.allowedAccountIds?.has(acc.id))
+        : allAccounts;
 
     res.json({
       role: req.auth?.role ?? 'user',
@@ -153,31 +160,31 @@ export function createApiRouter(deps: {
       webhookUrl: `${config.publicBaseUrl}/webhook/instagram`,
       accountCount: visibleAccounts.length,
     });
-  });
+  }));
 
-  router.get('/accounts', (req: AuthenticatedRequest, res: Response) => {
-    const all = store.listAccounts();
+  router.get('/accounts', asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
+    const all = await store.listAccounts();
     const visible =
       req.auth?.role === 'user'
         ? all.filter((acc) => req.auth?.allowedAccountIds?.has(acc.id))
         : all;
     res.json({ accounts: visible.map((acc) => toPublicAccount(acc)) });
-  });
+  }));
 
-  router.get('/accounts/:id', (req: Request, res: Response) => {
-    const account = store.getAccountById(req.params.id);
+  router.get('/accounts/:id', asyncHandler(async (req: Request, res: Response) => {
+    const account = await store.getAccountById(req.params.id);
     if (!account) {
       res.status(404).json({ error: 'Account not found.' });
       return;
     }
     res.json({
       account: toPublicAccount(account),
-      rules: store.listRules(account.id),
-      logs: store.listMessageLogs(account.id, 50),
+      rules: await store.listRules(account.id),
+      logs: await store.listMessageLogs(account.id, 50),
     });
-  });
+  }));
 
-  router.patch('/accounts/:id', (req: Request, res: Response) => {
+  router.patch('/accounts/:id', asyncHandler(async (req: Request, res: Response) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     let cooldownSeconds: number | undefined;
 
@@ -198,7 +205,7 @@ export function createApiRouter(deps: {
       return;
     }
 
-    const updated = store.updateAccountSettings(req.params.id, {
+    const updated = await store.updateAccountSettings(req.params.id, {
       isActive: typeof body.isActive === 'boolean' ? body.isActive : undefined,
       defaultReplyEnabled:
         typeof body.defaultReplyEnabled === 'boolean' ? body.defaultReplyEnabled : undefined,
@@ -213,10 +220,10 @@ export function createApiRouter(deps: {
     }
 
     res.json({ account: toPublicAccount(updated) });
-  });
+  }));
 
-  router.post('/accounts/:id/refresh-token', async (req: Request, res: Response) => {
-    const account = store.getAccountById(req.params.id);
+  router.post('/accounts/:id/refresh-token', asyncHandler(async (req: Request, res: Response) => {
+    const account = await store.getAccountById(req.params.id);
     if (!account) {
       res.status(404).json({ error: 'Account not found.' });
       return;
@@ -240,22 +247,22 @@ export function createApiRouter(deps: {
       }
       const refreshed = await igApi.refreshLongLivedToken(currentToken);
       const nextExpiresAt = Date.now() + refreshed.expiresInSeconds * 1000;
-      store.updateAccountToken(
+      await store.updateAccountToken(
         account.id,
         encryptToken(refreshed.accessToken, encryptionKey),
         nextExpiresAt
       );
-      const updated = store.getAccountById(account.id)!;
+      const updated = (await store.getAccountById(account.id))!;
       res.json({ account: toPublicAccount(updated) });
     } catch (err) {
       res.status(502).json({
         error: err instanceof Error ? err.message : 'Failed to refresh Instagram token.',
       });
     }
-  });
+  }));
 
-  router.post('/accounts/:id/subscribe', async (req: Request, res: Response) => {
-    const account = store.getAccountById(req.params.id);
+  router.post('/accounts/:id/subscribe', asyncHandler(async (req: Request, res: Response) => {
+    const account = await store.getAccountById(req.params.id);
     if (!account) {
       res.status(404).json({ error: 'Account not found.' });
       return;
@@ -279,10 +286,10 @@ export function createApiRouter(deps: {
         error: err instanceof Error ? err.message : 'Failed to subscribe account to webhooks.',
       });
     }
-  });
+  }));
 
-  router.delete('/accounts/:id', (req: AuthenticatedRequest, res: Response) => {
-    const deleted = store.deleteAccount(req.params.id);
+  router.delete('/accounts/:id', asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
+    const deleted = await store.deleteAccount(req.params.id);
     if (!deleted) {
       res.status(404).json({ error: 'Account not found.' });
       return;
@@ -301,19 +308,19 @@ export function createApiRouter(deps: {
       }
     }
     res.json({ deleted: true });
-  });
+  }));
 
-  router.get('/accounts/:id/rules', (req: Request, res: Response) => {
-    const account = store.getAccountById(req.params.id);
+  router.get('/accounts/:id/rules', asyncHandler(async (req: Request, res: Response) => {
+    const account = await store.getAccountById(req.params.id);
     if (!account) {
       res.status(404).json({ error: 'Account not found.' });
       return;
     }
-    res.json({ rules: store.listRules(account.id) });
-  });
+    res.json({ rules: await store.listRules(account.id) });
+  }));
 
-  router.post('/accounts/:id/rules', (req: Request, res: Response) => {
-    const account = store.getAccountById(req.params.id);
+  router.post('/accounts/:id/rules', asyncHandler(async (req: Request, res: Response) => {
+    const account = await store.getAccountById(req.params.id);
     if (!account) {
       res.status(404).json({ error: 'Account not found.' });
       return;
@@ -342,7 +349,7 @@ export function createApiRouter(deps: {
         ? Math.floor(Number(body.priority))
         : 100;
 
-    const rule = store.createRule({
+    const rule = await store.createRule({
       accountId: account.id,
       name,
       matchType,
@@ -355,10 +362,10 @@ export function createApiRouter(deps: {
     });
 
     res.status(201).json({ rule });
-  });
+  }));
 
-  router.patch('/accounts/:id/rules/:ruleId', (req: Request, res: Response) => {
-    const existing = store.getRuleById(req.params.ruleId, req.params.id);
+  router.patch('/accounts/:id/rules/:ruleId', asyncHandler(async (req: Request, res: Response) => {
+    const existing = await store.getRuleById(req.params.ruleId, req.params.id);
     if (!existing) {
       res.status(404).json({ error: 'Rule not found.' });
       return;
@@ -385,7 +392,7 @@ export function createApiRouter(deps: {
       return;
     }
 
-    const updated = store.updateRule(req.params.ruleId, req.params.id, {
+    const updated = await store.updateRule(req.params.ruleId, req.params.id, {
       name: typeof body.name === 'string' && body.name.trim() ? body.name.trim() : undefined,
       matchType,
       keywords,
@@ -402,19 +409,19 @@ export function createApiRouter(deps: {
     });
 
     res.json({ rule: updated });
-  });
+  }));
 
-  router.delete('/accounts/:id/rules/:ruleId', (req: Request, res: Response) => {
-    const deleted = store.deleteRule(req.params.ruleId, req.params.id);
+  router.delete('/accounts/:id/rules/:ruleId', asyncHandler(async (req: Request, res: Response) => {
+    const deleted = await store.deleteRule(req.params.ruleId, req.params.id);
     if (!deleted) {
       res.status(404).json({ error: 'Rule not found.' });
       return;
     }
     res.json({ deleted: true });
-  });
+  }));
 
-  router.post('/accounts/:id/test-match', (req: Request, res: Response) => {
-    const account = store.getAccountById(req.params.id);
+  router.post('/accounts/:id/test-match', asyncHandler(async (req: Request, res: Response) => {
+    const account = await store.getAccountById(req.params.id);
     if (!account) {
       res.status(404).json({ error: 'Account not found.' });
       return;
@@ -426,7 +433,7 @@ export function createApiRouter(deps: {
       return;
     }
 
-    const rules = store.listRules(account.id);
+    const rules = await store.listRules(account.id);
     const match = matchRule(text, rules, account);
     res.json({
       matched: match !== null,
@@ -436,19 +443,19 @@ export function createApiRouter(deps: {
       replyText: match?.replyText ?? null,
       quickReplies: match?.quickReplies ?? [],
     });
-  });
+  }));
 
-  router.get('/accounts/:id/logs', (req: Request, res: Response) => {
-    const account = store.getAccountById(req.params.id);
+  router.get('/accounts/:id/logs', asyncHandler(async (req: Request, res: Response) => {
+    const account = await store.getAccountById(req.params.id);
     if (!account) {
       res.status(404).json({ error: 'Account not found.' });
       return;
     }
 
     const limit = Number.parseInt(String(req.query.limit ?? '50'), 10);
-    const logs = store.listMessageLogs(account.id, Number.isFinite(limit) ? limit : 50);
+    const logs = await store.listMessageLogs(account.id, Number.isFinite(limit) ? limit : 50);
     res.json({ logs });
-  });
+  }));
 
   return router;
 }

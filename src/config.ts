@@ -14,6 +14,7 @@ export interface AppConfig {
   adminApiKey: string;
   tokenEncryptionKey: string;
   oauthStateSecret: string;
+  databaseUrl: string;
   databasePath: string;
 }
 
@@ -24,7 +25,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
 
   const port = Number.parseInt(env.PORT || '3000', 10);
   const resolvedPort = Number.isFinite(port) && port > 0 ? port : 3000;
-  const publicBaseUrl = (env.PUBLIC_BASE_URL || `http://localhost:${resolvedPort}`).replace(/\/+$/, '');
+  const vercelUrl = env.VERCEL_PROJECT_PRODUCTION_URL || env.VERCEL_URL || '';
+  const fallbackBaseUrl = vercelUrl ? `https://${vercelUrl}` : `http://localhost:${resolvedPort}`;
+  const publicBaseUrl = (env.PUBLIC_BASE_URL || fallbackBaseUrl).replace(/\/+$/, '');
   const instagramAppSecret = env.INSTAGRAM_APP_SECRET || '';
   const adminApiKey = env.ADMIN_API_KEY || '';
   const metaConfigId = env.META_CONFIG_ID || '';
@@ -51,6 +54,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     tokenEncryptionKey: env.TOKEN_ENCRYPTION_KEY || '',
     oauthStateSecret:
       env.OAUTH_STATE_SECRET || instagramAppSecret || adminApiKey || 'dev-insecure-oauth-state-secret',
+    databaseUrl: env.DATABASE_URL || env.POSTGRES_URL || env.POSTGRES_URL_NON_POOLING || '',
     databasePath: env.DATABASE_PATH || './data/ig-automation.db',
   };
 }

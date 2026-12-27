@@ -164,7 +164,7 @@ export function createAuthRouter(deps: {
       }> = [];
 
       for (const profile of profiles) {
-        const { account, isNew } = store.upsertAccount({
+        const { account, isNew } = await store.upsertAccount({
           igUserId: profile.igUserId,
           appScopedId: profile.appScopedId,
           username: profile.username,
@@ -175,7 +175,7 @@ export function createAuthRouter(deps: {
         });
 
         if (isNew) {
-          store.seedDefaultRulesIfEmpty(account.id);
+          await store.seedDefaultRulesIfEmpty(account.id);
         }
 
         let webhookSubscribed = false;

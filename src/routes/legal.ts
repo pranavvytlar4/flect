@@ -128,33 +128,35 @@ export function createLegalRouter(deps: {
     );
   });
 
-  router.post('/data-deletion/callback', (req: Request, res: Response) => {
-    const signedRequest =
-      typeof req.body?.signed_request === 'string' ? req.body.signed_request : '';
-    if (!config.instagramAppSecret) {
-      res.status(503).json({ error: 'INSTAGRAM_APP_SECRET is not configured.' });
-      return;
-    }
-
-    const payload = verifyMetaSignedRequest(signedRequest, config.instagramAppSecret);
-    if (!payload) {
-      res.status(400).json({ error: 'Invalid signed_request.' });
-      return;
-    }
-
-    const userId = payload.user_id !== undefined ? String(payload.user_id) : '';
-    if (userId) {
-      const account = store.getAccountByIgId(userId);
-      if (account) {
-        store.deleteAccount(account.id);
+  router.post('/data-deletion/callback', (req: Request, res: Response, next) => {
+    void (async () => {
+      const signedRequest =
+        typeof req.body?.signed_request === 'string' ? req.body.signed_request : '';
+      if (!config.instagramAppSecret) {
+        res.status(503).json({ error: 'INSTAGRAM_APP_SECRET is not configured.' });
+        return;
       }
-    }
 
-    const confirmationCode = `del_${crypto.randomBytes(8).toString('hex')}`;
-    res.json({
-      url: `${config.publicBaseUrl}/data-deletion?code=${confirmationCode}`,
-      confirmation_code: confirmationCode,
-    });
+      const payload = verifyMetaSignedRequest(signedRequest, config.instagramAppSecret);
+      if (!payload) {
+        res.status(400).json({ error: 'Invalid signed_request.' });
+        return;
+      }
+
+      const userId = payload.user_id !== undefined ? String(payload.user_id) : '';
+      if (userId) {
+        const account = await store.getAccountByIgId(userId);
+        if (account) {
+          await store.deleteAccount(account.id);
+        }
+      }
+
+      const confirmationCode = `del_${crypto.randomBytes(8).toString('hex')}`;
+      res.json({
+        url: `${config.publicBaseUrl}/data-deletion?code=${confirmationCode}`,
+        confirmation_code: confirmationCode,
+      });
+    })().catch(next);
   });
 
   return router;

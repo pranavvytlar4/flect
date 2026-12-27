@@ -2,7 +2,7 @@ import express, { type Express, type Request, type Response } from 'express';
 import path from 'node:path';
 import type { AppConfig } from './config';
 import { parseEncryptionKey } from './crypto';
-import { AutomationStore } from './db';
+import { createStore, type AutomationStore } from './db';
 import { createApiRouter } from './routes/api';
 import { createAuthRouter } from './routes/auth';
 import { createLegalRouter } from './routes/legal';
@@ -25,7 +25,7 @@ export function createApp(options: {
 }): AppContext {
   const { config } = options;
   const encryptionKey = parseEncryptionKey(config.tokenEncryptionKey);
-  const store = options.store ?? new AutomationStore(config.databasePath);
+  const store = options.store ?? createStore(config);
   const igApi =
     options.igApi ??
     new InstagramApiClient({

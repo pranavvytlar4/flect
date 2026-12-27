@@ -79,7 +79,7 @@ export async function processInstagramWebhook(options: {
       continue;
     }
 
-    const account = store.getAccountByIgId(entryId);
+    const account = await store.getAccountByIgId(entryId);
     if (!account) {
       summary.skippedUnknownAccount += entry.messaging.length;
       continue;
@@ -110,14 +110,14 @@ export async function processInstagramWebhook(options: {
         ? `mid:${account.id}:${incomingMid}`
         : `evt:${account.id}:${senderId}:${event.timestamp ?? ''}:${incomingText}`;
 
-      if (!store.markEventProcessedIfNew(eventKey, account.id)) {
+      if (!(await store.markEventProcessedIfNew(eventKey, account.id))) {
         summary.skippedDuplicate += 1;
         continue;
       }
 
       if (!account.isActive) {
         summary.skippedInactive += 1;
-        store.addMessageLog({
+        await store.addMessageLog({
           accountId: account.id,
           senderIgsid: senderId,
           incomingMid,
@@ -129,11 +129,11 @@ export async function processInstagramWebhook(options: {
 
       const now = getNow();
       const msgTimestampMs = normalizeWebhookTimestampMs(event.timestamp);
-      store.recordUserMessage(account.id, senderId, msgTimestampMs);
+      await store.recordUserMessage(account.id, senderId, msgTimestampMs);
 
       if (now - msgTimestampMs > TWENTY_FOUR_HOURS_MS) {
         summary.skippedWindowExpired += 1;
-        store.addMessageLog({
+        await store.addMessageLog({
           accountId: account.id,
           senderIgsid: senderId,
           incomingMid,
@@ -144,7 +144,7 @@ export async function processInstagramWebhook(options: {
         continue;
       }
 
-      const senderState = store.getSenderState(account.id, senderId);
+      const senderState = await store.getSenderState(account.id, senderId);
       if (
         account.cooldownSeconds > 0 &&
         senderState?.lastAutoReplyAt !== null &&
@@ -152,7 +152,7 @@ export async function processInstagramWebhook(options: {
         now - senderState.lastAutoReplyAt < account.cooldownSeconds * 1000
       ) {
         summary.skippedCooldown += 1;
-        store.addMessageLog({
+        await store.addMessageLog({
           accountId: account.id,
           senderIgsid: senderId,
           incomingMid,
@@ -162,11 +162,11 @@ export async function processInstagramWebhook(options: {
         continue;
       }
 
-      const rules = store.listRules(account.id);
+      const rules = await store.listRules(account.id);
       const match = matchRule(incomingText, rules, account);
       if (!match) {
         summary.skippedNoMatch += 1;
-        store.addMessageLog({
+        await store.addMessageLog({
           accountId: account.id,
           senderIgsid: senderId,
           incomingMid,
@@ -194,8 +194,8 @@ export async function processInstagramWebhook(options: {
           authMode: account.authMode,
         });
 
-        store.recordAutoReply(account.id, senderId, now, match.rule?.id ?? null);
-        store.addMessageLog({
+        await store.recordAutoReply(account.id, senderId, now, match.rule?.id ?? null);
+        await store.addMessageLog({
           accountId: account.id,
           senderIgsid: senderId,
           incomingMid,
@@ -208,7 +208,7 @@ export async function processInstagramWebhook(options: {
         summary.replied += 1;
       } catch (err) {
         summary.errors += 1;
-        store.addMessageLog({
+        await store.addMessageLog({
           accountId: account.id,
           senderIgsid: senderId,
           incomingMid,
