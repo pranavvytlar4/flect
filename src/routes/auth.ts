@@ -20,28 +20,152 @@ function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
-function renderHtmlPage(title: string, heading: string, bodyHtml: string): string {
+function renderHtmlPage(
+  title: string,
+  heading: string,
+  bodyHtml: string,
+  variant: 'success' | 'error' = 'error'
+): string {
+  const badgeText = variant === 'success' ? 'CONNECTED' : 'CONNECTION ERROR';
+  const badgeColor = variant === 'success' ? '#d4ff33' : '#ef4444';
+  const badgeBg =
+    variant === 'success' ? 'rgba(212, 255, 51, 0.12)' : 'rgba(239, 68, 68, 0.12)';
+  const badgeBorder =
+    variant === 'success' ? 'rgba(212, 255, 51, 0.32)' : 'rgba(239, 68, 68, 0.32)';
+  const iconSvg =
+    variant === 'success'
+      ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>'
+      : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>';
+
   return `<!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>${escapeHtml(title)}</title>
+  <title>${escapeHtml(title)} — FLECT</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23000'/%3E%3Cpath d='M7 6.5H25.5L22.2 12.2H7V6.5Z' fill='%23d4ff33'/%3E%3Cpath d='M7 14.8H19.6L16.8 19.8H7V14.8Z' fill='%23ffffff'/%3E%3Cpath d='M7 22.4H13.4L11.6 25.5H7V22.4Z' fill='%23d4ff33' fill-opacity='0.5'/%3E%3C/svg%3E" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('ig_theme');
+        var theme = (saved === 'light' || saved === 'dark')
+          ? saved
+          : (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+        document.documentElement.setAttribute('data-theme', theme);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@500&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
-    body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; display: grid; place-items: center; min-height: 100vh; margin: 0; padding: 24px; }
-    .card { max-width: 520px; width: 100%; background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 28px; box-shadow: 0 20px 45px rgba(0,0,0,.35); }
-    h1 { margin: 0 0 12px; font-size: 1.35rem; }
-    p { line-height: 1.55; color: #cbd5e1; }
-    code { background: #0f172a; padding: 2px 6px; border-radius: 6px; color: #38bdf8; }
-    a.btn { display: inline-block; margin-top: 16px; background: #38bdf8; color: #0f172a; font-weight: 600; padding: 10px 16px; border-radius: 8px; text-decoration: none; }
+    :root, [data-theme="dark"] {
+      --bg: #000000;
+      --surface: rgba(14, 14, 14, 0.8);
+      --border: rgba(255, 255, 255, 0.12);
+      --text: #ffffff;
+      --muted: #a3a3a3;
+      --code-bg: rgba(212, 255, 51, 0.1);
+      --code-text: #d4ff33;
+      --code-border: rgba(212, 255, 51, 0.28);
+      --btn-ghost-bg: rgba(255, 255, 255, 0.06);
+      --btn-ghost-border: rgba(255, 255, 255, 0.14);
+      --btn-ghost-text: #e5e5e5;
+      --logo-mid: #ffffff;
+    }
+    [data-theme="light"] {
+      --bg: #ffffff;
+      --surface: rgba(248, 248, 248, 0.82);
+      --border: rgba(0, 0, 0, 0.1);
+      --text: #000000;
+      --muted: #525252;
+      --code-bg: rgba(111, 138, 0, 0.1);
+      --code-text: #4d6b00;
+      --code-border: rgba(111, 138, 0, 0.28);
+      --btn-ghost-bg: rgba(0, 0, 0, 0.04);
+      --btn-ghost-border: rgba(0, 0, 0, 0.14);
+      --btn-ghost-text: #171717;
+      --logo-mid: #000000;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; min-height: 100%; background: var(--bg); color: var(--text); font-family: 'Instrument Sans', system-ui, -apple-system, sans-serif; }
+    .bg-canvas { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; contain: strict; will-change: transform; }
+    .bg-particles { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .wrap { position: relative; z-index: 1; min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+    .card {
+      max-width: 480px;
+      width: 100%;
+      background: var(--surface);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 32px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+    }
+    .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); font-family: 'Geist Mono', ui-monospace, monospace; font-size: 0.84rem; font-weight: 500; letter-spacing: 0.2em; margin-bottom: 24px; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-family: 'Geist Mono', ui-monospace, monospace;
+      font-size: 0.7rem;
+      letter-spacing: 0.08em;
+      color: ${badgeColor};
+      background: ${badgeBg};
+      border: 1px solid ${badgeBorder};
+      margin-bottom: 16px;
+    }
+    [data-theme="light"] .badge {
+      color: ${variant === 'success' ? '#4d6b00' : '#b91c1c'};
+      background: ${variant === 'success' ? 'rgba(205, 231, 56, 0.28)' : 'rgba(220, 38, 38, 0.1)'};
+      border-color: ${variant === 'success' ? 'rgba(111, 138, 0, 0.3)' : 'rgba(220, 38, 38, 0.28)'};
+    }
+    h1 { margin: 0 0 12px; font-size: 1.5rem; font-weight: 700; letter-spacing: -0.025em; line-height: 1.2; }
+    p { margin: 0 0 10px; font-size: 0.94rem; line-height: 1.6; color: var(--muted); }
+    code { font-family: 'Geist Mono', ui-monospace, monospace; font-size: 0.84em; background: var(--code-bg); color: var(--code-text); border: 1px solid var(--code-border); padding: 2px 8px; border-radius: 6px; }
+    .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 24px; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 11px 22px;
+      border-radius: 999px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      text-decoration: none;
+      transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+    .btn:hover { transform: translateY(-1px); opacity: 0.92; }
+    .btn-primary { background: #d4ff33; color: #000000; border: 1px solid #d4ff33; }
+    .btn-secondary { background: var(--btn-ghost-bg); color: var(--btn-ghost-text); border: 1px solid var(--btn-ghost-border); }
   </style>
 </head>
 <body>
-  <div class="card">
-    <h1>${escapeHtml(heading)}</h1>
-    ${bodyHtml}
-    <a class="btn" href="/dashboard">Back to Dashboard</a>
-  </div>
+  <div class="bg-canvas" aria-hidden="true"></div>
+  <main class="wrap">
+    <div class="card">
+      <a href="/" class="brand">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M4 3.5H20L17.2 8.8H4V3.5Z" fill="#D4FF33" />
+          <path d="M4 11.2H15L12.6 15.8H4V11.2Z" fill="var(--logo-mid)" />
+          <path d="M4 18.2H9.2L7.6 21H4V18.2Z" fill="var(--logo-mid)" fill-opacity="0.48" />
+        </svg>
+        <span>FLECT</span>
+      </a>
+      <div><span class="badge">${iconSvg}<span>${badgeText}</span></span></div>
+      <h1>${escapeHtml(heading)}</h1>
+      ${bodyHtml}
+      <div class="actions">
+        <a class="btn btn-primary" href="/dashboard">Back to Dashboard &rarr;</a>
+        <a class="btn btn-secondary" href="/">Home</a>
+      </div>
+    </div>
+  </main>
+  <script src="/bg-canvas.js?v=11"></script>
 </body>
 </html>`;
 }
@@ -246,7 +370,8 @@ export function createAuthRouter(deps: {
           renderHtmlPage(
             'Instagram Connected',
             `Connected ${connectedResults.map((r) => '@' + r.account.username).join(', ')}`,
-            `<p>Instagram account(s) ${handles} linked successfully.</p><p>${subNote}</p>`
+            `<p>Instagram account(s) ${handles} linked successfully.</p><p>${subNote}</p>`,
+            'success'
           )
         );
     } catch (err) {
