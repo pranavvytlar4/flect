@@ -1187,9 +1187,45 @@ export class PostgresAutomationStore implements AutomationStore {
   }
 }
 
+export class MissingDatabaseUrlErrorStore implements AutomationStore {
+  private readonly message =
+    'DATABASE_URL is not set. Add your Supabase Postgres connection string as DATABASE_URL in Vercel → Settings → Environment Variables, then redeploy.';
+
+  private fail(): never {
+    throw new Error(this.message);
+  }
+
+  async init(): Promise<void> { this.fail(); }
+  async close(): Promise<void> {}
+  async upsertAccount(): Promise<{ account: AccountRecord; isNew: boolean }> { this.fail(); }
+  async listAccounts(): Promise<AccountRecord[]> { this.fail(); }
+  async getAccountById(): Promise<AccountRecord | null> { this.fail(); }
+  async getAccountByIgId(): Promise<AccountRecord | null> { this.fail(); }
+  async updateAccountSettings(): Promise<AccountRecord | null> { this.fail(); }
+  async updateAccountToken(): Promise<void> { this.fail(); }
+  async deleteAccount(): Promise<boolean> { this.fail(); }
+  async listExpiringAccounts(): Promise<AccountRecord[]> { this.fail(); }
+  async listRules(): Promise<RuleRecord[]> { this.fail(); }
+  async getRuleById(): Promise<RuleRecord | null> { this.fail(); }
+  async createRule(): Promise<RuleRecord> { this.fail(); }
+  async updateRule(): Promise<RuleRecord | null> { this.fail(); }
+  async deleteRule(): Promise<boolean> { this.fail(); }
+  async seedDefaultRulesIfEmpty(): Promise<void> { this.fail(); }
+  async markEventProcessedIfNew(): Promise<boolean> { this.fail(); }
+  async pruneOldProcessedEvents(): Promise<number> { this.fail(); }
+  async getSenderState(): Promise<SenderState | null> { this.fail(); }
+  async recordUserMessage(): Promise<void> { this.fail(); }
+  async recordAutoReply(): Promise<void> { this.fail(); }
+  async addMessageLog(): Promise<MessageLogRecord> { this.fail(); }
+  async listMessageLogs(): Promise<MessageLogRecord[]> { this.fail(); }
+}
+
 export function createStore(options: { databaseUrl?: string; databasePath?: string }): AutomationStore {
   if (options.databaseUrl && options.databaseUrl.trim()) {
     return new PostgresAutomationStore(options.databaseUrl.trim());
+  }
+  if (process.env.VERCEL === '1') {
+    return new MissingDatabaseUrlErrorStore();
   }
   return new SqliteAutomationStore(options.databasePath || './data/ig-automation.db');
 }
