@@ -80,6 +80,8 @@ const state = {
   logSearch: '',
   logChannel: 'all',
   ruleSearch: '',
+  igMediaCache: {},
+  ytVideosCache: {},
 };
 
 function esc(str) {
@@ -729,6 +731,63 @@ function addQuickReplyRow(title = '', payload = '') {
   container.appendChild(row);
 }
 
+function renderIgMediaPicker(items, warning) {
+  const box = document.getElementById('igMediaPicker');
+  if (!box) return;
+  const currentId = (document.getElementById('ruleTargetMediaId')?.value || '').trim();
+  const checkSvg = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>';
+
+  const allTile = `<button type="button" class="media-tile media-tile-all ${!currentId ? 'is-selected' : ''}" data-pick-ig="">
+    <span>All Reels &amp; Posts</span>
+    <span class="media-tile-check">${checkSvg}</span>
+  </button>`;
+
+  const tiles = (items || []).map((m) => {
+    const selected = currentId && currentId === m.id;
+    const typeLabel = m.productType === 'REELS' ? 'REEL' : m.mediaType === 'VIDEO' ? 'VIDEO' : 'POST';
+    const caption = (m.caption || '').trim() || `Post ${m.id.slice(-6)}`;
+    const thumb = m.thumbnailUrl
+      ? `<img src="${esc(m.thumbnailUrl)}" alt="${esc(caption.slice(0, 40))}" loading="lazy" />`
+      : `<span class="muted" style="font-size:0.7rem;">No preview</span>`;
+    return `<button type="button" class="media-tile ${selected ? 'is-selected' : ''}" data-pick-ig="${esc(m.id)}" title="${esc(caption)}">
+      <div class="media-tile-thumb ig">${thumb}<span class="media-tile-badge">${typeLabel}</span><span class="media-tile-check">${checkSvg}</span></div>
+      <div class="media-tile-caption">${esc(caption)}</div>
+    </button>`;
+  });
+
+  box.innerHTML = allTile + tiles.join('');
+  if (warning && (!items || items.length === 0)) {
+    box.innerHTML = allTile + `<div class="muted" style="grid-column:span 2;padding:8px;font-size:0.76rem;">Could not auto-load Reels (${esc(warning)}). You can still paste a Media ID below.</div>`;
+  }
+
+  box.querySelectorAll('[data-pick-ig]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.getElementById('ruleTargetMediaId').value = btn.dataset.pickIg;
+      box.querySelectorAll('[data-pick-ig]').forEach((b) => {
+        b.classList.toggle('is-selected', b.dataset.pickIg === btn.dataset.pickIg);
+      });
+    });
+  });
+}
+
+async function loadIgMediaPicker(force = false) {
+  const accId = state.selectedAccountId;
+  const box = document.getElementById('igMediaPicker');
+  if (!accId || !box) return;
+  if (!force && state.igMediaCache[accId]) {
+    renderIgMediaPicker(state.igMediaCache[accId].media, state.igMediaCache[accId].warning);
+    return;
+  }
+  box.innerHTML = `<div class="muted" style="padding:8px;font-size:0.78rem;">Loading your Instagram Reels &amp; posts…</div>`;
+  try {
+    const res = await api(`/api/accounts/${encodeURIComponent(accId)}/media?limit=18`);
+    state.igMediaCache[accId] = { media: res.media || [], warning: res.warning || null };
+    renderIgMediaPicker(state.igMediaCache[accId].media, state.igMediaCache[accId].warning);
+  } catch (err) {
+    renderIgMediaPicker([], err.message);
+  }
+}
+
 function syncPublicReplyVisibility() {
   const commentChecked = Boolean(
     document.querySelector('#ruleChannelsGroup input[value="comment"]:checked')
@@ -736,8 +795,12 @@ function syncPublicReplyVisibility() {
   const mentionChecked = Boolean(
     document.querySelector('#ruleChannelsGroup input[value="mention"]:checked')
   );
+  const showTarget = commentChecked || mentionChecked;
   document.getElementById('publicReplyField').classList.toggle('hidden', !commentChecked);
-  document.getElementById('targetMediaField').classList.toggle('hidden', !(commentChecked || mentionChecked));
+  document.getElementById('targetMediaField').classList.toggle('hidden', !showTarget);
+  if (showTarget && state.selectedAccountId) {
+    void loadIgMediaPicker(false);
+  }
 }
 
 function openRuleModal(existing = null, preset = null) {
@@ -1073,6 +1136,13 @@ document.getElementById('logoutBtn').addEventListener('click', async () => {
 document.querySelectorAll('#ruleChannelsGroup input[type="checkbox"]').forEach((cb) => {
   cb.addEventListener('change', syncPublicReplyVisibility);
 });
+document.getElementById('loadIgMediaBtn')?.addEventListener('click', () => {
+  void loadIgMediaPicker(true);
+});
+document.getElementById('ruleTargetMediaId')?.addEventListener('input', () => {
+  const cached = state.igMediaCache[state.selectedAccountId];
+  if (cached) renderIgMediaPicker(cached.media, cached.warning);
+});
 
 /* Analytics View */
 async function loadAnalytics(days = 14) {
@@ -1291,9 +1361,16 @@ async function loadYouTube() {
               <input class="input" name="replyText" placeholder="e.g. Thanks for watching {{username}}!" required />
             </label>
           </div>
-          <label class="field">Specific Short / Video Link or ID (optional — leave blank for all Shorts &amp; videos)
-            <input class="input" name="targetVideoId" placeholder="e.g. https://www.youtube.com/shorts/Z2hsrrYcPkE" />
-          </label>
+          <div class="field">
+            <div class="row" style="justify-content:space-between;">
+              <span>Target Short / Video (optional — click a thumbnail or leave on All)</span>
+              <button type="button" class="btn-ghost btn-sm" data-yt-refresh-vids="${esc(ch.id)}">Refresh Shorts</button>
+            </div>
+            <div class="media-picker-grid" data-yt-picker="${esc(ch.id)}">
+              <div class="muted" style="padding:8px;font-size:0.78rem;">Loading your YouTube Shorts &amp; videos…</div>
+            </div>
+            <input class="input" name="targetVideoId" placeholder="Leave blank for all Shorts &amp; videos, or click a thumbnail above" />
+          </div>
           <div class="row" style="justify-content:flex-end;">
             <button type="submit" class="btn-primary btn-sm">+ Add Rule</button>
           </div>
@@ -1381,9 +1458,71 @@ async function loadYouTube() {
         form.querySelector('[name="targetVideoId"]').value = `https://www.youtube.com/shorts/${vid}`;
         form.querySelector('[name="keywords"]').value = kw;
         form.querySelector('[name="name"]').value = `Short ${vid.slice(0, 6)}`;
+        form.querySelectorAll('[data-pick-yt]').forEach((t) => {
+          t.classList.toggle('is-selected', t.dataset.pickYt === vid);
+        });
         form.scrollIntoView({ behavior: 'smooth', block: 'center' });
         form.querySelector('[name="replyText"]').focus();
       });
+    });
+
+    // Visual YouTube Shorts / Video thumbnail picker
+    const renderYtPicker = (chId, videos, warning) => {
+      const box = contentEl.querySelector(`[data-yt-picker="${CSS.escape(chId)}"]`);
+      const form = contentEl.querySelector(`[data-yt-add-rule="${CSS.escape(chId)}"]`);
+      if (!box || !form) return;
+      const input = form.querySelector('[name="targetVideoId"]');
+      const curVal = (input?.value || '').trim();
+      const checkSvg = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>';
+      const allTile = `<button type="button" class="media-tile media-tile-all ${!curVal ? 'is-selected' : ''}" data-pick-yt="">
+        <span>All Shorts &amp; Videos</span>
+        <span class="media-tile-check">${checkSvg}</span>
+      </button>`;
+      const tiles = (videos || []).map((v) => {
+        const selected = curVal && curVal.includes(v.id);
+        const thumb = v.thumbnailUrl
+          ? `<img src="${esc(v.thumbnailUrl)}" alt="${esc(v.title)}" loading="lazy" />`
+          : `<span class="muted" style="font-size:0.7rem;">No preview</span>`;
+        return `<button type="button" class="media-tile ${selected ? 'is-selected' : ''}" data-pick-yt="${esc(v.id)}" title="${esc(v.title)}">
+          <div class="media-tile-thumb">${thumb}<span class="media-tile-badge">VIDEO</span><span class="media-tile-check">${checkSvg}</span></div>
+          <div class="media-tile-caption">${esc(v.title)}</div>
+        </button>`;
+      });
+      box.innerHTML = allTile + tiles.join('');
+      if (warning && (!videos || videos.length === 0)) {
+        box.innerHTML = allTile + `<div class="muted" style="grid-column:span 2;padding:8px;font-size:0.76rem;">Could not load videos (${esc(warning)}). You can still paste a Short link below.</div>`;
+      }
+      box.querySelectorAll('[data-pick-yt]').forEach((tile) => {
+        tile.addEventListener('click', () => {
+          const vid = tile.dataset.pickYt;
+          input.value = vid ? `https://www.youtube.com/shorts/${vid}` : '';
+          box.querySelectorAll('[data-pick-yt]').forEach((t) => {
+            t.classList.toggle('is-selected', t.dataset.pickYt === vid);
+          });
+        });
+      });
+    };
+
+    const loadYtPicker = async (chId, force = false) => {
+      if (!force && state.ytVideosCache[chId]) {
+        renderYtPicker(chId, state.ytVideosCache[chId].videos, state.ytVideosCache[chId].warning);
+        return;
+      }
+      try {
+        const r = await api(`/api/youtube/channels/${encodeURIComponent(chId)}/videos`);
+        state.ytVideosCache[chId] = { videos: r.videos || [], warning: r.warning || null };
+        renderYtPicker(chId, state.ytVideosCache[chId].videos, state.ytVideosCache[chId].warning);
+      } catch (err) {
+        renderYtPicker(chId, [], err.message);
+      }
+    };
+
+    for (const ch of res.channels) {
+      void loadYtPicker(ch.id, false);
+    }
+
+    contentEl.querySelectorAll('[data-yt-refresh-vids]').forEach((btn) => {
+      btn.addEventListener('click', () => void loadYtPicker(btn.dataset.ytRefreshVids, true));
     });
 
     contentEl.querySelectorAll('[data-yt-toggle-rule]').forEach((inp) => {

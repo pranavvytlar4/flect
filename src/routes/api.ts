@@ -510,6 +510,39 @@ export function createApiRouter(deps: {
     });
   }));
 
+  router.get('/accounts/:id/media', asyncHandler(async (req: Request, res: Response) => {
+    const account = await store.getAccountById(req.params.id);
+    if (!account) {
+      res.status(404).json({ error: 'Account not found.' });
+      return;
+    }
+
+    try {
+      const { accessToken } = await getValidAccountToken({
+        account,
+        store,
+        igApi,
+        encryptionKey,
+      });
+      const limit = Number.parseInt(String(req.query.limit ?? '18'), 10);
+      const media = await igApi.listRecentMedia({
+        igUserId: account.igUserId,
+        accessToken,
+        authMode: account.authMode,
+        limit: Number.isFinite(limit) ? limit : 18,
+      });
+      res.json({ media });
+    } catch (err) {
+      res.json({
+        media: [],
+        warning:
+          err instanceof Error
+            ? err.message
+            : 'Could not load Instagram media. Check that instagram_basic permission is granted.',
+      });
+    }
+  }));
+
   router.get('/accounts/:id/logs', asyncHandler(async (req: Request, res: Response) => {
     const account = await store.getAccountById(req.params.id);
     if (!account) {

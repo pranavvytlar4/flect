@@ -26,6 +26,14 @@ export interface YouTubeCommentItem {
   publishedAtMs: number;
 }
 
+export interface YouTubeVideoItem {
+  id: string;
+  title: string;
+  thumbnailUrl: string | null;
+  publishedAt: string | null;
+  url: string;
+}
+
 export class YouTubeApiError extends Error {
   readonly status: number;
 
@@ -209,6 +217,67 @@ export class YouTubeApiClient {
       }
     );
     return { id: data.id ?? '' };
+  }
+
+  async listRecentVideos(
+    accessToken: string,
+    channelId: string,
+    maxResults = 18
+  ): Promise<YouTubeVideoItem[]> {
+    // Use uploads playlist (2 quota units total instead of 100 for search.list!)
+    const chData = await this.requestJson<{
+      items?: Array<{
+        contentDetails?: { relatedPlaylists?: { uploads?: string } };
+      }>;
+    }>(
+      `https://www.googleapis.com/youtube/v3/channels?part=contentDetails&id=${encodeURIComponent(channelId)}`,
+      { method: 'GET', headers: { Authorization: `Bearer ${accessToken}` } }
+    );
+    const uploadsId = chData.items?.[0]?.contentDetails?.relatedPlaylists?.uploads;
+    if (!uploadsId) return [];
+
+    const qs = new URLSearchParams({
+      part: 'snippet',
+      playlistId: uploadsId,
+      maxResults: String(Math.min(Math.max(maxResults, 1), 30)),
+    });
+    const plData = await this.requestJson<{
+      items?: Array<{
+        snippet?: {
+          title?: string;
+          publishedAt?: string;
+          resourceId?: { videoId?: string };
+          thumbnails?: {
+            medium?: { url?: string };
+            high?: { url?: string };
+            default?: { url?: string };
+          };
+        };
+      }>;
+    }>(`https://www.googleapis.com/youtube/v3/playlistItems?${qs.toString()}`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+
+    const out: YouTubeVideoItem[] = [];
+    for (const item of plData.items ?? []) {
+      const snip = item.snippet;
+      const vid = snip?.resourceId?.videoId;
+      if (!vid) continue;
+      const thumb =
+        snip?.thumbnails?.medium?.url ||
+        snip?.thumbnails?.high?.url ||
+        snip?.thumbnails?.default?.url ||
+        null;
+      out.push({
+        id: vid,
+        title: snip?.title || vid,
+        thumbnailUrl: thumb,
+        publishedAt: snip?.publishedAt ?? null,
+        url: `https://www.youtube.com/shorts/${vid}`,
+      });
+    }
+    return out;
   }
 
   private async requestJson<T>(url: string, init: RequestInit): Promise<T> {

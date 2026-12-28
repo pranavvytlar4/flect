@@ -64,6 +64,16 @@ export interface SendPrivateReplyParams {
   authMode?: AuthMode;
 }
 
+export interface InstagramMediaItem {
+  id: string;
+  caption: string;
+  mediaType: string;
+  productType: string | null;
+  thumbnailUrl: string | null;
+  permalink: string | null;
+  timestamp: string | null;
+}
+
 export class InstagramApiError extends Error {
   readonly status: number;
   readonly code?: number;
@@ -493,6 +503,51 @@ export class InstagramApiClient {
       recipientId: data.recipient_id ?? '',
       messageId: data.message_id ?? '',
     };
+  }
+
+  async listRecentMedia(params: {
+    igUserId: string;
+    accessToken: string;
+    authMode?: AuthMode;
+    limit?: number;
+  }): Promise<InstagramMediaItem[]> {
+    const safeLimit = Math.min(Math.max(params.limit ?? 18, 1), 30);
+    const qs = new URLSearchParams({
+      fields: 'id,caption,media_type,media_product_type,thumbnail_url,media_url,permalink,timestamp',
+      limit: String(safeLimit),
+      access_token: params.accessToken,
+    });
+    const host = this.graphHost(params.authMode ?? this.authMode);
+    const data = await this.requestJson<{
+      data?: Array<{
+        id?: string;
+        caption?: string;
+        media_type?: string;
+        media_product_type?: string;
+        thumbnail_url?: string;
+        media_url?: string;
+        permalink?: string;
+        timestamp?: string;
+      }>;
+    }>(
+      `${host}/${this.graphApiVersion}/${encodeURIComponent(params.igUserId)}/media?${qs.toString()}`,
+      { method: 'GET' }
+    );
+
+    const out: InstagramMediaItem[] = [];
+    for (const item of data.data ?? []) {
+      if (!item.id) continue;
+      out.push({
+        id: String(item.id),
+        caption: item.caption ?? '',
+        mediaType: item.media_type ?? 'IMAGE',
+        productType: item.media_product_type ?? null,
+        thumbnailUrl: item.thumbnail_url || item.media_url || null,
+        permalink: item.permalink ?? null,
+        timestamp: item.timestamp ?? null,
+      });
+    }
+    return out;
   }
 
   private async requestJson<T>(url: string, init: RequestInit): Promise<T> {

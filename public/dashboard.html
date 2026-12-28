@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=15" />
+  <link rel="stylesheet" href="/styles.css?v=16" />
 </head>
 <body>
   <div class="bg-canvas" aria-hidden="true">
@@ -574,10 +574,14 @@
           <input id="rulePublicReplyText" class="input" placeholder="e.g. Just sent you a DM!" />
         </label>
 
-        <label class="field hidden" id="targetMediaField">
-          Specific Instagram Reel / Post Media ID (optional)
-          <input id="ruleTargetMediaId" class="input" placeholder="Leave blank for all Reels/Posts, or paste Media ID" />
-        </label>
+        <div class="field hidden" id="targetMediaField">
+          <div class="row" style="justify-content:space-between;">
+            <span>Target Instagram Reel / Post (optional)</span>
+            <button id="loadIgMediaBtn" type="button" class="btn-ghost btn-sm">Refresh Reels</button>
+          </div>
+          <div id="igMediaPicker" class="media-picker-grid"></div>
+          <input id="ruleTargetMediaId" class="input" placeholder="Leave blank for all Reels/Posts, or click a thumbnail above" />
+        </div>
 
         <label class="field">
           <div class="row" style="justify-content:space-between;">
@@ -629,6 +633,6 @@
 
   <script src="/bg-canvas.js?v=11"></script>
   <script src="/custom-select.js?v=1"></script>
-  <script src="/app.js?v=8"></script>
+  <script src="/app.js?v=9"></script>
 </body>
 </html>

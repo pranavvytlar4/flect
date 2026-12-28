@@ -12,7 +12,7 @@ import {
 import { toPublicYouTubeChannel, type AutomationStore } from '../db';
 import { extractYouTubeVideoId, validateRuleInput } from '../services/ruleEngine';
 import type { YouTubeApiClient } from '../services/youtubeApi';
-import { pollYouTubeChannel } from '../services/youtubePoller';
+import { getValidYouTubeToken, pollYouTubeChannel } from '../services/youtubePoller';
 import type { RuleMatchType } from '../types';
 import { renderHtmlPage } from './auth';
 
@@ -355,6 +355,30 @@ export function createYouTubeApiRouter(deps: {
       return;
     }
     res.json({ deleted: true });
+  }));
+
+  router.get('/channels/:id/videos', asyncHandler(async (req, res) => {
+    const ch = await store.getYouTubeChannelById(req.params.id);
+    if (!ch) {
+      res.status(404).json({ error: 'YouTube channel not found.' });
+      return;
+    }
+    try {
+      const accessToken = await getValidYouTubeToken({
+        channel: ch,
+        store,
+        ytApi,
+        encryptionKey,
+        now: Date.now(),
+      });
+      const videos = await ytApi.listRecentVideos(accessToken, ch.channelId, 18);
+      res.json({ videos });
+    } catch (err) {
+      res.json({
+        videos: [],
+        warning: err instanceof Error ? err.message : 'Could not load YouTube Shorts/videos.',
+      });
+    }
   }));
 
   router.post('/channels/:id/poll', asyncHandler(async (req, res) => {

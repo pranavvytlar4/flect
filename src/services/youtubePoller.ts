@@ -17,7 +17,7 @@ export interface YouTubePollResult {
   errors: number;
 }
 
-async function getValidYouTubeToken(options: {
+export async function getValidYouTubeToken(options: {
   channel: YouTubeChannelRecord;
   store: AutomationStore;
   ytApi: YouTubeApiClient;
