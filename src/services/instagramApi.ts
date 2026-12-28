@@ -80,6 +80,8 @@ export interface InstagramMediaItem {
   thumbnailUrl: string | null;
   permalink: string | null;
   timestamp: string | null;
+  likeCount?: number | null;
+  commentsCount?: number | null;
 }
 
 export class InstagramApiError extends Error {
@@ -616,7 +618,7 @@ export class InstagramApiClient {
   }): Promise<InstagramMediaItem[]> {
     const safeLimit = Math.min(Math.max(params.limit ?? 18, 1), 30);
     const qs = new URLSearchParams({
-      fields: 'id,caption,media_type,media_product_type,thumbnail_url,media_url,permalink,timestamp',
+      fields: 'id,caption,media_type,media_product_type,thumbnail_url,media_url,permalink,timestamp,like_count,comments_count',
       limit: String(safeLimit),
       access_token: params.accessToken,
     });
@@ -631,6 +633,8 @@ export class InstagramApiClient {
         media_url?: string;
         permalink?: string;
         timestamp?: string;
+        like_count?: number;
+        comments_count?: number;
       }>;
     }>(
       `${host}/${this.graphApiVersion}/${encodeURIComponent(params.igUserId)}/media?${qs.toString()}`,
@@ -648,6 +652,8 @@ export class InstagramApiClient {
         thumbnailUrl: item.thumbnail_url || item.media_url || null,
         permalink: item.permalink ?? null,
         timestamp: item.timestamp ?? null,
+        likeCount: typeof item.like_count === 'number' ? item.like_count : null,
+        commentsCount: typeof item.comments_count === 'number' ? item.comments_count : null,
       });
     }
     return out;

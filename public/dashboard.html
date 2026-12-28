@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=20" />
+  <link rel="stylesheet" href="/styles.css?v=21" />
 </head>
 <body>
   <div class="bg-canvas" aria-hidden="true">
@@ -91,106 +91,117 @@
     </div>
   </div>
 
-  <div class="dock-shell hidden" id="dockShell" data-platform="instagram">
-    <!-- Floating Top Dock Navigation (replaces left sidebar) -->
-    <header class="dock-header">
-      <div class="dock-inner">
-        <div class="dock-left">
-          <a href="/" class="brand dock-brand" title="Go to Home page">
-            <div class="brand-icon" aria-hidden="true">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-                <path d="M4 3.5H20L17.2 8.8H4V3.5Z" fill="#D4FF33" />
-                <path d="M4 11.2H15L12.6 15.8H4V11.2Z" fill="#FFFFFF" />
-                <path d="M4 18.2H9.2L7.6 21H4V18.2Z" fill="#D4FF33" fill-opacity="0.5" />
-              </svg>
-            </div>
-            <span class="brand-name dock-wordmark">FLECT</span>
-          </a>
+  <div class="cf-shell hidden" id="dockShell" data-platform="instagram">
+    <!-- Crisp Slim CreatorFlow-style Left Sidebar (zero clipping!) -->
+    <aside class="cf-sidebar">
+      <div class="cf-sb-brand-row">
+        <a href="/" class="brand dock-brand" title="Go to Home page">
+          <div class="brand-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+              <path d="M4 3.5H20L17.2 8.8H4V3.5Z" fill="#D4FF33" />
+              <path d="M4 11.2H15L12.6 15.8H4V11.2Z" fill="#FFFFFF" />
+              <path d="M4 18.2H9.2L7.6 21H4V18.2Z" fill="#D4FF33" fill-opacity="0.5" />
+            </svg>
+          </div>
+          <span class="brand-name dock-wordmark">FLECT</span>
+        </a>
+        <button type="button" class="platform-switch-btn cf-sb-switch" id="switchPlatformBtn" title="Switch Instagram / YouTube workspace">
+          <span id="switchPlatformLabel">Instagram</span>
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>
+        </button>
+      </div>
 
-          <span class="dock-sep" aria-hidden="true"></span>
-
-          <button type="button" class="platform-switch-btn" id="switchPlatformBtn" title="Switch Instagram / YouTube workspace">
-            <span id="switchPlatformLabel">Instagram</span>
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>
-          </button>
-
-          <div class="acct-drop" id="acctDrop" data-only="ig">
-            <button type="button" class="acct-drop-trigger" id="acctDropTrigger" aria-expanded="false" aria-haspopup="true">
-              <span class="acct-drop-dot" id="acctDropDot"></span>
-              <span class="acct-drop-label" id="acctDropLabel">Accounts</span>
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+      <div class="acct-drop cf-sb-acct" id="acctDrop" data-only="ig">
+        <button type="button" class="acct-drop-trigger" id="acctDropTrigger" aria-expanded="false" aria-haspopup="true" style="width:100%;max-width:none;justify-content:space-between;">
+          <span class="row" style="gap:8px;min-width:0;">
+            <span class="acct-drop-dot" id="acctDropDot"></span>
+            <span class="acct-drop-label" id="acctDropLabel">Accounts</span>
+          </span>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="acct-drop-menu hidden" id="acctDropMenu">
+          <div class="acct-drop-head">
+            <span>Instagram Accounts</span>
+            <button id="refreshAccountsBtn" type="button" class="btn-ghost btn-icon" style="padding:4px;" title="Refresh accounts">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
             </button>
-            <div class="acct-drop-menu hidden" id="acctDropMenu">
-              <div class="acct-drop-head">
-                <span>Instagram Accounts</span>
-                <button id="refreshAccountsBtn" type="button" class="btn-ghost btn-icon" style="padding:4px;" title="Refresh accounts">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
-                </button>
-              </div>
-              <div id="accountsList" class="account-switcher">
-                <div class="muted" style="padding:8px;">Sign in to load accounts.</div>
-              </div>
-              <div class="acct-drop-foot">
-                <a href="/connect" class="btn btn-shimmer btn-sm" style="width:100%;grid-column:1 / -1;">+ Connect Instagram</a>
-              </div>
-            </div>
+          </div>
+          <div id="accountsList" class="account-switcher">
+            <div class="muted" style="padding:8px;">Sign in to load accounts.</div>
+          </div>
+          <div class="acct-drop-foot">
+            <a href="/connect" class="btn btn-shimmer btn-sm" style="width:100%;grid-column:1 / -1;">+ Connect Instagram</a>
+          </div>
+        </div>
+      </div>
+
+      <button id="openTriggerPickerBtn" type="button" class="cf-sb-new-btn" data-only="ig" title="Start a new automation">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+        <span>New Automation</span>
+      </button>
+
+      <nav class="cf-sb-nav" aria-label="Primary">
+        <button type="button" class="cf-sb-link active" data-view="overview" data-only="ig">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+          <span>Home</span>
+        </button>
+        <button type="button" class="cf-sb-link" data-view="rules" data-only="ig">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg>
+          <span>Automations</span>
+          <span class="nav-count" id="navRulesCount">0</span>
+        </button>
+        <button type="button" class="cf-sb-link" data-view="content" data-only="ig">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/></svg>
+          <span>My Content</span>
+        </button>
+        <button type="button" class="cf-sb-link" data-view="simulator" data-only="ig">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>
+          <span>Test DM</span>
+        </button>
+        <button type="button" class="cf-sb-link" data-view="logs" data-only="ig">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg>
+          <span>Logs</span>
+          <span class="nav-count" id="navLogsCount">0</span>
+        </button>
+        <button type="button" class="cf-sb-link" data-view="youtube" data-only="yt">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="4"/><polygon points="10 9 15 12 10 15 10 9" fill="currentColor"/></svg>
+          <span>YouTube</span>
+        </button>
+        <button type="button" class="cf-sb-link" data-view="analytics">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
+          <span>Analytics</span>
+        </button>
+        <button type="button" class="cf-sb-link" data-view="settings" data-only="ig">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+          <span>Settings</span>
+        </button>
+      </nav>
+
+      <div class="cf-sb-footer">
+        <div class="cf-sb-meter" data-only="ig">
+          <div class="row" style="justify-content:space-between;font-size:0.74rem;">
+            <span class="muted">Replies sent</span>
+            <strong class="mono" id="sbRepliesCount">0</strong>
+          </div>
+          <div class="row" style="justify-content:space-between;font-size:0.74rem;">
+            <span class="muted">Active rules</span>
+            <strong class="mono" id="sbRulesCount">0</strong>
           </div>
         </div>
 
-        <nav class="dock-nav" aria-label="Primary">
-          <button type="button" class="dock-tab active" data-view="overview" data-only="ig">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-            <span>Home</span>
-          </button>
-          <button type="button" class="dock-tab" data-view="rules" data-only="ig">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg>
-            <span>Rules</span>
-            <span class="nav-count" id="navRulesCount">0</span>
-          </button>
-          <button type="button" class="dock-tab" data-view="content" data-only="ig">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/></svg>
-            <span>Content</span>
-          </button>
-          <button type="button" class="dock-tab" data-view="simulator" data-only="ig">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>
-            <span>Test</span>
-          </button>
-          <button type="button" class="dock-tab" data-view="logs" data-only="ig">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg>
-            <span>Logs</span>
-            <span class="nav-count" id="navLogsCount">0</span>
-          </button>
-          <button type="button" class="dock-tab" data-view="youtube" data-only="yt">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="4"/><polygon points="10 9 15 12 10 15 10 9" fill="currentColor"/></svg>
-            <span>YouTube</span>
-          </button>
-          <button type="button" class="dock-tab" data-view="analytics">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
-            <span>Analytics</span>
-          </button>
-          <button type="button" class="dock-tab" data-view="settings" data-only="ig">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
-            <span>Settings</span>
-          </button>
-        </nav>
+        <div id="headerAccountToggle" class="hidden" data-only="ig">
+          <label class="switch" title="Pause or resume automation for selected account" style="width:100%;justify-content:space-between;">
+            <span id="activeSwitchLabel" style="font-size:0.78rem;font-weight:700;">Active</span>
+            <input id="activeSwitch" type="checkbox" />
+            <span class="switch-track"><span class="switch-thumb"></span></span>
+          </label>
+        </div>
 
-        <div class="dock-right">
-          <button id="openTriggerPickerBtn" type="button" class="btn-primary btn-sm dock-new-btn" data-only="ig" title="Start a new automation">
-            <span>+ New</span>
-          </button>
-          <button id="openCmdBtn" type="button" class="dock-cmd-btn" title="Quick jump (Ctrl+K)">
+        <div class="row" style="justify-content:space-between;gap:6px;">
+          <button id="openCmdBtn" type="button" class="dock-cmd-btn" title="Quick jump (Ctrl+K)" style="flex:1;justify-content:center;">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
             <span class="kbd">Ctrl K</span>
           </button>
-
-          <div id="headerAccountToggle" class="hidden" data-only="ig">
-            <label class="switch" title="Pause or resume automation for selected account">
-              <input id="activeSwitch" type="checkbox" />
-              <span class="switch-track"><span class="switch-thumb"></span></span>
-              <span id="activeSwitchLabel" class="dock-switch-label">Active</span>
-            </label>
-          </div>
-
           <button id="themeToggleBtn" type="button" class="theme-toggle" title="Switch Light / Dark theme" aria-label="Toggle Light and Dark theme">
             <span class="theme-toggle-thumb"></span>
             <span class="theme-icon-slot moon">
@@ -200,14 +211,14 @@
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
             </span>
           </button>
-
-          <button id="logoutBtn" type="button" class="btn-ghost btn-sm hidden" title="Sign out">Sign out</button>
         </div>
-      </div>
-    </header>
 
-    <!-- Spacious Full-Width Centered Stage -->
-    <main class="dock-stage">
+        <button id="logoutBtn" type="button" class="btn-ghost btn-sm hidden" style="width:100%;justify-content:center;" title="Sign out">Sign out</button>
+      </div>
+    </aside>
+
+    <!-- Main Stage -->
+    <main class="cf-main-stage">
       <div id="stageHeader" class="stage-header hidden">
         <div class="page-heading">
           <h1 id="viewTitle" class="page-title">Home</h1>
@@ -231,141 +242,119 @@
         </div>
       </section>
 
-      <!-- VIEW: REDESIGNED HOME STAGE -->
-      <section id="view-overview" class="view-panel home-stage">
-        <!-- Row 1: Inline Hero Strip (no heavy box!) -->
-        <div class="home-inline-hero">
-          <div class="stack" style="gap:4px;">
+      <!-- VIEW: CREATORFLOW-STYLE INSTAGRAM HOME -->
+      <section id="view-overview" class="view-panel cf-home">
+        <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+          <div class="stack" style="gap:3px;">
             <div class="row" style="gap:10px;">
-              <h2 id="homeHeroTitle" class="home-stage-title">FLECT Workspace</h2>
+              <h2 id="homeHeroTitle" class="home-stage-title">Welcome!</h2>
               <span id="homeHeroStatusPill" class="badge good hidden"><span class="pulse-dot"></span>Live</span>
             </div>
-            <div id="overviewAccountSub" class="muted">Select or connect an Instagram Business/Creator account to get started.</div>
+            <div id="overviewAccountSub" class="muted" style="font-size:0.84rem;">Select or connect an Instagram Business/Creator account to get started.</div>
           </div>
-          <div class="row" id="overviewAccountActions" style="gap:10px;"></div>
+          <div class="row" id="overviewAccountActions" style="gap:8px;"></div>
         </div>
 
-        <!-- Row 2: 4-Column Equal KPI Strip (icons top-right!) -->
-        <div class="kpi-grid-4">
-          <article class="bento-card kpi-pro">
-            <div class="kpi-pro-top">
-              <span class="kpi-head">Active Rules</span>
-              <span class="kpi-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg></span>
+        <!-- Today's Actions: Horizontal IG Post/Reel Carousel (matches screenshot!) -->
+        <div class="cf-home-section">
+          <div class="row" style="justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;">
+            <div>
+              <h3 style="margin:0;font-size:1.05rem;font-weight:800;">Today&rsquo;s actions</h3>
+              <div class="muted" id="homeActionsSub" style="font-size:0.82rem;margin-top:2px;">Loading your recent Instagram posts &amp; Reels...</div>
             </div>
-            <div class="kpi-val" id="kpiRules">--</div>
-            <div class="kpi-foot" id="kpiRulesFoot">Keyword auto-replies</div>
-          </article>
+            <div class="row" style="gap:10px;">
+              <button type="button" class="btn-ghost btn-sm" id="homeRefreshPostsBtn">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+                <span>Refresh</span>
+              </button>
+              <button type="button" class="btn-ghost btn-sm" id="homeViewAllPostsBtn" style="text-decoration:underline;text-underline-offset:3px;">View all &rarr;</button>
+            </div>
+          </div>
 
-          <article class="bento-card kpi-pro">
-            <div class="kpi-pro-top">
-              <span class="kpi-head">Replies Sent</span>
-              <span class="kpi-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg></span>
+          <div class="cf-home-carousel-wrap">
+            <div id="homePostsCarousel" class="cf-home-carousel">
+              <div class="empty-state" style="width:100%;">Loading your Instagram posts &amp; Reels...</div>
             </div>
-            <div class="kpi-val" id="kpiReplies">--</div>
-            <div class="kpi-foot" id="kpiRepliesFoot">Recent activity</div>
-          </article>
-
-          <article class="bento-card kpi-pro">
-            <div class="kpi-pro-top">
-              <span class="kpi-head">Connected</span>
-              <span class="kpi-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+            <div class="cf-floating-stats" aria-label="Live automation stats">
+              <div class="cf-fstat">
+                <span class="cf-fstat-ico good"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg></span>
+                <div><strong id="kpiReplies">0</strong><span>DMS SENT</span></div>
+              </div>
+              <div class="cf-fstat">
+                <span class="cf-fstat-ico accent"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg></span>
+                <div><strong id="kpiRules">0</strong><span>RULES</span></div>
+              </div>
+              <div class="cf-fstat">
+                <span class="cf-fstat-ico warn"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4"/></svg></span>
+                <div><strong id="kpiMatchRate">0%</strong><span>MATCH</span></div>
+              </div>
             </div>
-            <div class="kpi-val" id="kpiChannels">--</div>
-            <div class="kpi-foot" id="kpiChannelsFoot">Instagram &amp; YouTube</div>
-          </article>
-
-          <article class="bento-card kpi-pro">
-            <div class="kpi-pro-top">
-              <span class="kpi-head">System Status</span>
-              <span class="kpi-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg></span>
-            </div>
-            <div class="kpi-val kpi-val-status" id="kpiHealth">--</div>
-            <div class="kpi-foot" id="kpiHealthFoot">OAuth &amp; Webhooks</div>
-          </article>
+          </div>
+          <!-- Hidden legacy IDs kept safe for script updates -->
+          <span class="hidden" id="kpiRulesFoot"></span>
+          <span class="hidden" id="kpiRepliesFoot"></span>
+          <span class="hidden" id="kpiChannels"></span>
+          <span class="hidden" id="kpiChannelsFoot"></span>
+          <span class="hidden" id="kpiHealth"></span>
+          <span class="hidden" id="kpiHealthFoot"></span>
+          <span class="hidden" id="chIgTitle"></span>
+          <span class="hidden" id="chIgSub"></span>
+          <span class="hidden" id="chIgBadge"></span>
+          <span class="hidden" id="chYtTitle"></span>
+          <span class="hidden" id="chYtSub"></span>
+          <span class="hidden" id="chYtBadge"></span>
         </div>
 
-        <!-- Row 3: Horizontal 4-Card Quick Launch Strip -->
-        <div class="qa-strip">
-          <button type="button" class="qa-card" data-qa="new-rule">
-            <span class="kpi-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg></span>
-            <span class="qa-text"><strong>New Auto-Reply</strong><span class="muted">Keywords, DM &amp; Follow Gate</span></span>
-            <span class="qa-arrow">&rarr;</span>
-          </button>
-          <button type="button" class="qa-card" data-qa="comment-dm">
-            <span class="kpi-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
-            <span class="qa-text"><strong>Reel &rarr; DM Link</strong><span class="muted">Public reply + private DM</span></span>
-            <span class="qa-arrow">&rarr;</span>
-          </button>
-          <button type="button" class="qa-card" data-qa="analytics">
-            <span class="kpi-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg></span>
-            <span class="qa-text"><strong>View Analytics</strong><span class="muted">Daily activity &amp; top rules</span></span>
-            <span class="qa-arrow">&rarr;</span>
-          </button>
-          <button type="button" class="qa-card" data-qa="youtube" data-only="yt">
-            <span class="kpi-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="4"/><polygon points="10 9 15 12 10 15 10 9" fill="currentColor"/></svg></span>
-            <span class="qa-text"><strong>YouTube Auto</strong><span class="muted">Videos, Shorts &amp; Lives</span></span>
-            <span class="qa-arrow">&rarr;</span>
-          </button>
-          <button type="button" class="qa-card" data-qa="content" data-only="ig">
-            <span class="kpi-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/></svg></span>
-            <span class="qa-text"><strong>My Content</strong><span class="muted">Posts &amp; Reels studio</span></span>
-            <span class="qa-arrow">&rarr;</span>
-          </button>
+        <!-- Create Your First Automation (exact 3 visual cards!) -->
+        <div class="cf-home-section">
+          <h3 style="margin:0;font-size:1.05rem;font-weight:800;">Create Your First Automation</h3>
+          <div class="cf-trigger-grid">
+            <button type="button" class="cf-trigger-card" data-home-mode="comment">
+              <div class="cf-trigger-art art-comment">
+                <div class="cf-art-box"><div class="cf-art-bar"></div><div class="cf-art-line"></div><div class="cf-art-line short"></div></div>
+              </div>
+              <span class="cf-trigger-cat">COMMENTS</span>
+              <strong class="cf-trigger-title">DM on post or reel</strong>
+              <span class="muted" style="font-size:0.78rem;">When someone comments a keyword</span>
+              <span class="cf-trigger-cta">Start here <span>&rarr;</span></span>
+            </button>
+            <button type="button" class="cf-trigger-card" data-home-mode="mention">
+              <div class="cf-trigger-art art-story">
+                <div class="cf-art-phone"></div>
+                <div class="cf-art-dot"></div>
+              </div>
+              <span class="cf-trigger-cat">STORIES</span>
+              <strong class="cf-trigger-title">DM on story</strong>
+              <span class="muted" style="font-size:0.78rem;">When someone reacts or replies</span>
+              <span class="cf-trigger-cta">Start here <span>&rarr;</span></span>
+            </button>
+            <button type="button" class="cf-trigger-card" data-home-mode="dm">
+              <div class="cf-trigger-art art-dm">
+                <div class="cf-art-pill p1"></div>
+                <div class="cf-art-pill p2"></div>
+                <div class="cf-art-pill p3"></div>
+              </div>
+              <span class="cf-trigger-cat">KEYWORDS</span>
+              <strong class="cf-trigger-title">DM on keyword</strong>
+              <span class="muted" style="font-size:0.78rem;">When someone DMs a keyword</span>
+              <span class="cf-trigger-cta">Start here <span>&rarr;</span></span>
+            </button>
+          </div>
         </div>
 
-        <!-- Row 4: Equal-Height Split Stage (Recent Messages + Live Channel Health) -->
-        <div class="home-stage-grid">
-          <article class="bento-card home-stretch-card" style="padding:0;">
-            <div class="home-card-head">
-              <div class="row" style="gap:8px;">
-                <h2 style="margin:0;font-size:0.98rem;">Recent Activity</h2>
-                <span class="badge" id="overviewRecentCount">0</span>
-              </div>
-              <button type="button" class="btn-ghost btn-sm" id="overviewViewAllLogsBtn">View all &rarr;</button>
+        <!-- Compact Recent Activity Feed -->
+        <article class="bento-card" style="padding:0;">
+          <div class="home-card-head">
+            <div class="row" style="gap:8px;">
+              <h2 style="margin:0;font-size:0.96rem;">Recent Activity</h2>
+              <span class="badge" id="overviewRecentCount">0</span>
             </div>
-            <div id="overviewLogsPreview" class="home-stretch-body">
-              <div class="home-empty-fill">
-                <div class="empty-state">No messages yet. Send a DM to test your automation.</div>
-              </div>
-            </div>
-          </article>
-
-          <article class="bento-card home-stretch-card stack" style="gap:14px;">
-            <div class="row" style="justify-content:space-between;">
-              <h2 style="margin:0;font-size:0.98rem;">Channel Health</h2>
-              <span class="muted" style="font-size:0.76rem;">Live sync</span>
-            </div>
-
-            <div class="stack" style="gap:10px;flex:1;" id="overviewChannelsPanel">
-              <div class="channel-card">
-                <div class="row" style="gap:10px;min-width:0;">
-                  <span class="kpi-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="20" x="2" y="2" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg></span>
-                  <div style="min-width:0;">
-                    <div class="channel-card-title" id="chIgTitle">Instagram</div>
-                    <div class="muted" id="chIgSub" style="font-size:0.76rem;">Not connected</div>
-                  </div>
-                </div>
-                <span class="badge" id="chIgBadge">Offline</span>
-              </div>
-
-              <div class="channel-card" data-only="yt">
-                <div class="row" style="gap:10px;min-width:0;">
-                  <span class="kpi-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="4"/><polygon points="10 9 15 12 10 15 10 9" fill="currentColor"/></svg></span>
-                  <div style="min-width:0;">
-                    <div class="channel-card-title" id="chYtTitle">YouTube</div>
-                    <div class="muted" id="chYtSub" style="font-size:0.76rem;">Auto-checks every 15 min</div>
-                  </div>
-                </div>
-                <span class="badge" id="chYtBadge">Checking</span>
-              </div>
-            </div>
-
-            <div class="channel-quick-links">
-              <a href="/connect" class="btn btn-sm" style="flex:1;" data-only="ig">+ Instagram</a>
-              <a href="/connect-youtube" class="btn btn-sm" style="flex:1;" data-only="yt">+ YouTube</a>
-            </div>
-          </article>
-        </div>
+            <button type="button" class="btn-ghost btn-sm" id="overviewViewAllLogsBtn">View all &rarr;</button>
+          </div>
+          <div id="overviewLogsPreview">
+            <div style="padding:18px;"><div class="empty-state">No messages yet. Send a DM to test your automation.</div></div>
+          </div>
+        </article>
       </section>
 
         <!-- VIEW: RULES -->
@@ -1131,6 +1120,6 @@
 
   <script src="/bg-canvas.js?v=11"></script>
   <script src="/custom-select.js?v=1"></script>
-  <script src="/app.js?v=16"></script>
+  <script src="/app.js?v=17"></script>
 </body>
 </html>

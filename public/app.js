@@ -346,7 +346,17 @@ function renderOverview() {
   const activeRules = state.rules.filter((r) => r.isActive);
   const replied = state.logs.filter((l) => l.status === 'replied').length;
 
-  heroTitle.textContent = `@${acc.username}`;
+  heroTitle.textContent = `Welcome @${acc.username}!`;
+  const sbRep = document.getElementById('sbRepliesCount');
+  const sbRul = document.getElementById('sbRulesCount');
+  const mrEl = document.getElementById('kpiMatchRate');
+  if (sbRep) sbRep.textContent = String(replied);
+  if (sbRul) sbRul.textContent = String(activeRules.length);
+  if (mrEl) {
+    const pct = state.logs.length > 0 ? Math.round((replied / state.logs.length) * 100) : 0;
+    mrEl.textContent = `${pct}%`;
+  }
+  void loadHomePostsCarousel(false);
   if (heroPill) {
     heroPill.classList.remove('hidden');
     heroPill.className = `badge ${acc.isActive ? 'good' : 'warn'}`;
@@ -1804,6 +1814,108 @@ document.querySelectorAll('[data-start-mode]').forEach((btn) => {
     closeTriggerPicker();
     openBuilder(btn.dataset.startMode, null);
   });
+});
+
+// Home "Today's actions" IG Post/Reel Carousel (matches CreatorFlow Image 1!)
+function renderHomePostsCarousel(items, warning) {
+  const box = document.getElementById('homePostsCarousel');
+  const sub = document.getElementById('homeActionsSub');
+  if (!box) return;
+  const handle = state.selectedAccount?.username || 'account';
+  const av = handle.slice(0, 2).toUpperCase();
+
+  if (!state.selectedAccountId) {
+    if (sub) sub.textContent = 'Connect an Instagram account to see your recent posts & Reels.';
+    box.innerHTML = `<div class="empty-state" style="width:100%;">Connect Instagram to load your posts &amp; Reels.</div>`;
+    return;
+  }
+  if (!items || items.length === 0) {
+    if (sub) sub.textContent = warning ? `Could not load posts (${warning})` : 'No recent Instagram posts found.';
+    box.innerHTML = `<div class="empty-state" style="width:100%;">${warning ? esc(warning) : 'No Instagram posts or Reels found yet.'}</div>`;
+    return;
+  }
+
+  const unautomated = items.filter((m) => !state.rules.some((r) => r.isActive && r.targetMediaId === m.id)).length;
+  if (sub) {
+    sub.textContent =
+      unautomated > 0
+        ? `${unautomated} recent post${unautomated === 1 ? '' : 's'} don't have an automation yet.`
+        : 'All recent posts have active automations!';
+  }
+
+  box.innerHTML = items
+    .map((m) => {
+      const cap = (m.caption || '').trim() || `Post ${m.id.slice(-6)}`;
+      const isAuto = state.rules.some((r) => r.isActive && r.targetMediaId === m.id);
+      const isVideo = m.mediaType === 'VIDEO' || m.productType === 'REELS';
+      const ago = m.timestamp ? formatRelativeTime(Date.parse(m.timestamp)).toUpperCase() : '';
+      const thumb = m.thumbnailUrl
+        ? `<img src="${esc(m.thumbnailUrl)}" alt="${esc(cap.slice(0, 40))}" loading="lazy" />`
+        : '';
+      const likes = typeof m.likeCount === 'number' ? m.likeCount : '';
+      const cmts = typeof m.commentsCount === 'number' ? m.commentsCount : 0;
+      return `<div class="cf-home-post-card">
+        <div class="cf-home-post-head">
+          <span class="row" style="gap:7px;min-width:0;">
+            <span class="cf-ig-mini-av">${esc(av)}</span>
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(handle)}</span>
+          </span>
+          <span style="opacity:0.6;">&bull;&bull;&bull;</span>
+        </div>
+        <div class="cf-home-post-thumb">
+          ${thumb}
+          ${isVideo ? '<span class="cf-play-badge">&#9654;</span>' : ''}
+        </div>
+        <div class="cf-home-post-body">
+          <div class="cf-home-post-icons">
+            <span class="stat">&#9825;${likes !== '' ? ` ${likes}` : ''}</span>
+            <span>&#9711;</span>
+            <span>&#10148;</span>
+            <span style="margin-left:auto;">&#9734;</span>
+          </div>
+          <div class="cf-home-post-cap"><strong>${esc(handle)}</strong> ${esc(cap)}</div>
+          ${cmts > 0 ? `<div class="cf-home-post-meta">View all ${cmts} comment${cmts === 1 ? '' : 's'}</div>` : ''}
+          <div class="cf-home-post-meta" style="font-size:0.62rem;text-transform:uppercase;">${esc(ago)}</div>
+          <button type="button" class="cf-home-setup-btn ${isAuto ? 'is-auto' : ''}" data-home-setup-media="${esc(m.id)}">
+            ${isAuto ? 'Edit Automation' : 'Set up Automation'}
+          </button>
+        </div>
+      </div>`;
+    })
+    .join('');
+
+  box.querySelectorAll('[data-home-setup-media]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mediaId = btn.dataset.homeSetupMedia;
+      const existing = state.rules.find((r) => r.targetMediaId === mediaId) || null;
+      openBuilder('comment', existing, { targetMediaId: mediaId });
+    });
+  });
+}
+
+async function loadHomePostsCarousel(force = false) {
+  const accId = state.selectedAccountId;
+  if (!accId) {
+    renderHomePostsCarousel([], null);
+    return;
+  }
+  if (!force && state.igMediaCache[accId]) {
+    renderHomePostsCarousel(state.igMediaCache[accId].media, state.igMediaCache[accId].warning);
+    return;
+  }
+  try {
+    const res = await api(`/api/accounts/${encodeURIComponent(accId)}/media?limit=12`);
+    state.igMediaCache[accId] = { media: res.media || [], warning: res.warning || null };
+    renderHomePostsCarousel(state.igMediaCache[accId].media, state.igMediaCache[accId].warning);
+  } catch (err) {
+    renderHomePostsCarousel([], err.message);
+  }
+}
+
+document.getElementById('homeRefreshPostsBtn')?.addEventListener('click', () => void loadHomePostsCarousel(true));
+document.getElementById('homeViewAllPostsBtn')?.addEventListener('click', () => switchView('content'));
+document.querySelectorAll('[data-home-mode]').forEach((btn) => {
+  btn.addEventListener('click', () => openBuilder(btn.dataset.homeMode, null));
 });
 
 /* My Content View (Posts & Reels + Stories) */
