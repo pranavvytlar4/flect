@@ -26,24 +26,25 @@
   var mouse = { x: 0.5, y: 0.5, px: -9999, py: -9999, sx: 0.5, sy: 0.5 };
   var rafId = null;
 
-  function makeDotSprite(innerColor, midColor) {
+  function makeDotSprite(innerColor, midColor, outerColor) {
     var c = document.createElement('canvas');
-    c.width = 22;
-    c.height = 22;
+    c.width = 28;
+    c.height = 28;
     var g = c.getContext('2d');
-    var grad = g.createRadialGradient(11, 11, 0.5, 11, 11, 11);
+    var grad = g.createRadialGradient(14, 14, 0.6, 14, 14, 14);
     grad.addColorStop(0, innerColor);
-    grad.addColorStop(0.28, midColor);
+    grad.addColorStop(0.32, midColor);
+    grad.addColorStop(0.62, outerColor || 'rgba(91, 124, 255, 0.25)');
     grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
     g.fillStyle = grad;
-    g.fillRect(0, 0, 22, 22);
+    g.fillRect(0, 0, 28, 28);
     return c;
   }
 
-  var limeSprite = makeDotSprite('rgba(196, 212, 255, 1)', 'rgba(91, 124, 255, 0.7)');
-  var deepSprite = makeDotSprite('rgba(124, 151, 255, 0.96)', 'rgba(67, 56, 202, 0.58)');
-  var lightLimeSprite = makeDotSprite('rgba(92, 118, 0, 0.95)', 'rgba(134, 168, 0, 0.45)');
-  var lightTealSprite = makeDotSprite('rgba(15, 118, 110, 0.92)', 'rgba(20, 143, 122, 0.42)');
+  var limeSprite = makeDotSprite('rgba(255, 255, 255, 1)', 'rgba(130, 198, 255, 0.96)', 'rgba(91, 124, 255, 0.48)');
+  var deepSprite = makeDotSprite('rgba(225, 240, 255, 1)', 'rgba(105, 165, 255, 0.9)', 'rgba(79, 110, 247, 0.38)');
+  var lightLimeSprite = makeDotSprite('rgba(59, 91, 255, 1)', 'rgba(91, 124, 255, 0.68)', 'rgba(91, 124, 255, 0.16)');
+  var lightTealSprite = makeDotSprite('rgba(14, 165, 233, 0.96)', 'rgba(56, 189, 248, 0.58)', 'rgba(56, 189, 248, 0.14)');
 
   var stars = [];
   var particles = [];
@@ -70,7 +71,7 @@
         x: Math.random(),
         y: Math.random(),
         r: 0.6 + Math.random() * 1.0,
-        alpha: 0.18 + Math.random() * 0.35,
+        alpha: 0.28 + Math.random() * 0.45,
         phase: Math.random() * Math.PI * 2,
       });
     }
@@ -222,10 +223,10 @@
       var depth = Math.min(1, Math.max(0.18, 0.88 - z2 * 0.34));
       var twinkle = 0.82 + 0.18 * Math.sin(t * 1.6 + pt.seed);
       var alpha = isLight
-        ? Math.min(0.62, rim * depth * twinkle * 0.52)
-        : Math.min(0.68, rim * depth * twinkle * 0.55);
+        ? Math.min(0.86, rim * depth * twinkle * 0.78)
+        : Math.min(0.98, rim * depth * twinkle * 0.9);
 
-      var size = (6.2 + pt.sz * 3.8) * scale;
+      var size = (7.8 + pt.sz * 5.0) * scale;
       ctx.globalAlpha = alpha;
       ctx.drawImage(
         pt.bright ? spriteA : spriteB,
