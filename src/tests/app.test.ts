@@ -1200,4 +1200,46 @@ describe('multi-tenant OAuth, webhooks, and admin API integration', () => {
       await store.close();
     }
   });
+
+  it('separates YouTube Videos, Shorts, and Lives via UULF/UUSH/UULV playlists', async () => {
+    const { YouTubeApiClient } = await import('../services/youtubeApi');
+    const fakeFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes('playlistId=UULF_TEST')) {
+        return new Response(
+          JSON.stringify({
+            items: [{ snippet: { title: 'Main Video', resourceId: { videoId: 'VID_1111111' } } }],
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.includes('playlistId=UUSH_TEST')) {
+        return new Response(
+          JSON.stringify({
+            items: [{ snippet: { title: 'Cool Short', resourceId: { videoId: 'SHT_2222222' } } }],
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.includes('playlistId=UULV_TEST')) {
+        return new Response(JSON.stringify({ error: { message: 'playlistNotFound' } }), { status: 404 });
+      }
+      return new Response(JSON.stringify({ items: [] }), { status: 200 });
+    };
+
+    const yt = new YouTubeApiClient({
+      clientId: 'cid',
+      clientSecret: 'csec',
+      redirectUri: 'http://localhost/cb',
+      fetchImpl: fakeFetch,
+    });
+    const grouped = await yt.listCategorizedVideos('tok', 'UC_TEST', 12);
+    assert.equal(grouped.videos.length, 1);
+    assert.equal(grouped.videos[0].type, 'video');
+    assert.equal(grouped.videos[0].url, 'https://www.youtube.com/watch?v=VID_1111111');
+    assert.equal(grouped.shorts.length, 1);
+    assert.equal(grouped.shorts[0].type, 'short');
+    assert.equal(grouped.shorts[0].url, 'https://www.youtube.com/shorts/SHT_2222222');
+    assert.equal(grouped.lives.length, 0);
+  });
 });

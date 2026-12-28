@@ -371,11 +371,13 @@ export function createYouTubeApiRouter(deps: {
         encryptionKey,
         now: Date.now(),
       });
-      const videos = await ytApi.listRecentVideos(accessToken, ch.channelId, 18);
-      res.json({ videos });
+      const grouped = await ytApi.listCategorizedVideos(accessToken, ch.channelId, 24);
+      const flat = [...grouped.videos, ...grouped.shorts, ...grouped.lives];
+      res.json({ videos: flat, grouped });
     } catch (err) {
       res.json({
         videos: [],
+        grouped: { videos: [], shorts: [], lives: [] },
         warning: err instanceof Error ? err.message : 'Could not load YouTube Shorts/videos.',
       });
     }

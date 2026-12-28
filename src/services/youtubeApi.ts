@@ -26,12 +26,21 @@ export interface YouTubeCommentItem {
   publishedAtMs: number;
 }
 
+export type YouTubeVideoType = 'video' | 'short' | 'live';
+
 export interface YouTubeVideoItem {
   id: string;
+  type: YouTubeVideoType;
   title: string;
   thumbnailUrl: string | null;
   publishedAt: string | null;
   url: string;
+}
+
+export interface GroupedYouTubeVideos {
+  videos: YouTubeVideoItem[];
+  shorts: YouTubeVideoItem[];
+  lives: YouTubeVideoItem[];
 }
 
 export class YouTubeApiError extends Error {
@@ -219,27 +228,16 @@ export class YouTubeApiClient {
     return { id: data.id ?? '' };
   }
 
-  async listRecentVideos(
+  private async fetchPlaylistVideos(
     accessToken: string,
-    channelId: string,
-    maxResults = 18
+    playlistId: string,
+    type: YouTubeVideoType,
+    maxResults: number
   ): Promise<YouTubeVideoItem[]> {
-    // Use uploads playlist (2 quota units total instead of 100 for search.list!)
-    const chData = await this.requestJson<{
-      items?: Array<{
-        contentDetails?: { relatedPlaylists?: { uploads?: string } };
-      }>;
-    }>(
-      `https://www.googleapis.com/youtube/v3/channels?part=contentDetails&id=${encodeURIComponent(channelId)}`,
-      { method: 'GET', headers: { Authorization: `Bearer ${accessToken}` } }
-    );
-    const uploadsId = chData.items?.[0]?.contentDetails?.relatedPlaylists?.uploads;
-    if (!uploadsId) return [];
-
     const qs = new URLSearchParams({
       part: 'snippet',
-      playlistId: uploadsId,
-      maxResults: String(Math.min(Math.max(maxResults, 1), 30)),
+      playlistId,
+      maxResults: String(Math.min(Math.max(maxResults, 1), 50)),
     });
     const plData = await this.requestJson<{
       items?: Array<{
@@ -264,6 +262,7 @@ export class YouTubeApiClient {
       const snip = item.snippet;
       const vid = snip?.resourceId?.videoId;
       if (!vid) continue;
+      if (snip?.title === 'Deleted video' || snip?.title === 'Private video') continue;
       const thumb =
         snip?.thumbnails?.medium?.url ||
         snip?.thumbnails?.high?.url ||
@@ -271,13 +270,73 @@ export class YouTubeApiClient {
         null;
       out.push({
         id: vid,
+        type,
         title: snip?.title || vid,
         thumbnailUrl: thumb,
         publishedAt: snip?.publishedAt ?? null,
-        url: `https://www.youtube.com/shorts/${vid}`,
+        url:
+          type === 'short'
+            ? `https://www.youtube.com/shorts/${vid}`
+            : `https://www.youtube.com/watch?v=${vid}`,
       });
     }
     return out;
+  }
+
+  async listCategorizedVideos(
+    accessToken: string,
+    channelId: string,
+    maxPerCategory = 24
+  ): Promise<GroupedYouTubeVideos> {
+    // YouTube auto-generated playlists: UULF = Videos, UUSH = Shorts, UULV = Live streams (1 quota unit each)
+    if (channelId.startsWith('UC') && channelId.length > 2) {
+      const tail = channelId.slice(2);
+      const safeFetch = async (prefix: string, type: YouTubeVideoType): Promise<YouTubeVideoItem[]> => {
+        try {
+          return await this.fetchPlaylistVideos(accessToken, `${prefix}${tail}`, type, maxPerCategory);
+        } catch (err) {
+          // 404 means the channel has no uploads in that category (e.g. no Shorts or no Lives)
+          if (err instanceof YouTubeApiError && (err.status === 404 || err.status === 400)) {
+            return [];
+          }
+          throw err;
+        }
+      };
+
+      const [videos, shorts, lives] = await Promise.all([
+        safeFetch('UULF', 'video'),
+        safeFetch('UUSH', 'short'),
+        safeFetch('UULV', 'live'),
+      ]);
+
+      if (videos.length > 0 || shorts.length > 0 || lives.length > 0) {
+        return { videos, shorts, lives };
+      }
+    }
+
+    // Fallback: uploads playlist (if channel doesn't expose UULF/UUSH/UULV yet)
+    const fallback = await this.listRecentVideos(accessToken, channelId, maxPerCategory);
+    return { videos: fallback, shorts: [], lives: [] };
+  }
+
+  async listRecentVideos(
+    accessToken: string,
+    channelId: string,
+    maxResults = 18
+  ): Promise<YouTubeVideoItem[]> {
+    // Use uploads playlist (2 quota units total instead of 100 for search.list!)
+    const chData = await this.requestJson<{
+      items?: Array<{
+        contentDetails?: { relatedPlaylists?: { uploads?: string } };
+      }>;
+    }>(
+      `https://www.googleapis.com/youtube/v3/channels?part=contentDetails&id=${encodeURIComponent(channelId)}`,
+      { method: 'GET', headers: { Authorization: `Bearer ${accessToken}` } }
+    );
+    const uploadsId = chData.items?.[0]?.contentDetails?.relatedPlaylists?.uploads;
+    if (!uploadsId) return [];
+
+    return this.fetchPlaylistVideos(accessToken, uploadsId, 'video', maxResults);
   }
 
   private async requestJson<T>(url: string, init: RequestInit): Promise<T> {

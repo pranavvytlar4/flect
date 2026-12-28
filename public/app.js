@@ -1384,14 +1384,20 @@ async function loadYouTube() {
             </label>
           </div>
           <div class="field">
-            <div class="row" style="justify-content:space-between;">
-              <span>Target Short / Video (optional — click a thumbnail or leave on All)</span>
-              <button type="button" class="btn-ghost btn-sm" data-yt-refresh-vids="${esc(ch.id)}">Refresh Shorts</button>
+            <div class="row" style="justify-content:space-between;gap:8px;">
+              <span>Target Video, Live, or Short (optional — leave on All)</span>
+              <button type="button" class="btn-ghost btn-sm" data-yt-refresh-vids="${esc(ch.id)}">Refresh</button>
+            </div>
+            <div class="tabs media-picker-tabs" data-yt-filter-tabs="${esc(ch.id)}">
+              <button type="button" class="tab-btn active" data-yt-cat="all">All</button>
+              <button type="button" class="tab-btn" data-yt-cat="video">Videos</button>
+              <button type="button" class="tab-btn" data-yt-cat="short">Shorts</button>
+              <button type="button" class="tab-btn" data-yt-cat="live">Lives</button>
             </div>
             <div class="media-picker-grid" data-yt-picker="${esc(ch.id)}">
-              <div class="muted" style="padding:8px;font-size:0.78rem;">Loading your YouTube Shorts &amp; videos…</div>
+              <div class="muted" style="padding:8px;font-size:0.78rem;">Loading your YouTube Videos, Shorts &amp; Lives…</div>
             </div>
-            <input class="input" name="targetVideoId" placeholder="Leave blank for all Shorts &amp; videos, or click a thumbnail above" />
+            <input class="input" name="targetVideoId" placeholder="Leave blank for all content, or click a thumbnail above" />
           </div>
           <div class="row" style="justify-content:flex-end;">
             <button type="submit" class="btn-primary btn-sm">+ Add Rule</button>
@@ -1476,36 +1482,95 @@ async function loadYouTube() {
       });
     });
 
-    // Visual YouTube Shorts / Video thumbnail picker
-    const renderYtPicker = (chId, videos, warning) => {
+    // Visual YouTube Videos / Shorts / Lives thumbnail picker
+    const ytActiveCat = {};
+    const renderYtPicker = (chId, cached) => {
       const box = contentEl.querySelector(`[data-yt-picker="${CSS.escape(chId)}"]`);
+      const tabsEl = contentEl.querySelector(`[data-yt-filter-tabs="${CSS.escape(chId)}"]`);
       const form = contentEl.querySelector(`[data-yt-add-rule="${CSS.escape(chId)}"]`);
       if (!box || !form) return;
+
+      const grouped = cached?.grouped || {
+        videos: (cached?.videos || []).filter((v) => v.type === 'video' || !v.type),
+        shorts: (cached?.videos || []).filter((v) => v.type === 'short'),
+        lives: (cached?.videos || []).filter((v) => v.type === 'live'),
+      };
+      const allItems = [...grouped.videos, ...grouped.shorts, ...grouped.lives];
+      const warning = cached?.warning || null;
+      const activeCat = ytActiveCat[chId] || 'all';
+
+      if (tabsEl) {
+        const counts = {
+          all: allItems.length,
+          video: grouped.videos.length,
+          short: grouped.shorts.length,
+          live: grouped.lives.length,
+        };
+        const labels = { all: 'All', video: 'Videos', short: 'Shorts', live: 'Lives' };
+        tabsEl.querySelectorAll('[data-yt-cat]').forEach((t) => {
+          const cat = t.dataset.ytCat;
+          t.textContent = `${labels[cat]} (${counts[cat]})`;
+          t.classList.toggle('active', cat === activeCat);
+        });
+      }
+
+      const items =
+        activeCat === 'video'
+          ? grouped.videos
+          : activeCat === 'short'
+            ? grouped.shorts
+            : activeCat === 'live'
+              ? grouped.lives
+              : allItems;
+
+      box.classList.toggle('is-shorts', activeCat === 'short');
+
       const input = form.querySelector('[name="targetVideoId"]');
       const curVal = (input?.value || '').trim();
       const checkSvg = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>';
       const allTile = `<button type="button" class="media-tile media-tile-all ${!curVal ? 'is-selected' : ''}" data-pick-yt="">
-        <span>All Shorts &amp; Videos</span>
+        <span>All Content</span>
         <span class="media-tile-check">${checkSvg}</span>
       </button>`;
-      const tiles = (videos || []).map((v) => {
+
+      const badgeMeta = (type) => {
+        if (type === 'short') return { text: 'SHORT', cls: 'is-short' };
+        if (type === 'live') return { text: 'LIVE', cls: 'is-live' };
+        return { text: 'VIDEO', cls: '' };
+      };
+
+      const tiles = items.map((v) => {
         const selected = curVal && curVal.includes(v.id);
+        const bm = badgeMeta(v.type);
+        const targetUrl =
+          v.url ||
+          (v.type === 'short'
+            ? `https://www.youtube.com/shorts/${v.id}`
+            : `https://www.youtube.com/watch?v=${v.id}`);
         const thumb = v.thumbnailUrl
           ? `<img src="${esc(v.thumbnailUrl)}" alt="${esc(v.title)}" loading="lazy" />`
           : `<span class="muted" style="font-size:0.7rem;">No preview</span>`;
-        return `<button type="button" class="media-tile ${selected ? 'is-selected' : ''}" data-pick-yt="${esc(v.id)}" title="${esc(v.title)}">
-          <div class="media-tile-thumb">${thumb}<span class="media-tile-badge">VIDEO</span><span class="media-tile-check">${checkSvg}</span></div>
+        return `<button type="button" class="media-tile ${selected ? 'is-selected' : ''}" data-pick-yt="${esc(v.id)}" data-pick-url="${esc(targetUrl)}" title="${esc(v.title)}">
+          <div class="media-tile-thumb">${thumb}<span class="media-tile-badge ${bm.cls}">${bm.text}</span><span class="media-tile-check">${checkSvg}</span></div>
           <div class="media-tile-caption">${esc(v.title)}</div>
         </button>`;
       });
-      box.innerHTML = allTile + tiles.join('');
-      if (warning && (!videos || videos.length === 0)) {
-        box.innerHTML = allTile + `<div class="muted" style="grid-column:span 2;padding:8px;font-size:0.76rem;">Could not load videos (${esc(warning)}). You can still paste a Short link below.</div>`;
+
+      if (items.length === 0) {
+        const emptyMsg = warning
+          ? `Could not load YouTube content (${esc(warning)}). You can still paste a link below.`
+          : activeCat === 'all'
+            ? 'No Videos, Shorts, or Lives found yet.'
+            : `No ${activeCat === 'live' ? 'Lives' : activeCat === 'short' ? 'Shorts' : 'Videos'} found on this channel yet.`;
+        box.innerHTML = allTile + `<div class="muted" style="grid-column:span 2;padding:12px 8px;font-size:0.78rem;">${emptyMsg}</div>`;
+      } else {
+        box.innerHTML = allTile + tiles.join('');
       }
+
       box.querySelectorAll('[data-pick-yt]').forEach((tile) => {
         tile.addEventListener('click', () => {
           const vid = tile.dataset.pickYt;
-          input.value = vid ? `https://www.youtube.com/shorts/${vid}` : '';
+          input.value = vid ? (tile.dataset.pickUrl || `https://www.youtube.com/watch?v=${vid}`) : '';
           box.querySelectorAll('[data-pick-yt]').forEach((t) => {
             t.classList.toggle('is-selected', t.dataset.pickYt === vid);
           });
@@ -1515,17 +1580,33 @@ async function loadYouTube() {
 
     const loadYtPicker = async (chId, force = false) => {
       if (!force && state.ytVideosCache[chId]) {
-        renderYtPicker(chId, state.ytVideosCache[chId].videos, state.ytVideosCache[chId].warning);
+        renderYtPicker(chId, state.ytVideosCache[chId]);
         return;
       }
       try {
         const r = await api(`/api/youtube/channels/${encodeURIComponent(chId)}/videos`);
-        state.ytVideosCache[chId] = { videos: r.videos || [], warning: r.warning || null };
-        renderYtPicker(chId, state.ytVideosCache[chId].videos, state.ytVideosCache[chId].warning);
+        state.ytVideosCache[chId] = {
+          videos: r.videos || [],
+          grouped: r.grouped || null,
+          warning: r.warning || null,
+        };
+        renderYtPicker(chId, state.ytVideosCache[chId]);
       } catch (err) {
-        renderYtPicker(chId, [], err.message);
+        renderYtPicker(chId, { videos: [], grouped: { videos: [], shorts: [], lives: [] }, warning: err.message });
       }
     };
+
+    contentEl.querySelectorAll('[data-yt-filter-tabs]').forEach((tabsEl) => {
+      const chId = tabsEl.dataset.ytFilterTabs;
+      tabsEl.querySelectorAll('[data-yt-cat]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          ytActiveCat[chId] = btn.dataset.ytCat;
+          if (state.ytVideosCache[chId]) {
+            renderYtPicker(chId, state.ytVideosCache[chId]);
+          }
+        });
+      });
+    });
 
     for (const ch of res.channels) {
       void loadYtPicker(ch.id, false);
