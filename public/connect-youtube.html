@@ -379,15 +379,6 @@
 
       <div class="row" style="gap:10px;">
         <a href="/dashboard?platform=youtube" class="btn-ghost btn-sm" style="text-decoration:none;">Dashboard</a>
-        <button id="themeToggleBtn" type="button" class="theme-toggle" title="Switch Light / Dark theme" aria-label="Toggle Light and Dark theme">
-          <span class="theme-toggle-thumb"></span>
-          <span class="theme-icon-slot moon">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
-          </span>
-          <span class="theme-icon-slot sun">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
-          </span>
-        </button>
       </div>
     </header>
 
@@ -411,11 +402,6 @@
             <span class="connect-at">@</span>
             <input id="ytHandleInput" type="text" placeholder="pranavgaming or @yourchannel" autocomplete="off" spellcheck="false" />
           </div>
-        </div>
-
-        <div id="suggestedBox" class="connect-suggested hidden">
-          <span class="connect-suggested-label">Suggested channels</span>
-          <div id="suggestedList" class="connect-suggested-list"></div>
         </div>
 
         <div id="resultsBox" class="connect-suggested hidden">
@@ -467,8 +453,6 @@
       var handleEl = document.getElementById('previewHandle');
       var metaEl = document.getElementById('previewMeta');
       var ctaLabel = document.getElementById('connectCtaLabel');
-      var sugBox = document.getElementById('suggestedBox');
-      var sugList = document.getElementById('suggestedList');
       var resultsBox = document.getElementById('resultsBox');
       var resultsLabel = document.getElementById('resultsLabel');
       var resultsList = document.getElementById('resultsList');
@@ -476,7 +460,6 @@
       var form = document.getElementById('connectForm');
       var helpLink = document.getElementById('toggleHelpLink');
       var helpPanel = document.getElementById('helpPanel');
-      var themeBtn = document.getElementById('themeToggleBtn');
 
       var RECENT_KEY = 'flect_recent_yt_handles';
       var lookupTimer = null;
@@ -639,49 +622,6 @@
         }, 420);
       }
 
-      function renderSuggested(sessionChannels) {
-        var items = [];
-        var seen = {};
-        (sessionChannels || []).forEach(function (c) {
-          if (!c || (!c.handle && !c.title)) return;
-          var h = (c.handle || c.title).replace(/^@+/, '');
-          var key = h.toLowerCase();
-          if (seen[key]) return;
-          seen[key] = true;
-          items.push({ handle: h, title: c.title || h, thumbnailUrl: c.thumbnailUrl || null });
-        });
-        getRecent().forEach(function (h) {
-          var key = h.toLowerCase();
-          if (seen[key]) return;
-          seen[key] = true;
-          items.push({ handle: h, title: h, thumbnailUrl: null });
-        });
-
-        if (items.length === 0) {
-          sugBox.classList.add('hidden');
-          return;
-        }
-        sugBox.classList.remove('hidden');
-        sugList.innerHTML = '';
-        items.slice(0, 5).forEach(function (it) {
-          var btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'connect-sug-chip';
-          var av = document.createElement('span');
-          av.className = 'connect-sug-av';
-          setAvatar(av, it.title, it.thumbnailUrl);
-          var txt = document.createElement('span');
-          txt.textContent = '@' + it.handle;
-          btn.appendChild(av);
-          btn.appendChild(txt);
-          btn.addEventListener('click', function () {
-            input.value = it.handle;
-            updatePreview();
-          });
-          sugList.appendChild(btn);
-        });
-      }
-
       input.addEventListener('input', updatePreview);
       form.addEventListener('submit', function () {
         var clean = (selectedChannelHandle || input.value || '').trim().replace(/^@+/, '');
@@ -692,21 +632,6 @@
         e.preventDefault();
         helpPanel.classList.toggle('hidden');
       });
-
-      themeBtn.addEventListener('click', function () {
-        var cur = document.documentElement.getAttribute('data-theme') || 'dark';
-        var next = cur === 'dark' ? 'light' : 'dark';
-        document.documentElement.setAttribute('data-theme', next);
-        try { localStorage.setItem('ig_theme', next); } catch (e) {}
-      });
-
-      renderSuggested([]);
-      fetch('/api/public/yt-suggested', { credentials: 'same-origin' })
-        .then(function (r) { return r.json(); })
-        .then(function (d) {
-          renderSuggested(d && d.channels ? d.channels : []);
-        })
-        .catch(function () {});
 
       try {
         var qp = new URLSearchParams(window.location.search).get('handle');
