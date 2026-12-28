@@ -1503,8 +1503,7 @@ async function loadYouTube() {
               <button type="button" class="btn-ghost btn-sm" data-yt-refresh-vids="${esc(ch.id)}">Refresh</button>
             </div>
             <div class="tabs media-picker-tabs" data-yt-filter-tabs="${esc(ch.id)}">
-              <button type="button" class="tab-btn active" data-yt-cat="all">All</button>
-              <button type="button" class="tab-btn" data-yt-cat="video">Videos</button>
+              <button type="button" class="tab-btn active" data-yt-cat="video">Videos</button>
               <button type="button" class="tab-btn" data-yt-cat="short">Shorts</button>
               <button type="button" class="tab-btn" data-yt-cat="live">Lives</button>
             </div>
@@ -1611,16 +1610,25 @@ async function loadYouTube() {
       };
       const allItems = [...grouped.videos, ...grouped.shorts, ...grouped.lives];
       const warning = cached?.warning || null;
-      const activeCat = ytActiveCat[chId] || 'all';
+      if (!ytActiveCat[chId]) {
+        ytActiveCat[chId] =
+          grouped.videos.length > 0
+            ? 'video'
+            : grouped.shorts.length > 0
+              ? 'short'
+              : grouped.lives.length > 0
+                ? 'live'
+                : 'video';
+      }
+      const activeCat = ytActiveCat[chId];
 
       if (tabsEl) {
         const counts = {
-          all: allItems.length,
           video: grouped.videos.length,
           short: grouped.shorts.length,
           live: grouped.lives.length,
         };
-        const labels = { all: 'All', video: 'Videos', short: 'Shorts', live: 'Lives' };
+        const labels = { video: 'Videos', short: 'Shorts', live: 'Lives' };
         tabsEl.querySelectorAll('[data-yt-cat]').forEach((t) => {
           const cat = t.dataset.ytCat;
           t.textContent = `${labels[cat]} (${counts[cat]})`;
@@ -1629,13 +1637,11 @@ async function loadYouTube() {
       }
 
       const items =
-        activeCat === 'video'
-          ? grouped.videos
-          : activeCat === 'short'
-            ? grouped.shorts
-            : activeCat === 'live'
-              ? grouped.lives
-              : allItems;
+        activeCat === 'short'
+          ? grouped.shorts
+          : activeCat === 'live'
+            ? grouped.lives
+            : grouped.videos;
 
       box.classList.toggle('is-shorts', activeCat === 'short');
 
