@@ -3066,6 +3066,31 @@ try {
 
 dashboardLoadPromise = loadDashboard(true).then(() => updatePlatformGateStatus());
 
+/* Mobile navigation drawer (clean 56px top bar on phones for Instagram & YouTube) */
+(function initMobileNav() {
+  const sidebar = document.querySelector('.cf-sidebar');
+  const toggleBtn = document.getElementById('mobileMenuBtn');
+  if (!sidebar || !toggleBtn) return;
+
+  function setOpen(open) {
+    sidebar.classList.toggle('is-open', open);
+    toggleBtn.setAttribute('aria-expanded', String(open));
+  }
+
+  toggleBtn.addEventListener('click', () => {
+    setOpen(!sidebar.classList.contains('is-open'));
+  });
+
+  sidebar.querySelectorAll('[data-view], .cf-sb-sublink, #openTriggerPickerBtn').forEach((el) => {
+    el.addEventListener('click', () => setOpen(false));
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!sidebar.classList.contains('is-open')) return;
+    if (!sidebar.contains(e.target)) setOpen(false);
+  });
+})();
+
 /* Hide native scrollbar on carousels and wire Left / Right arrow buttons */
 (function initCarouselArrows() {
   const ids = ['homePostsCarousel', 'contentCarousel'];
