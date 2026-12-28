@@ -105,8 +105,8 @@
     return c;
   }
 
-  var limeSprite = makeDotSprite('rgba(246, 255, 145, 1)', 'rgba(205, 231, 56, 0.72)');
-  var deepLimeSprite = makeDotSprite('rgba(212, 255, 51, 1)', 'rgba(130, 195, 42, 0.62)');
+  var limeSprite = makeDotSprite('rgba(196, 212, 255, 1)', 'rgba(91, 124, 255, 0.72)');
+  var deepLimeSprite = makeDotSprite('rgba(124, 151, 255, 1)', 'rgba(67, 56, 202, 0.62)');
 
   // Canvases
   var nebulaCanvas = document.getElementById('nebula-canvas');

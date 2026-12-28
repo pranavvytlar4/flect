@@ -40,8 +40,8 @@
     return c;
   }
 
-  var limeSprite = makeDotSprite('rgba(246, 255, 145, 1)', 'rgba(205, 231, 56, 0.7)');
-  var deepSprite = makeDotSprite('rgba(212, 255, 51, 0.96)', 'rgba(130, 195, 42, 0.58)');
+  var limeSprite = makeDotSprite('rgba(196, 212, 255, 1)', 'rgba(91, 124, 255, 0.7)');
+  var deepSprite = makeDotSprite('rgba(124, 151, 255, 0.96)', 'rgba(67, 56, 202, 0.58)');
   var lightLimeSprite = makeDotSprite('rgba(92, 118, 0, 0.95)', 'rgba(134, 168, 0, 0.45)');
   var lightTealSprite = makeDotSprite('rgba(15, 118, 110, 0.92)', 'rgba(20, 143, 122, 0.42)');
 

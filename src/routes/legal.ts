@@ -11,7 +11,7 @@ function renderLegalPage(title: string, badge: string, contentHtml: string): str
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>${title} — FLECT</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23000'/%3E%3Cpath d='M7 6.5H25.5L22.2 12.2H7V6.5Z' fill='%23d4ff33'/%3E%3Cpath d='M7 14.8H19.6L16.8 19.8H7V14.8Z' fill='%23ffffff'/%3E%3Cpath d='M7 22.4H13.4L11.6 25.5H7V22.4Z' fill='%23d4ff33' fill-opacity='0.5'/%3E%3C/svg%3E" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23000'/%3E%3Cpath d='M7 6.5H25.5L22.2 12.2H7V6.5Z' fill='%235b7cff'/%3E%3Cpath d='M7 14.8H19.6L16.8 19.8H7V14.8Z' fill='%23ffffff'/%3E%3Cpath d='M7 22.4H13.4L11.6 25.5H7V22.4Z' fill='%235b7cff' fill-opacity='0.5'/%3E%3C/svg%3E" />
   <script>
     (function () {
       try {
@@ -37,9 +37,9 @@ function renderLegalPage(title: string, badge: string, contentHtml: string): str
         <a href="/" class="brand" style="text-decoration:none;color:inherit;padding:0;">
           <div class="brand-icon" aria-hidden="true">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-              <path d="M4 3.5H20L17.2 8.8H4V3.5Z" fill="#D4FF33" />
+              <path d="M4 3.5H20L17.2 8.8H4V3.5Z" fill="#7c97ff" />
               <path d="M4 11.2H15L12.6 15.8H4V11.2Z" fill="#FFFFFF" />
-              <path d="M4 18.2H9.2L7.6 21H4V18.2Z" fill="#D4FF33" fill-opacity="0.5" />
+              <path d="M4 18.2H9.2L7.6 21H4V18.2Z" fill="#7c97ff" fill-opacity="0.5" />
             </svg>
           </div>
           <span class="brand-name" style="letter-spacing:0.12em;">FLECT</span>

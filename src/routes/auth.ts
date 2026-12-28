@@ -27,11 +27,11 @@ export function renderHtmlPage(
   variant: 'success' | 'error' = 'error'
 ): string {
   const badgeText = variant === 'success' ? 'CONNECTED' : 'CONNECTION ERROR';
-  const badgeColor = variant === 'success' ? '#d4ff33' : '#ef4444';
+  const badgeColor = variant === 'success' ? '#7c97ff' : '#ef4444';
   const badgeBg =
-    variant === 'success' ? 'rgba(212, 255, 51, 0.12)' : 'rgba(239, 68, 68, 0.12)';
+    variant === 'success' ? 'rgba(124, 151, 255, 0.12)' : 'rgba(239, 68, 68, 0.12)';
   const badgeBorder =
-    variant === 'success' ? 'rgba(212, 255, 51, 0.32)' : 'rgba(239, 68, 68, 0.32)';
+    variant === 'success' ? 'rgba(124, 151, 255, 0.32)' : 'rgba(239, 68, 68, 0.32)';
   const iconSvg =
     variant === 'success'
       ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>'
@@ -43,7 +43,7 @@ export function renderHtmlPage(
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>${escapeHtml(title)} — FLECT</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23000'/%3E%3Cpath d='M7 6.5H25.5L22.2 12.2H7V6.5Z' fill='%23d4ff33'/%3E%3Cpath d='M7 14.8H19.6L16.8 19.8H7V14.8Z' fill='%23ffffff'/%3E%3Cpath d='M7 22.4H13.4L11.6 25.5H7V22.4Z' fill='%23d4ff33' fill-opacity='0.5'/%3E%3C/svg%3E" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23000'/%3E%3Cpath d='M7 6.5H25.5L22.2 12.2H7V6.5Z' fill='%235b7cff'/%3E%3Cpath d='M7 14.8H19.6L16.8 19.8H7V14.8Z' fill='%23ffffff'/%3E%3Cpath d='M7 22.4H13.4L11.6 25.5H7V22.4Z' fill='%235b7cff' fill-opacity='0.5'/%3E%3C/svg%3E" />
   <script>
     (function () {
       try {
@@ -65,9 +65,9 @@ export function renderHtmlPage(
       --border: rgba(255, 255, 255, 0.12);
       --text: #ffffff;
       --muted: #a3a3a3;
-      --code-bg: rgba(212, 255, 51, 0.1);
-      --code-text: #d4ff33;
-      --code-border: rgba(212, 255, 51, 0.28);
+      --code-bg: rgba(124, 151, 255, 0.1);
+      --code-text: #7c97ff;
+      --code-border: rgba(124, 151, 255, 0.28);
       --btn-ghost-bg: rgba(255, 255, 255, 0.06);
       --btn-ghost-border: rgba(255, 255, 255, 0.14);
       --btn-ghost-text: #e5e5e5;
@@ -80,7 +80,7 @@ export function renderHtmlPage(
       --text: #000000;
       --muted: #525252;
       --code-bg: rgba(111, 138, 0, 0.1);
-      --code-text: #4d6b00;
+      --code-text: #273a9e;
       --code-border: rgba(111, 138, 0, 0.28);
       --btn-ghost-bg: rgba(0, 0, 0, 0.04);
       --btn-ghost-border: rgba(0, 0, 0, 0.14);
@@ -119,8 +119,8 @@ export function renderHtmlPage(
       margin-bottom: 16px;
     }
     [data-theme="light"] .badge {
-      color: ${variant === 'success' ? '#4d6b00' : '#b91c1c'};
-      background: ${variant === 'success' ? 'rgba(205, 231, 56, 0.28)' : 'rgba(220, 38, 38, 0.1)'};
+      color: ${variant === 'success' ? '#273a9e' : '#b91c1c'};
+      background: ${variant === 'success' ? 'rgba(91, 124, 255, 0.28)' : 'rgba(220, 38, 38, 0.1)'};
       border-color: ${variant === 'success' ? 'rgba(111, 138, 0, 0.3)' : 'rgba(220, 38, 38, 0.28)'};
     }
     h1 { margin: 0 0 12px; font-size: 1.5rem; font-weight: 700; letter-spacing: -0.025em; line-height: 1.2; }
@@ -140,7 +140,7 @@ export function renderHtmlPage(
       transition: transform 0.15s ease, opacity 0.15s ease;
     }
     .btn:hover { transform: translateY(-1px); opacity: 0.92; }
-    .btn-primary { background: #d4ff33; color: #000000; border: 1px solid #d4ff33; }
+    .btn-primary { background: #5b7cff; color: #ffffff; border: 1px solid #5b7cff; }
     .btn-secondary { background: var(--btn-ghost-bg); color: var(--btn-ghost-text); border: 1px solid var(--btn-ghost-border); }
   </style>
 </head>
@@ -150,7 +150,7 @@ export function renderHtmlPage(
     <div class="card">
       <a href="/" class="brand">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path d="M4 3.5H20L17.2 8.8H4V3.5Z" fill="#D4FF33" />
+          <path d="M4 3.5H20L17.2 8.8H4V3.5Z" fill="#7c97ff" />
           <path d="M4 11.2H15L12.6 15.8H4V11.2Z" fill="var(--logo-mid)" />
           <path d="M4 18.2H9.2L7.6 21H4V18.2Z" fill="var(--logo-mid)" fill-opacity="0.48" />
         </svg>
