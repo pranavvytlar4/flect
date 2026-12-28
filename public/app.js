@@ -627,6 +627,10 @@ async function loadDashboard(silent = false) {
     document.getElementById('ytConnectBtn')?.classList.toggle('hidden', state.ytChannels.length > 0);
     updatePlatformGateStatus();
 
+    if (state.activeView === 'youtube') {
+      void loadYouTube(typeof ytRes.configured === 'boolean' ? ytRes : null);
+    }
+
     renderAccountsSidebar();
     if (state.selectedAccountId && state.accounts.some((a) => a.id === state.selectedAccountId)) {
       await selectAccount(state.selectedAccountId);
@@ -642,9 +646,7 @@ async function loadDashboard(silent = false) {
       renderLogs();
     }
 
-    if (state.activeView === 'youtube') {
-      await loadYouTube();
-    } else if (state.activeView === 'content' && state.selectedAccount) {
+    if (state.activeView === 'content' && state.selectedAccount) {
       void loadContentView(false);
     } else if (state.activeView === 'analytics') {
       void loadAnalytics(state.analyticsDays || 14);
@@ -654,6 +656,11 @@ async function loadDashboard(silent = false) {
     state.role = null;
     document.getElementById('unlockedPill').classList.add('hidden');
     document.getElementById('logoutBtn').classList.add('hidden');
+    document.getElementById('ytConnectBtn')?.classList.remove('hidden');
+    const ytStatus = document.getElementById('ytSetupStatus');
+    const ytContent = document.getElementById('ytContent');
+    if (ytStatus) ytStatus.textContent = 'Connect a YouTube channel to auto-reply to viewer comments via YouTube Data API v3.';
+    if (ytContent) ytContent.innerHTML = `<article class="bento-card"><div class="empty-state">No YouTube channel connected yet. Click <strong>+ Connect YouTube</strong> above to link your channel.</div></article>`;
     renderAccountsSidebar();
     renderOverview();
     if (!silent) {
@@ -1303,13 +1310,13 @@ document.getElementById('refreshAnalyticsBtn')?.addEventListener('click', () => 
 });
 
 /* YouTube Comment Automation View */
-async function loadYouTube() {
+async function loadYouTube(prefetched = null) {
   const statusEl = document.getElementById('ytSetupStatus');
   const contentEl = document.getElementById('ytContent');
   try {
-    const res = await api('/api/youtube/channels');
+    const res = prefetched || await api('/api/youtube/channels');
     state.ytChannels = res.channels || [];
-    document.getElementById('ytConnectBtn')?.classList.toggle('hidden', res.channels.length > 0);
+    document.getElementById('ytConnectBtn')?.classList.toggle('hidden', state.ytChannels.length > 0);
     updatePlatformGateStatus();
     if (!res.configured) {
       statusEl.innerHTML =
@@ -1319,13 +1326,13 @@ async function loadYouTube() {
         'YouTube Data API v3 is connected. Comments are checked and replied to automatically every 15 minutes in the background—no manual button needed.';
     }
 
-    if (res.channels.length === 0) {
+    if (state.ytChannels.length === 0) {
       contentEl.innerHTML = `<article class="bento-card"><div class="empty-state">No YouTube channel connected yet. Click <strong>+ Connect YouTube</strong> above to link your channel.</div></article>`;
       return;
     }
 
     const cards = [];
-    for (const ch of res.channels) {
+    for (const ch of state.ytChannels) {
       const detail = await api(`/api/youtube/channels/${encodeURIComponent(ch.id)}`);
       const lastPolled = ch.lastPolledAt
         ? new Date(ch.lastPolledAt).toLocaleString()
