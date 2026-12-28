@@ -622,7 +622,6 @@ async function loadDashboard(silent = false) {
     state.accounts = acctRes.accounts;
     state.ytChannels = ytRes.channels || [];
 
-    document.getElementById('unlockBanner').classList.add('hidden');
     document.getElementById('unlockedPill').classList.remove('hidden');
     document.getElementById('logoutBtn').classList.remove('hidden');
     document.getElementById('authRoleLabel').textContent =
@@ -645,7 +644,6 @@ async function loadDashboard(silent = false) {
   } catch (err) {
     state.authenticated = false;
     state.role = null;
-    document.getElementById('unlockBanner').classList.remove('hidden');
     document.getElementById('unlockedPill').classList.add('hidden');
     document.getElementById('logoutBtn').classList.add('hidden');
     renderAccountsSidebar();
@@ -1187,7 +1185,6 @@ document.getElementById('logoutBtn').addEventListener('click', async () => {
   sessionStorage.removeItem('ig_admin_key');
   document.getElementById('headerAccountBadge').classList.add('hidden');
   document.getElementById('headerAccountToggle').classList.add('hidden');
-  document.getElementById('unlockBanner').classList.remove('hidden');
   document.getElementById('unlockedPill').classList.add('hidden');
   document.getElementById('logoutBtn').classList.add('hidden');
   renderAccountsSidebar();
