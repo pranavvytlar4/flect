@@ -137,7 +137,7 @@
           <div id="accountsList" class="account-switcher">
             <div class="muted" style="padding:8px;">Sign in to load accounts.</div>
           </div>
-          <div class="acct-drop-foot">
+          <div class="acct-drop-foot" id="igConnectFoot">
             <a href="/connect" class="btn btn-shimmer btn-sm" style="width:100%;grid-column:1 / -1;">+ Connect Instagram</a>
           </div>
         </div>
@@ -802,7 +802,7 @@
               <div id="ytSetupStatus" class="muted">Connect a YouTube channel to auto-reply to viewer comments via YouTube Data API v3 (checked automatically every 15 min on Vercel).</div>
             </div>
             <div class="row">
-              <a href="/connect-youtube" class="btn btn-shimmer">+ Connect YouTube</a>
+              <a id="ytConnectBtn" href="/connect-youtube" class="btn btn-shimmer">+ Connect YouTube</a>
             </div>
           </article>
 
@@ -1050,6 +1050,6 @@
 
   <script src="/bg-canvas.js?v=13"></script>
   <script src="/custom-select.js?v=1"></script>
-  <script src="/app.js?v=23"></script>
+  <script src="/app.js?v=24"></script>
 </body>
 </html>

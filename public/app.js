@@ -210,7 +210,11 @@ function renderAccountsSidebar() {
   const list = document.getElementById('accountsList');
   const dropDot = document.getElementById('acctDropDot');
   const dropLabel = document.getElementById('acctDropLabel');
+  const igConnectFoot = document.getElementById('igConnectFoot');
   const curAcc = state.accounts.find((a) => a.id === state.selectedAccountId) || state.accounts[0] || null;
+  if (igConnectFoot) {
+    igConnectFoot.classList.toggle('hidden', state.accounts.length > 0);
+  }
   if (dropLabel && dropDot) {
     if (!state.authenticated || !curAcc) {
       dropLabel.textContent = state.authenticated ? 'Connect account' : 'Accounts';
@@ -1301,6 +1305,7 @@ async function loadYouTube() {
   try {
     const res = await api('/api/youtube/channels');
     state.ytChannels = res.channels || [];
+    document.getElementById('ytConnectBtn')?.classList.toggle('hidden', res.channels.length > 0);
     updatePlatformGateStatus();
     if (!res.configured) {
       statusEl.innerHTML =
