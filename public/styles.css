@@ -3705,19 +3705,21 @@ select option {
   border-radius: 14px;
   display: grid;
   place-items: center;
-  border: 1px solid var(--border);
+  border: none;
+  background: transparent;
+  overflow: visible;
 }
 
 .platform-icon.is-ig {
-  background: var(--accent-soft);
-  border-color: var(--accent-border);
-  color: var(--accent);
+  background: transparent;
+  border-color: transparent;
+  filter: drop-shadow(0 6px 14px rgba(214, 36, 159, 0.25));
 }
 
 .platform-icon.is-yt {
-  background: var(--bad-bg);
-  border-color: rgba(239, 68, 68, 0.35);
-  color: var(--bad-text);
+  background: transparent;
+  border-color: transparent;
+  filter: drop-shadow(0 6px 14px rgba(255, 0, 0, 0.25));
 }
 
 .platform-card-title {

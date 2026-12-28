@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=25" />
+  <link rel="stylesheet" href="/styles.css?v=26" />
 </head>
 <body>
   <div class="bg-canvas" aria-hidden="true">
@@ -51,8 +51,22 @@
       <div class="platform-grid">
         <button type="button" class="platform-card" data-select-platform="instagram">
           <div class="platform-card-head">
-            <span class="platform-icon is-ig">
-              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="20" x="2" y="2" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg>
+            <span class="platform-icon is-ig" aria-hidden="true">
+              <svg width="52" height="52" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                  <radialGradient id="igGrad1" cx="30%" cy="107%" r="150%">
+                    <stop offset="0%" stop-color="#fdf497" />
+                    <stop offset="5%" stop-color="#fdf497" />
+                    <stop offset="45%" stop-color="#fd5949" />
+                    <stop offset="60%" stop-color="#d6249f" />
+                    <stop offset="90%" stop-color="#285AEB" />
+                  </radialGradient>
+                </defs>
+                <rect width="48" height="48" rx="13" fill="url(#igGrad1)" />
+                <rect x="10.5" y="10.5" width="27" height="27" rx="7.5" stroke="#FFFFFF" stroke-width="3.2" fill="none" />
+                <circle cx="24" cy="24" r="6.6" stroke="#FFFFFF" stroke-width="3.2" fill="none" />
+                <circle cx="32.1" cy="15.9" r="2" fill="#FFFFFF" />
+              </svg>
             </span>
             <span class="badge" id="gateIgStatus">Checking...</span>
           </div>
@@ -66,8 +80,11 @@
 
         <button type="button" class="platform-card" data-select-platform="youtube">
           <div class="platform-card-head">
-            <span class="platform-icon is-yt">
-              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="4"/><polygon points="10 9 15 12 10 15 10 9" fill="currentColor"/></svg>
+            <span class="platform-icon is-yt" aria-hidden="true">
+              <svg width="52" height="52" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M44.5 14.3a5.4 5.4 0 0 0-3.8-3.8C37.4 9.6 24 9.6 24 9.6s-13.4 0-16.7.9a5.4 5.4 0 0 0-3.8 3.8C2.6 17.6 2.6 24 2.6 24s0 6.4.9 9.7a5.4 5.4 0 0 0 3.8 3.8c3.3.9 16.7.9 16.7.9s13.4 0 16.7-.9a5.4 5.4 0 0 0 3.8-3.8c.9-3.3.9-9.7.9-9.7s0-6.4-.9-9.7Z" fill="#FF0000" />
+                <path d="M19.7 30.1V17.9L30.8 24 19.7 30.1Z" fill="#FFFFFF" />
+              </svg>
             </span>
             <span class="badge" id="gateYtStatus">Checking...</span>
           </div>
