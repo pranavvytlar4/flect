@@ -2535,8 +2535,30 @@ function showPlatformGate() {
   document.getElementById('dockShell')?.classList.add('hidden');
 }
 
+let dashboardLoadPromise = null;
+
+async function handlePlatformPick(platform) {
+  const chosen = platform === 'youtube' ? 'youtube' : 'instagram';
+  if (dashboardLoadPromise) {
+    try {
+      await dashboardLoadPromise;
+    } catch {}
+  }
+  const hasIg = state.authenticated && state.accounts.length > 0;
+  const hasYt = state.authenticated && (state.ytChannels || []).length > 0;
+  if (chosen === 'instagram' && !hasIg) {
+    window.location.href = '/connect';
+    return;
+  }
+  if (chosen === 'youtube' && !hasYt) {
+    window.location.href = '/connect-youtube';
+    return;
+  }
+  selectPlatform(chosen);
+}
+
 document.querySelectorAll('[data-select-platform]').forEach((btn) => {
-  btn.addEventListener('click', () => selectPlatform(btn.dataset.selectPlatform));
+  btn.addEventListener('click', () => { void handlePlatformPick(btn.dataset.selectPlatform); });
 });
 document.getElementById('switchPlatformBtn')?.addEventListener('click', showPlatformGate);
 document.getElementById('gateThemeToggleBtn')?.addEventListener('click', () => {
@@ -2552,4 +2574,4 @@ try {
   }
 } catch {}
 
-void loadDashboard(true).then(() => updatePlatformGateStatus());
+dashboardLoadPromise = loadDashboard(true).then(() => updatePlatformGateStatus());

@@ -139,8 +139,9 @@ export function createYouTubeAuthRouter(deps: {
         renderHtmlPage(
           'YouTube Connected',
           `Connected ${channel.title}`,
-          `<p>YouTube channel ${handleText} linked successfully.</p><p>Comments are checked automatically on schedule, or click <strong>Poll Now</strong> in your dashboard.</p>`,
-          'success'
+          `<p>YouTube channel ${handleText} linked successfully.</p><p>Comments are checked automatically in the background.</p>`,
+          'success',
+          '/dashboard?platform=youtube'
         )
       );
     } catch (err) {

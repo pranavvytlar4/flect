@@ -24,7 +24,8 @@ export function renderHtmlPage(
   title: string,
   heading: string,
   bodyHtml: string,
-  variant: 'success' | 'error' = 'error'
+  variant: 'success' | 'error' = 'error',
+  dashboardHref = '/dashboard'
 ): string {
   const badgeText = variant === 'success' ? 'CONNECTED' : 'CONNECTION ERROR';
   const badgeColor = variant === 'success' ? '#7c97ff' : '#ef4444';
@@ -160,7 +161,7 @@ export function renderHtmlPage(
       <h1>${escapeHtml(heading)}</h1>
       ${bodyHtml}
       <div class="actions">
-        <a class="btn btn-primary" href="/dashboard">Back to Dashboard &rarr;</a>
+        <a class="btn btn-primary" href="${escapeHtml(dashboardHref)}">Back to Dashboard &rarr;</a>
         <a class="btn btn-secondary" href="/">Home</a>
       </div>
     </div>
@@ -371,7 +372,8 @@ export function createAuthRouter(deps: {
             'Instagram Connected',
             `Connected ${connectedResults.map((r) => '@' + r.account.username).join(', ')}`,
             `<p>Instagram account(s) ${handles} linked successfully.</p><p>${subNote}</p>`,
-            'success'
+            'success',
+            '/dashboard?platform=instagram'
           )
         );
     } catch (err) {
