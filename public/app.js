@@ -175,6 +175,51 @@ function copyText(text, btn) {
   });
 }
 
+const avatarCache = new Map();
+
+function getFallbackLogoHtml(platform) {
+  if (platform === 'youtube') {
+    return '<span class="acct-badge-logo is-yt" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="#FFFFFF"><polygon points="8 5 19 12 8 19 8 5"/></svg></span>';
+  }
+  return '<span class="acct-badge-logo is-ig" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4"><rect width="18" height="18" x="3" y="3" rx="5"/><circle cx="12" cy="12" r="4"/></svg></span>';
+}
+
+function fetchAccountAvatar(platform, handleOrUser) {
+  const clean = String(handleOrUser || '').trim().replace(/^@+/, '');
+  if (!clean) return Promise.resolve(null);
+  const key = `${platform}:${clean.toLowerCase()}`;
+  if (avatarCache.has(key)) return avatarCache.get(key);
+  const url =
+    platform === 'youtube'
+      ? `/api/public/yt-lookup?handle=${encodeURIComponent(clean)}`
+      : `/api/public/ig-lookup?username=${encodeURIComponent(clean)}`;
+  const p = fetch(url, { credentials: 'same-origin' })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((d) => (platform === 'youtube' ? d && d.thumbnailUrl : d && d.profilePictureUrl) || null)
+    .catch(() => null);
+  avatarCache.set(key, p);
+  return p;
+}
+
+function applyAvatarToSlot(slot, platform, handleOrUser, label) {
+  if (!slot || !handleOrUser) return;
+  const reqKey = `${platform}:${String(handleOrUser).trim().replace(/^@+/, '').toLowerCase()}`;
+  slot.dataset.avatarKey = reqKey;
+  void fetchAccountAvatar(platform, handleOrUser).then((src) => {
+    if (!src || slot.dataset.avatarKey !== reqKey) return;
+    const img = document.createElement('img');
+    img.src = src;
+    img.alt = label || '';
+    img.className = 'acct-badge-img';
+    img.referrerPolicy = 'no-referrer';
+    img.onerror = () => {
+      slot.innerHTML = getFallbackLogoHtml(platform);
+    };
+    slot.innerHTML = '';
+    slot.appendChild(img);
+  });
+}
+
 function updateHeaderAccountBadge() {
   const badge = document.getElementById('headerAccountBadge');
   if (!badge) return;
@@ -182,16 +227,23 @@ function updateHeaderAccountBadge() {
   if (onYt) {
     const ch = (state.ytChannels || [])[0] || null;
     if (ch && (ch.title || ch.handle)) {
-      badge.textContent = ch.title || ch.handle;
+      const label = ch.title || ch.handle;
+      const lookupKey = ch.handle || ch.title;
+      badge.classList.add('acct-badge-pill');
+      badge.innerHTML = `<span class="acct-badge-slot">${getFallbackLogoHtml('youtube')}</span><span>${esc(label)}</span>`;
       badge.classList.remove('hidden');
+      applyAvatarToSlot(badge.querySelector('.acct-badge-slot'), 'youtube', lookupKey, label);
     } else {
       badge.classList.add('hidden');
     }
     return;
   }
   if (state.selectedAccount && state.selectedAccount.username) {
-    badge.textContent = `@${state.selectedAccount.username}`;
+    const label = `@${state.selectedAccount.username}`;
+    badge.classList.add('acct-badge-pill');
+    badge.innerHTML = `<span class="acct-badge-slot">${getFallbackLogoHtml('instagram')}</span><span>${esc(label)}</span>`;
     badge.classList.remove('hidden');
+    applyAvatarToSlot(badge.querySelector('.acct-badge-slot'), 'instagram', state.selectedAccount.username, label);
   } else {
     badge.classList.add('hidden');
   }
@@ -1426,14 +1478,17 @@ async function loadYouTube(prefetched = null) {
 
       cards.push(`<article class="bento-card stack" style="gap:16px;">
         <div class="row" style="justify-content:space-between;">
-          <div>
-            <div class="row" style="gap:8px;">
-              <strong style="font-size:1.05rem;">${esc(ch.title)}</strong>
-              <span class="badge yt-badge">YouTube</span>
-              ${ch.isActive ? '<span class="badge good"><span class="pulse-dot"></span>Auto-checking</span>' : '<span class="badge warn">Paused</span>'}
-              ${ch.handle ? `<span class="muted">${esc(ch.handle)}</span>` : ''}
+          <div class="row" style="gap:12px;align-items:center;">
+            <span class="yt-ch-avatar" data-yt-avatar="${esc(ch.handle || ch.title)}">${getFallbackLogoHtml('youtube')}</span>
+            <div>
+              <div class="row" style="gap:8px;">
+                <strong style="font-size:1.05rem;">${esc(ch.title)}</strong>
+                <span class="badge yt-badge">YouTube</span>
+                ${ch.isActive ? '<span class="badge good"><span class="pulse-dot"></span>Auto-checking</span>' : '<span class="badge warn">Paused</span>'}
+                ${ch.handle ? `<span class="muted">${esc(ch.handle)}</span>` : ''}
+              </div>
+              <div class="muted" style="margin-top:3px;">Last checked: ${esc(lastPolled)} &middot; Runs automatically every 15 min (and live while open)</div>
             </div>
-            <div class="muted" style="margin-top:3px;">Last checked: ${esc(lastPolled)} &middot; Runs automatically every 15 min (and live while open)</div>
           </div>
           <div class="row" style="gap:8px;">
             <label class="switch" title="Pause or resume YouTube replies">
@@ -1495,6 +1550,9 @@ async function loadYouTube(prefetched = null) {
     }
 
     contentEl.innerHTML = cards.join('');
+    contentEl.querySelectorAll('[data-yt-avatar]').forEach((slot) => {
+      applyAvatarToSlot(slot, 'youtube', slot.dataset.ytAvatar, slot.dataset.ytAvatar);
+    });
 
     contentEl.querySelectorAll('[data-yt-toggle-ch]').forEach((inp) => {
       inp.addEventListener('change', async () => {
