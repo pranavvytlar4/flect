@@ -255,6 +255,19 @@ function updateHeaderAccountBadge() {
   }
 }
 
+function syncDashboardUrl(view) {
+  try {
+    if (!document.body.classList.contains('in-dashboard')) return;
+    const params = new URLSearchParams();
+    params.set('platform', state.platform === 'youtube' ? 'youtube' : 'instagram');
+    if (view && view !== 'builder' && VIEW_TITLES[view]) {
+      params.set('view', view);
+    }
+    const nextUrl = `${window.location.pathname}?${params.toString()}`;
+    window.history.replaceState(null, '', nextUrl);
+  } catch {}
+}
+
 function switchView(view) {
   if (!VIEW_TITLES[view]) return;
   state.activeView = view;
@@ -264,6 +277,7 @@ function switchView(view) {
     stageHeader.classList.toggle('hidden', view === 'overview' || view === 'builder');
   }
   updateHeaderAccountBadge();
+  syncDashboardUrl(view);
   document.querySelectorAll('[data-view]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.view === view);
   });
@@ -2646,7 +2660,7 @@ function updatePlatformGateStatus() {
   }
 }
 
-function selectPlatform(platform) {
+function selectPlatform(platform, initialView = null) {
   state.platform = platform === 'youtube' ? 'youtube' : 'instagram';
   const shell = document.getElementById('dockShell');
   const gate = document.getElementById('platformGate');
@@ -2659,11 +2673,12 @@ function selectPlatform(platform) {
   document.body.classList.add('in-dashboard');
   if (label) label.textContent = state.platform === 'youtube' ? 'YouTube' : 'Instagram';
 
-  if (state.platform === 'youtube') {
-    switchView('youtube');
-  } else {
-    switchView('overview');
-  }
+  const fallbackView = state.platform === 'youtube' ? 'youtube' : 'overview';
+  const targetView =
+    initialView && initialView !== 'builder' && VIEW_TITLES[initialView]
+      ? initialView
+      : fallbackView;
+  switchView(targetView);
   updateHeaderAccountBadge();
   renderOverview();
 }
@@ -2673,6 +2688,9 @@ function showPlatformGate() {
   document.body.classList.remove('in-dashboard');
   document.getElementById('platformGate')?.classList.remove('hidden');
   document.getElementById('dockShell')?.classList.add('hidden');
+  try {
+    window.history.replaceState(null, '', window.location.pathname);
+  } catch {}
 }
 
 let dashboardLoadPromise = null;
@@ -2702,11 +2720,13 @@ document.querySelectorAll('[data-select-platform]').forEach((btn) => {
 });
 document.getElementById('switchPlatformBtn')?.addEventListener('click', showPlatformGate);
 
-// Check optional ?platform=instagram|youtube query param; otherwise always show chooser first
+// Restore active platform & view on refresh via URL query params; plain /dashboard still opens chooser first
 try {
-  const qp = new URLSearchParams(window.location.search).get('platform');
+  const qs = new URLSearchParams(window.location.search);
+  const qp = qs.get('platform');
+  const qv = qs.get('view');
   if (qp === 'instagram' || qp === 'youtube') {
-    selectPlatform(qp);
+    selectPlatform(qp, qv);
   }
 } catch {}
 
