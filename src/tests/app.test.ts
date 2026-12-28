@@ -1392,4 +1392,85 @@ describe('multi-tenant OAuth, webhooks, and admin API integration', () => {
       await store.close();
     }
   });
+
+  it('searches multiple YouTube channels by handle or name and deduplicates results', async () => {
+    const config = makeTestConfig({ googleClientId: 'g_cid', googleClientSecret: 'g_sec' });
+    const fakeFetch: typeof fetch = async (input) => {
+      const url = decodeURIComponent(String(input));
+      if (url.includes('forHandle=@pranavgaming')) {
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                snippet: { title: 'Pranav Gaming', customUrl: '@pranavgaming', thumbnails: { medium: { url: 'https://yt/1.jpg' } } },
+                statistics: { subscriberCount: '8100', videoCount: '199' },
+              },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.includes('/youtube/v3/search?')) {
+        return new Response(
+          JSON.stringify({
+            items: [
+              { id: { channelId: 'UC_BIG' } },
+              { id: { channelId: 'UC_USER' } },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.includes('id=UC_BIG,UC_USER')) {
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                snippet: { title: 'Pranav Gaming', customUrl: '@pranavgaming', thumbnails: { medium: { url: 'https://yt/1.jpg' } } },
+                statistics: { subscriberCount: '8100', videoCount: '199' },
+              },
+              {
+                snippet: { title: 'Pranav Gaming', customUrl: '@pranavgaming26', thumbnails: { medium: { url: 'https://yt/2.jpg' } } },
+                statistics: { subscriberCount: '62', videoCount: '17' },
+              },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify({ items: [] }), { status: 200 });
+    };
+
+    const { app, store, encryptionKey } = createApp({ config, fetchImpl: fakeFetch });
+    await store.init();
+    const server = app.listen(0);
+    await new Promise<void>((resolve) => server.once('listening', resolve));
+    const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+    try {
+      await store.upsertYouTubeChannel({
+        channelId: 'UC_USER',
+        title: 'Pranav Gaming',
+        handle: '@pranavgaming26',
+        accessTokenEnc: encryptToken('yt_tok_s', encryptionKey),
+        tokenExpiresAt: Date.now() + 3600_000,
+      });
+
+      const badRes = await fetch(`${baseUrl}/api/public/yt-search?q=a`);
+      assert.equal(badRes.status, 400);
+
+      const res = await fetch(`${baseUrl}/api/public/yt-search?q=pranavgaming`);
+      assert.equal(res.status, 200);
+      const data = (await res.json()) as {
+        channels: Array<{ handle: string; subscriberCount: number }>;
+      };
+      assert.equal(data.channels.length, 2);
+      assert.equal(data.channels[0].handle, '@pranavgaming');
+      assert.equal(data.channels[1].handle, '@pranavgaming26');
+      assert.equal(data.channels[1].subscriberCount, 62);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await store.close();
+    }
+  });
 });

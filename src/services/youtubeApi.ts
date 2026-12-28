@@ -214,6 +214,100 @@ export class YouTubeApiClient {
     };
   }
 
+  async searchChannels(
+    accessToken: string,
+    rawQuery: string,
+    maxResults = 6
+  ): Promise<YouTubePublicSummary[]> {
+    const clean = rawQuery.trim().replace(/^@+/, '');
+    if (clean.length < 2) return [];
+    const safeLimit = Math.min(Math.max(maxResults, 1), 8);
+
+    const exactPromise = this.getPublicChannelSummary(accessToken, clean).catch(() => null);
+    const searchQs = new URLSearchParams({
+      part: 'snippet',
+      type: 'channel',
+      q: clean,
+      maxResults: String(safeLimit),
+    });
+    const searchPromise = this.requestJson<{
+      items?: Array<{
+        id?: { channelId?: string };
+        snippet?: { channelId?: string };
+      }>;
+    }>(`https://www.googleapis.com/youtube/v3/search?${searchQs.toString()}`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${accessToken}` },
+    }).catch(() => ({ items: [] }));
+
+    const [exact, searchData] = await Promise.all([exactPromise, searchPromise]);
+    const ids = Array.from(
+      new Set(
+        (searchData.items ?? [])
+          .map((it) => it.id?.channelId || it.snippet?.channelId || '')
+          .filter(Boolean)
+      )
+    );
+
+    const results: YouTubePublicSummary[] = [];
+    const seen = new Set<string>();
+    const pushUnique = (item: YouTubePublicSummary | null) => {
+      if (!item) return;
+      const key = (item.handle || item.title).toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      results.push(item);
+    };
+
+    pushUnique(exact);
+
+    if (ids.length > 0) {
+      const chData = await this.requestJson<{
+        items?: Array<{
+          snippet?: {
+            title?: string;
+            customUrl?: string;
+            thumbnails?: {
+              medium?: { url?: string };
+              high?: { url?: string };
+              default?: { url?: string };
+            };
+          };
+          statistics?: {
+            subscriberCount?: string;
+            hiddenSubscriberCount?: boolean;
+            videoCount?: string;
+          };
+        }>;
+      }>(
+        `https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&id=${encodeURIComponent(ids.join(','))}`,
+        { method: 'GET', headers: { Authorization: `Bearer ${accessToken}` } }
+      ).catch(() => ({ items: [] }));
+
+      for (const ch of chData.items ?? []) {
+        if (!ch.snippet?.title) continue;
+        const thumb =
+          ch.snippet.thumbnails?.medium?.url ||
+          ch.snippet.thumbnails?.high?.url ||
+          ch.snippet.thumbnails?.default?.url ||
+          null;
+        const subsRaw = ch.statistics?.hiddenSubscriberCount
+          ? NaN
+          : Number(ch.statistics?.subscriberCount);
+        const vidsRaw = Number(ch.statistics?.videoCount);
+        pushUnique({
+          title: ch.snippet.title,
+          handle: ch.snippet.customUrl ?? null,
+          thumbnailUrl: thumb,
+          subscriberCount: Number.isFinite(subsRaw) ? subsRaw : null,
+          videoCount: Number.isFinite(vidsRaw) ? vidsRaw : null,
+        });
+      }
+    }
+
+    return results.slice(0, safeLimit);
+  }
+
   async listRecentComments(
     accessToken: string,
     channelId: string,

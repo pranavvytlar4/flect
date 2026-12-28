@@ -225,6 +225,47 @@ export function createApp(options: {
     }
   });
 
+  // Multi-channel YouTube search (cached 30 min to protect YouTube Data API quota)
+  const ytSearchCache = new Map<string, { expiresAt: number; payload: Record<string, unknown> }>();
+  app.get('/api/public/yt-search', async (req: Request, res: Response) => {
+    const rawQ = typeof req.query.q === 'string' ? req.query.q : '';
+    const clean = rawQ.trim().replace(/^@+/, '');
+    if (clean.length < 2 || clean.length > 60) {
+      res.status(400).json({ channels: [], error: 'Enter at least 2 characters.' });
+      return;
+    }
+
+    const cacheKey = clean.toLowerCase();
+    const cached = ytSearchCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      res.json(cached.payload);
+      return;
+    }
+
+    try {
+      const channels = await store.listYouTubeChannels();
+      const lookupCh = channels.find((c) => c.isActive) || channels[0];
+      if (!lookupCh) {
+        res.json({ channels: [] });
+        return;
+      }
+      const accessToken = await getValidYouTubeToken({
+        channel: lookupCh,
+        store,
+        ytApi,
+        encryptionKey,
+        now: Date.now(),
+      });
+      const found = await ytApi.searchChannels(accessToken, clean, 6);
+      const payload = { channels: found };
+      if (ytSearchCache.size > 200) ytSearchCache.clear();
+      ytSearchCache.set(cacheKey, { expiresAt: Date.now() + 30 * 60 * 1000, payload });
+      res.json(payload);
+    } catch {
+      res.json({ channels: [] });
+    }
+  });
+
   // Suggested YouTube channels strictly scoped to the caller's own yt_session cookie
   app.get('/api/public/yt-suggested', async (req: Request, res: Response) => {
     try {
