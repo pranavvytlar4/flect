@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=14" />
+  <link rel="stylesheet" href="/styles.css?v=15" />
 </head>
 <body>
   <div class="bg-canvas" aria-hidden="true">
@@ -176,56 +176,78 @@
         </section>
 
         <!-- VIEW: SIMPLE & CLEAN HOME -->
-        <section id="view-overview" class="view-panel stack" style="gap:18px;">
-          <!-- 1. Clean Hero Card -->
+        <section id="view-overview" class="view-panel home-bento">
+          <!-- 1. Compact Top Welcome Bar -->
           <article class="bento-card home-hero">
-            <div class="stack" style="gap:4px;">
+            <div class="stack" style="gap:3px;">
               <h2 id="homeHeroTitle" class="home-hero-title">Instagram DM Automation</h2>
               <div id="overviewAccountSub" class="muted">Select or connect an Instagram Business/Creator account to get started.</div>
             </div>
             <div class="row" id="overviewAccountActions"></div>
           </article>
 
-          <!-- 2. Clean 3-Metric Row -->
+          <!-- 2. Balanced 3-Metric Row -->
           <div class="kpi-grid-3">
-            <article class="bento-card kpi-card">
-              <div class="kpi-head">
-                <span>Active Rules</span>
-                <span class="kpi-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg></span>
+            <article class="bento-card kpi-card kpi-inline">
+              <div>
+                <div class="kpi-head"><span>Active Rules</span></div>
+                <div class="kpi-val" id="kpiRules">--</div>
+                <div class="kpi-foot" id="kpiRulesFoot">Keyword auto-replies</div>
               </div>
-              <div class="kpi-val" id="kpiRules">--</div>
-              <div class="kpi-foot" id="kpiRulesFoot">Keyword auto-replies</div>
+              <span class="kpi-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg></span>
             </article>
 
-            <article class="bento-card kpi-card">
-              <div class="kpi-head">
-                <span>Replies Sent</span>
-                <span class="kpi-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg></span>
+            <article class="bento-card kpi-card kpi-inline">
+              <div>
+                <div class="kpi-head"><span>Replies Sent</span></div>
+                <div class="kpi-val" id="kpiReplies">--</div>
+                <div class="kpi-foot" id="kpiRepliesFoot">Recent activity</div>
               </div>
-              <div class="kpi-val" id="kpiReplies">--</div>
-              <div class="kpi-foot" id="kpiRepliesFoot">Recent activity</div>
+              <span class="kpi-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg></span>
             </article>
 
-            <article class="bento-card kpi-card">
-              <div class="kpi-head">
-                <span>Status</span>
-                <span class="kpi-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg></span>
+            <article class="bento-card kpi-card kpi-inline">
+              <div>
+                <div class="kpi-head"><span>System Status</span></div>
+                <div class="kpi-val kpi-val-status" id="kpiHealth">--</div>
+                <div class="kpi-foot" id="kpiHealthFoot">OAuth &amp; Webhooks</div>
               </div>
-              <div class="kpi-val" id="kpiHealth">--</div>
-              <div class="kpi-foot" id="kpiHealthFoot">OAuth &amp; Webhooks</div>
+              <span class="kpi-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg></span>
             </article>
           </div>
 
-          <!-- 3. Clean Recent Activity -->
-          <article class="bento-card stack">
-            <div class="row" style="justify-content:space-between;">
-              <h2 style="margin:0;font-size:0.98rem;">Recent Messages</h2>
-              <button type="button" class="btn-ghost btn-sm" id="overviewViewAllLogsBtn">View all</button>
-            </div>
-            <div id="overviewLogsPreview" class="stack">
-              <div class="empty-state">No messages yet. Send a DM to test your automation.</div>
-            </div>
-          </article>
+          <!-- 3. Asymmetric 2-Col Bento: Recent Activity + Quick Actions -->
+          <div class="home-main-grid">
+            <article class="bento-card" style="padding:0;">
+              <div class="home-card-head">
+                <h2 style="margin:0;font-size:0.96rem;">Recent Messages</h2>
+                <button type="button" class="btn-ghost btn-sm" id="overviewViewAllLogsBtn">View all &rarr;</button>
+              </div>
+              <div id="overviewLogsPreview">
+                <div style="padding:18px;"><div class="empty-state">No messages yet. Send a DM to test your automation.</div></div>
+              </div>
+            </article>
+
+            <article class="bento-card stack" style="gap:10px;align-content:start;">
+              <div style="font-size:0.96rem;font-weight:700;padding-bottom:4px;">Quick Actions</div>
+              <button type="button" class="qa-tile" data-qa="new-rule">
+                <span class="kpi-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg></span>
+                <span class="qa-text"><strong>New Auto-Reply Rule</strong><span class="muted">Keywords, DM &amp; comments</span></span>
+              </button>
+              <button type="button" class="qa-tile" data-qa="comment-dm">
+                <span class="kpi-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
+                <span class="qa-text"><strong>Comment &rarr; DM Link</strong><span class="muted">Public reply + private DM</span></span>
+              </button>
+              <button type="button" class="qa-tile" data-qa="analytics">
+                <span class="kpi-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg></span>
+                <span class="qa-text"><strong>View Analytics</strong><span class="muted">Daily activity &amp; top rules</span></span>
+              </button>
+              <button type="button" class="qa-tile" data-qa="youtube">
+                <span class="kpi-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="4"/><polygon points="10 9 15 12 10 15 10 9" fill="currentColor"/></svg></span>
+                <span class="qa-text"><strong>YouTube Comments</strong><span class="muted">Auto-reply to viewers</span></span>
+              </button>
+            </article>
+          </div>
         </section>
 
         <!-- VIEW: RULES -->
@@ -602,6 +624,6 @@
 
   <script src="/bg-canvas.js?v=11"></script>
   <script src="/custom-select.js?v=1"></script>
-  <script src="/app.js?v=5"></script>
+  <script src="/app.js?v=6"></script>
 </body>
 </html>

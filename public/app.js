@@ -296,23 +296,29 @@ function renderOverview() {
   };
 
   if (state.logs.length === 0) {
-    logsPrev.innerHTML = `<div class="empty-state">No messages yet — send <code>hi</code> to @${esc(acc.username)} on Instagram to test.</div>`;
+    logsPrev.innerHTML = `<div style="padding:18px;"><div class="empty-state">No messages yet — send <code>hi</code> to @${esc(acc.username)} on Instagram to test.</div></div>`;
   } else {
     logsPrev.innerHTML = state.logs
-      .slice(0, 5)
+      .slice(0, 6)
       .map((l) => {
         const meta = statusMeta(l.status);
-        return `<div class="log-card" style="padding:12px 14px;">
-          <div class="row" style="justify-content:space-between;">
-            <div class="row" style="gap:7px;">
-              <span class="badge ${meta.cls}">${esc(meta.label)}</span>
-              <span class="badge">${esc(CHANNEL_LABELS[l.channel] || 'IG DM')}</span>
-              <span class="log-sender-pill">${esc(shortSender(l.senderIgsid))}</span>
+        const fullTime = new Date(l.createdAt).toLocaleString();
+        return `<div class="log-row">
+          <div class="log-row-main" style="cursor:default;padding:12px 18px;">
+            <div class="log-status-ico ${meta.cls}" aria-hidden="true">${meta.icon}</div>
+            <div class="log-row-body">
+              <div class="log-msg-text" style="font-size:0.89rem;">${esc(l.incomingText)}</div>
+              ${l.replyText ? `<div class="log-reply-line">${esc(l.replyText)}</div>` : ''}
+              <div class="log-meta-line">
+                <span class="badge ${meta.cls}">${esc(meta.label)}</span>
+                <span class="badge">${esc(CHANNEL_LABELS[l.channel] || 'IG DM')}</span>
+                <span class="log-sender-pill">${esc(shortSender(l.senderIgsid))}</span>
+              </div>
             </div>
-            <span class="muted" title="${esc(new Date(l.createdAt).toLocaleString())}">${esc(formatRelativeTime(l.createdAt))}</span>
+            <div class="log-row-aside">
+              <span class="log-time" title="${esc(fullTime)}">${esc(formatRelativeTime(l.createdAt))}</span>
+            </div>
           </div>
-          <div style="font-size:0.9rem;font-weight:600;">${esc(l.incomingText)}</div>
-          ${l.replyText ? `<div class="log-reply-line">${esc(l.replyText)}</div>` : ''}
         </div>`;
       })
       .join('');
@@ -864,6 +870,23 @@ document.querySelectorAll('[data-view]').forEach((btn) => {
 });
 
 document.getElementById('overviewViewAllLogsBtn').addEventListener('click', () => switchView('logs'));
+
+document.querySelectorAll('[data-qa]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const act = btn.dataset.qa;
+    if (act === 'new-rule') {
+      switchView('rules');
+      openRuleModal(null);
+    } else if (act === 'comment-dm') {
+      switchView('rules');
+      openRuleModal(null, RULE_TEMPLATES.comment_link);
+    } else if (act === 'analytics') {
+      switchView('analytics');
+    } else if (act === 'youtube') {
+      switchView('youtube');
+    }
+  });
+});
 
 document.getElementById('refreshAccountsBtn').addEventListener('click', loadDashboard);
 document.getElementById('refreshLogsBtn').addEventListener('click', () => {
