@@ -183,6 +183,10 @@ function switchView(view) {
   if (!VIEW_TITLES[view]) return;
   state.activeView = view;
   document.getElementById('viewTitle').textContent = VIEW_TITLES[view];
+  const stageHeader = document.getElementById('stageHeader');
+  if (stageHeader) {
+    stageHeader.classList.toggle('hidden', view === 'overview');
+  }
   document.querySelectorAll('[data-view]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.view === view);
   });
@@ -199,6 +203,18 @@ function switchView(view) {
 
 function renderAccountsSidebar() {
   const list = document.getElementById('accountsList');
+  const dropDot = document.getElementById('acctDropDot');
+  const dropLabel = document.getElementById('acctDropLabel');
+  const curAcc = state.accounts.find((a) => a.id === state.selectedAccountId) || state.accounts[0] || null;
+  if (dropLabel && dropDot) {
+    if (!state.authenticated || !curAcc) {
+      dropLabel.textContent = state.authenticated ? 'Connect account' : 'Accounts';
+      dropDot.classList.remove('on');
+    } else {
+      dropLabel.textContent = `@${curAcc.username}`;
+      dropDot.classList.toggle('on', Boolean(curAcc.isActive));
+    }
+  }
   if (!state.authenticated) {
     list.innerHTML = `<div class="muted" style="padding:8px;">Sign in to load accounts.</div>`;
     return;
@@ -228,7 +244,11 @@ function renderAccountsSidebar() {
     .join('');
 
   list.querySelectorAll('[data-account-id]').forEach((el) => {
-    el.addEventListener('click', () => selectAccount(el.dataset.accountId));
+    el.addEventListener('click', () => {
+      document.getElementById('acctDropMenu')?.classList.add('hidden');
+      document.getElementById('acctDropTrigger')?.setAttribute('aria-expanded', 'false');
+      selectAccount(el.dataset.accountId);
+    });
   });
 }
 
@@ -252,11 +272,49 @@ function renderOverview() {
   }
 
   const heroTitle = document.getElementById('homeHeroTitle');
+  const heroPill = document.getElementById('homeHeroStatusPill');
   const logsPrev = document.getElementById('overviewLogsPreview');
   const acctActions = document.getElementById('overviewAccountActions');
+  const recentCount = document.getElementById('overviewRecentCount');
+  const kpiChannels = document.getElementById('kpiChannels');
+  const kpiChannelsFoot = document.getElementById('kpiChannelsFoot');
+  const chIgTitle = document.getElementById('chIgTitle');
+  const chIgSub = document.getElementById('chIgSub');
+  const chIgBadge = document.getElementById('chIgBadge');
+  const chYtTitle = document.getElementById('chYtTitle');
+  const chYtSub = document.getElementById('chYtSub');
+  const chYtBadge = document.getElementById('chYtBadge');
+
+  const igCount = state.accounts.length;
+  const ytCount = (state.ytChannels || []).length;
+  if (kpiChannels) kpiChannels.textContent = state.authenticated ? String(igCount + ytCount) : '--';
+  if (kpiChannelsFoot) kpiChannelsFoot.textContent = `${igCount} IG · ${ytCount} YouTube`;
+
+  if (chYtTitle && chYtSub && chYtBadge) {
+    const firstYt = (state.ytChannels || [])[0];
+    if (firstYt) {
+      chYtTitle.textContent = firstYt.title || 'YouTube';
+      chYtSub.textContent = firstYt.handle ? `${firstYt.handle} · Auto-checking` : 'Auto-checking every 15 min';
+      chYtBadge.className = `badge ${firstYt.isActive ? 'good' : 'warn'}`;
+      chYtBadge.innerHTML = firstYt.isActive ? '<span class="pulse-dot"></span>Live' : 'Paused';
+    } else {
+      chYtTitle.textContent = 'YouTube';
+      chYtSub.textContent = status?.youtubeConfigured ? 'Ready to connect' : 'Setup needed';
+      chYtBadge.className = 'badge';
+      chYtBadge.textContent = 'Offline';
+    }
+  }
 
   if (!state.selectedAccount) {
-    heroTitle.textContent = 'Instagram DM Automation';
+    heroTitle.textContent = 'FLECT Workspace';
+    heroPill?.classList.add('hidden');
+    if (recentCount) recentCount.textContent = '0';
+    if (chIgTitle) chIgTitle.textContent = 'Instagram';
+    if (chIgSub) chIgSub.textContent = 'Not connected';
+    if (chIgBadge) {
+      chIgBadge.className = 'badge';
+      chIgBadge.textContent = 'Offline';
+    }
     document.getElementById('kpiRules').textContent = '--';
     document.getElementById('kpiRulesFoot').textContent = 'Keyword auto-replies';
     document.getElementById('kpiReplies').textContent = '--';
@@ -268,7 +326,7 @@ function renderOverview() {
     acctActions.innerHTML = state.authenticated
       ? `<a href="/auth/instagram/connect" class="btn btn-primary">+ Connect Instagram</a>`
       : '';
-    logsPrev.innerHTML = `<div class="empty-state">No messages yet. Connect an account and send a DM to test.</div>`;
+    logsPrev.innerHTML = `<div class="home-empty-fill"><div class="empty-state">No messages yet. Connect an account and send a DM to test.</div></div>`;
     return;
   }
 
@@ -277,6 +335,19 @@ function renderOverview() {
   const replied = state.logs.filter((l) => l.status === 'replied').length;
 
   heroTitle.textContent = `@${acc.username}`;
+  if (heroPill) {
+    heroPill.classList.remove('hidden');
+    heroPill.className = `badge ${acc.isActive ? 'good' : 'warn'}`;
+    heroPill.innerHTML = acc.isActive ? '<span class="pulse-dot"></span>Live' : 'Paused';
+  }
+  if (recentCount) recentCount.textContent = String(state.logs.length);
+  if (chIgTitle) chIgTitle.textContent = `@${acc.username}`;
+  if (chIgSub) chIgSub.textContent = `${activeRules.length} active rule(s) · Follow Gate ready`;
+  if (chIgBadge) {
+    chIgBadge.className = `badge ${acc.isActive ? 'good' : 'warn'}`;
+    chIgBadge.innerHTML = acc.isActive ? '<span class="pulse-dot"></span>Live' : 'Paused';
+  }
+
   document.getElementById('kpiRules').textContent = String(activeRules.length);
   document.getElementById('kpiRulesFoot').textContent = `${state.rules.length} total rules`;
   document.getElementById('kpiReplies').textContent = String(replied);
@@ -284,8 +355,8 @@ function renderOverview() {
 
   document.getElementById('overviewAccountSub').textContent =
     acc.isActive
-      ? 'Auto-reply is active and listening for incoming DMs.'
-      : 'Auto-reply is currently paused.';
+      ? 'Listening for incoming Instagram DMs, Reel comments & story mentions.'
+      : 'Automation is currently paused for this account.';
 
   acctActions.innerHTML = `
     <button type="button" class="btn" id="ovTestBtn">Test DM</button>
@@ -298,7 +369,7 @@ function renderOverview() {
   };
 
   if (state.logs.length === 0) {
-    logsPrev.innerHTML = `<div style="padding:18px;"><div class="empty-state">No messages yet — send <code>hi</code> to @${esc(acc.username)} on Instagram to test.</div></div>`;
+    logsPrev.innerHTML = `<div class="home-empty-fill"><div class="empty-state">No messages yet — send <code>hi</code> to @${esc(acc.username)} on Instagram to test.</div></div>`;
   } else {
     logsPrev.innerHTML = state.logs
       .slice(0, 6)
@@ -606,15 +677,17 @@ function renderLogs() {
 
 async function loadDashboard(silent = false) {
   try {
-    const [me, status, acctRes] = await Promise.all([
+    const [me, status, acctRes, ytRes] = await Promise.all([
       api('/api/auth/me'),
       api('/api/status'),
       api('/api/accounts'),
+      api('/api/youtube/channels').catch(() => ({ channels: [] })),
     ]);
     state.authenticated = true;
     state.role = me.role;
     state.status = status;
     state.accounts = acctRes.accounts;
+    state.ytChannels = ytRes.channels || [];
 
     document.getElementById('unlockBanner').classList.add('hidden');
     document.getElementById('unlockedPill').classList.remove('hidden');
@@ -977,6 +1050,19 @@ document.querySelectorAll('[data-qa]').forEach((btn) => {
 });
 
 document.getElementById('refreshAccountsBtn').addEventListener('click', loadDashboard);
+document.getElementById('acctDropTrigger')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const menu = document.getElementById('acctDropMenu');
+  const open = menu.classList.toggle('hidden');
+  e.currentTarget.setAttribute('aria-expanded', String(!open));
+});
+document.addEventListener('click', (e) => {
+  const drop = document.getElementById('acctDrop');
+  if (drop && !drop.contains(e.target)) {
+    document.getElementById('acctDropMenu')?.classList.add('hidden');
+    document.getElementById('acctDropTrigger')?.setAttribute('aria-expanded', 'false');
+  }
+});
 document.getElementById('refreshLogsBtn').addEventListener('click', () => {
   if (state.selectedAccountId) selectAccount(state.selectedAccountId);
 });
@@ -1260,6 +1346,7 @@ async function loadYouTube() {
   const contentEl = document.getElementById('ytContent');
   try {
     const res = await api('/api/youtube/channels');
+    state.ytChannels = res.channels || [];
     if (!res.configured) {
       statusEl.innerHTML =
         'Add <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code> in Vercel Environment Variables to enable Google OAuth for YouTube comments.';
