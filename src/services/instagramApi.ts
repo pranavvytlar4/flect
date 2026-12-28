@@ -505,6 +505,29 @@ export class InstagramApiClient {
     };
   }
 
+  async getUserFollowStatus(params: {
+    recipientIgsid: string;
+    accessToken: string;
+    authMode?: AuthMode;
+  }): Promise<{ isFollowing: boolean; username: string | null }> {
+    const qs = new URLSearchParams({
+      fields: 'username,is_user_follow_business',
+      access_token: params.accessToken,
+    });
+    const host = this.graphHost(params.authMode ?? this.authMode);
+    const data = await this.requestJson<{
+      username?: string;
+      is_user_follow_business?: boolean;
+    }>(
+      `${host}/${this.graphApiVersion}/${encodeURIComponent(params.recipientIgsid)}?${qs.toString()}`,
+      { method: 'GET' }
+    );
+    return {
+      isFollowing: data.is_user_follow_business === true,
+      username: typeof data.username === 'string' ? data.username : null,
+    };
+  }
+
   async listRecentMedia(params: {
     igUserId: string;
     accessToken: string;

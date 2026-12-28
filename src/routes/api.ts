@@ -392,6 +392,11 @@ export function createApiRouter(deps: {
       typeof body.targetMediaId === 'string' && body.targetMediaId.trim()
         ? body.targetMediaId.trim()
         : null;
+    const requireFollow = body.requireFollow === true;
+    const followPromptText =
+      typeof body.followPromptText === 'string' && body.followPromptText.trim()
+        ? body.followPromptText.trim()
+        : null;
 
     const rule = await store.createRule({
       accountId: account.id,
@@ -402,6 +407,8 @@ export function createApiRouter(deps: {
       publicReplyText,
       channels,
       targetMediaId,
+      requireFollow,
+      followPromptText,
       quickReplies: parseQuickReplies(body.quickReplies),
       priority,
       caseSensitive: body.caseSensitive === true,
@@ -457,6 +464,13 @@ export function createApiRouter(deps: {
               ? body.targetMediaId.trim()
               : null)
           : undefined,
+      requireFollow: typeof body.requireFollow === 'boolean' ? body.requireFollow : undefined,
+      followPromptText:
+        body.followPromptText !== undefined
+          ? (typeof body.followPromptText === 'string' && body.followPromptText.trim()
+              ? body.followPromptText.trim()
+              : null)
+          : undefined,
       quickReplies:
         body.quickReplies !== undefined ? parseQuickReplies(body.quickReplies) : undefined,
       priority:
@@ -506,6 +520,8 @@ export function createApiRouter(deps: {
       rule: match?.rule ?? null,
       replyText: match?.replyText ?? null,
       publicReplyText: match?.publicReplyText ?? null,
+      requireFollow: match?.rule?.requireFollow ?? false,
+      followPromptText: match?.rule?.followPromptText ?? null,
       quickReplies: match?.quickReplies ?? [],
     });
   }));

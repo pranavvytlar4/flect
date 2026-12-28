@@ -5,10 +5,27 @@ import type {
   MessageChannel,
 } from '../types';
 import type { InstagramApiClient } from './instagramApi';
-import { matchRule } from './ruleEngine';
+import { matchRule, renderReplyTemplate } from './ruleEngine';
 import { getValidAccountToken } from './tokenRefresher';
 
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
+const FOLLOW_VERIFY_PREFIX = 'FLECT_VERIFY_FOLLOW:';
+
+function buildFollowPrompt(
+  template: string | null | undefined,
+  username: string,
+  keyword?: string | null
+): string {
+  const raw =
+    template && template.trim()
+      ? template.trim()
+      : 'Hey! Follow @{{username}} first, then tap the button below to unlock your reply.';
+  return renderReplyTemplate(raw, { username, keyword });
+}
+
+function buildFollowRetryText(username: string): string {
+  return `Looks like you haven't followed @${username} yet! Tap Follow on our profile, then tap below to check again.`;
+}
 
 export interface WebhookProcessResult {
   receivedEvents: number;
@@ -164,8 +181,10 @@ export async function processInstagramWebhook(options: {
           continue;
         }
 
+        const isFollowVerify = incomingText.startsWith(FOLLOW_VERIFY_PREFIX);
         const senderState = await store.getSenderState(account.id, senderId);
         if (
+          !isFollowVerify &&
           account.cooldownSeconds > 0 &&
           senderState?.lastAutoReplyAt !== null &&
           senderState?.lastAutoReplyAt !== undefined &&
@@ -180,6 +199,105 @@ export async function processInstagramWebhook(options: {
             incomingText,
             status: 'skipped_cooldown',
           });
+          continue;
+        }
+
+        if (isFollowVerify) {
+          const targetRuleId = incomingText.slice(FOLLOW_VERIFY_PREFIX.length).trim();
+          const rule = await store.getRuleById(targetRuleId, account.id);
+          if (!rule || !rule.isActive) {
+            summary.skippedNoMatch += 1;
+            await store.addMessageLog({
+              accountId: account.id,
+              channel,
+              senderIgsid: senderId,
+              incomingMid,
+              incomingText,
+              status: 'skipped_no_match',
+            });
+            continue;
+          }
+
+          try {
+            const { accessToken } = await getValidAccountToken({
+              account,
+              store,
+              igApi,
+              encryptionKey,
+              now,
+            });
+            const status = await igApi.getUserFollowStatus({
+              recipientIgsid: senderId,
+              accessToken,
+              authMode: account.authMode,
+            });
+
+            if (status.isFollowing) {
+              const unlockedText = renderReplyTemplate(rule.replyText, {
+                username: status.username || account.username,
+                keyword: rule.keywords[0] ?? null,
+              });
+              await igApi.sendMessage({
+                igUserId: account.igUserId,
+                recipientIgsid: senderId,
+                text: unlockedText,
+                quickReplies: rule.quickReplies,
+                accessToken,
+                authMode: account.authMode,
+              });
+              await store.recordAutoReply(account.id, senderId, now, rule.id);
+              await store.addMessageLog({
+                accountId: account.id,
+                channel,
+                senderIgsid: senderId,
+                incomingMid,
+                incomingText: 'Tapped "Followed! Unlock"',
+                matchedRuleId: rule.id,
+                matchedRuleName: `${rule.name} (Follow verified)`,
+                replyText: unlockedText,
+                status: 'replied',
+              });
+              summary.replied += 1;
+            } else {
+              const retryText = buildFollowRetryText(account.username);
+              await igApi.sendMessage({
+                igUserId: account.igUserId,
+                recipientIgsid: senderId,
+                text: retryText,
+                quickReplies: [
+                  { title: 'Check again ✓', payload: `${FOLLOW_VERIFY_PREFIX}${rule.id}` },
+                ],
+                accessToken,
+                authMode: account.authMode,
+              });
+              await store.addMessageLog({
+                accountId: account.id,
+                channel,
+                senderIgsid: senderId,
+                incomingMid,
+                incomingText: 'Tapped "Followed! Unlock"',
+                matchedRuleId: rule.id,
+                matchedRuleName: `${rule.name} (Not following yet)`,
+                replyText: retryText,
+                status: 'skipped_not_following',
+              });
+              summary.skippedNoMatch += 1;
+            }
+          } catch (err) {
+            summary.errors += 1;
+            await store.addMessageLog({
+              accountId: account.id,
+              channel,
+              senderIgsid: senderId,
+              incomingMid,
+              incomingText: 'Tapped "Followed! Unlock"',
+              matchedRuleId: rule.id,
+              matchedRuleName: rule.name,
+              status: 'error',
+              errorMessage:
+                err instanceof Error ? err.message : 'Failed to verify Instagram follow status.',
+            });
+          }
           continue;
         }
 
@@ -208,6 +326,44 @@ export async function processInstagramWebhook(options: {
             encryptionKey,
             now,
           });
+
+          if (match.rule?.requireFollow) {
+            const status = await igApi.getUserFollowStatus({
+              recipientIgsid: senderId,
+              accessToken,
+              authMode: account.authMode,
+            });
+            if (!status.isFollowing) {
+              const gateText = buildFollowPrompt(
+                match.rule.followPromptText,
+                account.username,
+                match.matchedKeyword
+              );
+              await igApi.sendMessage({
+                igUserId: account.igUserId,
+                recipientIgsid: senderId,
+                text: gateText,
+                quickReplies: [
+                  { title: 'Followed! Unlock', payload: `${FOLLOW_VERIFY_PREFIX}${match.rule.id}` },
+                ],
+                accessToken,
+                authMode: account.authMode,
+              });
+              await store.addMessageLog({
+                accountId: account.id,
+                channel,
+                senderIgsid: senderId,
+                incomingMid,
+                incomingText,
+                matchedRuleId: match.rule.id,
+                matchedRuleName: `${match.rule.name} (Follow gate)`,
+                replyText: gateText,
+                status: 'skipped_not_following',
+              });
+              summary.skippedNoMatch += 1;
+              continue;
+            }
+          }
 
           await igApi.sendMessage({
             igUserId: account.igUserId,
@@ -329,6 +485,19 @@ export async function processInstagramWebhook(options: {
             now,
           });
 
+          const useFollowGate = Boolean(match.rule?.requireFollow);
+          const privateReplyText = useFollowGate
+            ? buildFollowPrompt(
+                match.rule?.followPromptText,
+                account.username,
+                match.matchedKeyword
+              )
+            : match.replyText;
+          const privateReplyQuickReplies = useFollowGate && match.rule
+            ? [{ title: 'Followed! Unlock', payload: `${FOLLOW_VERIFY_PREFIX}${match.rule.id}` }]
+            : match.quickReplies;
+          let sentFollowGate = false;
+
           if (isComment && commentId) {
             if (match.publicReplyText && match.publicReplyText.trim()) {
               await igApi.replyToComment({
@@ -341,31 +510,42 @@ export async function processInstagramWebhook(options: {
             await igApi.sendPrivateReplyToComment({
               igUserId: account.igUserId,
               commentId,
-              text: match.replyText,
-              quickReplies: match.quickReplies,
+              text: privateReplyText,
+              quickReplies: privateReplyQuickReplies,
               accessToken,
               authMode: account.authMode,
             });
+            sentFollowGate = useFollowGate;
           } else if (commentId) {
             await igApi.sendPrivateReplyToComment({
               igUserId: account.igUserId,
               commentId,
-              text: match.replyText,
-              quickReplies: match.quickReplies,
+              text: privateReplyText,
+              quickReplies: privateReplyQuickReplies,
               accessToken,
               authMode: account.authMode,
             });
+            sentFollowGate = useFollowGate;
           } else if (fromId) {
+            if (useFollowGate && match.rule) {
+              const status = await igApi.getUserFollowStatus({
+                recipientIgsid: fromId,
+                accessToken,
+                authMode: account.authMode,
+              });
+              sentFollowGate = !status.isFollowing;
+            }
             await igApi.sendMessage({
               igUserId: account.igUserId,
               recipientIgsid: fromId,
-              text: match.replyText,
-              quickReplies: match.quickReplies,
+              text: sentFollowGate ? privateReplyText : match.replyText,
+              quickReplies: sentFollowGate ? privateReplyQuickReplies : match.quickReplies,
               accessToken,
               authMode: account.authMode,
             });
           }
 
+          const loggedReply = sentFollowGate ? privateReplyText : match.replyText;
           await store.addMessageLog({
             accountId: account.id,
             channel,
@@ -373,10 +553,12 @@ export async function processInstagramWebhook(options: {
             incomingMid: targetId,
             incomingText,
             matchedRuleId: match.rule?.id ?? null,
-            matchedRuleName: match.rule?.name ?? null,
+            matchedRuleName: sentFollowGate && match.rule
+              ? `${match.rule.name} (Follow gate)`
+              : match.rule?.name ?? null,
             replyText: match.publicReplyText
-              ? `[Public] ${match.publicReplyText}\n[DM] ${match.replyText}`
-              : match.replyText,
+              ? `[Public] ${match.publicReplyText}\n[DM] ${loggedReply}`
+              : loggedReply,
             status: 'replied',
           });
           summary.replied += 1;

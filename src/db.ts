@@ -40,6 +40,8 @@ export interface CreateRuleInput {
   publicReplyText?: string | null;
   channels?: RuleChannel[];
   targetMediaId?: string | null;
+  requireFollow?: boolean;
+  followPromptText?: string | null;
   quickReplies?: QuickReplyOption[];
   priority?: number;
   caseSensitive?: boolean;
@@ -54,6 +56,8 @@ export interface UpdateRuleInput {
   publicReplyText?: string | null;
   channels?: RuleChannel[];
   targetMediaId?: string | null;
+  requireFollow?: boolean;
+  followPromptText?: string | null;
   quickReplies?: QuickReplyOption[];
   priority?: number;
   caseSensitive?: boolean;
@@ -207,6 +211,8 @@ interface RuleRow {
   public_reply_text?: string | null;
   channels_json?: string | null;
   target_media_id?: string | null;
+  require_follow?: number | null;
+  follow_prompt_text?: string | null;
   quick_replies_json: string | null;
   priority: number;
   case_sensitive: number;
@@ -328,6 +334,8 @@ function mapRuleRow(row: RuleRow): RuleRecord {
     publicReplyText: row.public_reply_text ?? null,
     channels: normalizeChannels(parsedChannels),
     targetMediaId: row.target_media_id ?? null,
+    requireFollow: Number(row.require_follow ?? 0) === 1,
+    followPromptText: row.follow_prompt_text ?? null,
     quickReplies: safeParseJson<QuickReplyOption[]>(row.quick_replies_json, []),
     priority: Number(row.priority),
     caseSensitive: Number(row.case_sensitive) === 1,
@@ -609,6 +617,8 @@ export class SqliteAutomationStore implements AutomationStore {
         public_reply_text TEXT,
         channels_json TEXT NOT NULL DEFAULT '["dm"]',
         target_media_id TEXT,
+        require_follow INTEGER NOT NULL DEFAULT 0,
+        follow_prompt_text TEXT,
         quick_replies_json TEXT,
         priority INTEGER NOT NULL DEFAULT 100,
         case_sensitive INTEGER NOT NULL DEFAULT 0,
@@ -715,6 +725,12 @@ export class SqliteAutomationStore implements AutomationStore {
     }
     if (!ruleCols.some((c) => c.name === 'target_media_id')) {
       this.db.exec('ALTER TABLE rules ADD COLUMN target_media_id TEXT');
+    }
+    if (!ruleCols.some((c) => c.name === 'require_follow')) {
+      this.db.exec('ALTER TABLE rules ADD COLUMN require_follow INTEGER NOT NULL DEFAULT 0');
+    }
+    if (!ruleCols.some((c) => c.name === 'follow_prompt_text')) {
+      this.db.exec('ALTER TABLE rules ADD COLUMN follow_prompt_text TEXT');
     }
     const ytRuleCols = this.db.prepare("PRAGMA table_info('youtube_rules')").all() as Array<{ name: string }>;
     if (!ytRuleCols.some((c) => c.name === 'target_video_id')) {
@@ -859,8 +875,8 @@ export class SqliteAutomationStore implements AutomationStore {
       .prepare(
         `INSERT INTO rules (
            id, account_id, name, match_type, keywords_json, reply_text,
-           public_reply_text, channels_json, target_media_id, quick_replies_json, priority, case_sensitive, is_active, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           public_reply_text, channels_json, target_media_id, require_follow, follow_prompt_text, quick_replies_json, priority, case_sensitive, is_active, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         id,
@@ -872,6 +888,8 @@ export class SqliteAutomationStore implements AutomationStore {
         input.publicReplyText ?? null,
         JSON.stringify(normalizeChannels(input.channels)),
         input.targetMediaId ?? null,
+        input.requireFollow ? 1 : 0,
+        input.followPromptText ?? null,
         JSON.stringify(input.quickReplies ?? []),
         input.priority ?? 100,
         input.caseSensitive ? 1 : 0,
@@ -889,7 +907,7 @@ export class SqliteAutomationStore implements AutomationStore {
       .prepare(
         `UPDATE rules
          SET name = ?, match_type = ?, keywords_json = ?, reply_text = ?,
-             public_reply_text = ?, channels_json = ?, target_media_id = ?, quick_replies_json = ?,
+             public_reply_text = ?, channels_json = ?, target_media_id = ?, require_follow = ?, follow_prompt_text = ?, quick_replies_json = ?,
              priority = ?, case_sensitive = ?, is_active = ?, updated_at = ?
          WHERE id = ? AND account_id = ?`
       )
@@ -901,6 +919,8 @@ export class SqliteAutomationStore implements AutomationStore {
         input.publicReplyText !== undefined ? input.publicReplyText : existing.publicReplyText,
         JSON.stringify(normalizeChannels(input.channels ?? existing.channels)),
         input.targetMediaId !== undefined ? input.targetMediaId : existing.targetMediaId,
+        input.requireFollow !== undefined ? (input.requireFollow ? 1 : 0) : existing.requireFollow ? 1 : 0,
+        input.followPromptText !== undefined ? input.followPromptText : existing.followPromptText,
         JSON.stringify(input.quickReplies ?? existing.quickReplies),
         input.priority ?? existing.priority,
         input.caseSensitive !== undefined ? (input.caseSensitive ? 1 : 0) : existing.caseSensitive ? 1 : 0,
@@ -1238,6 +1258,8 @@ export class PostgresAutomationStore implements AutomationStore {
         public_reply_text text,
         channels_json text not null default '["dm"]',
         target_media_id text,
+        require_follow integer not null default 0,
+        follow_prompt_text text,
         quick_replies_json text,
         priority integer not null default 100,
         case_sensitive integer not null default 0,
@@ -1328,6 +1350,8 @@ export class PostgresAutomationStore implements AutomationStore {
       alter table public.rules add column if not exists public_reply_text text;
       alter table public.rules add column if not exists channels_json text not null default '["dm"]';
       alter table public.rules add column if not exists target_media_id text;
+      alter table public.rules add column if not exists require_follow integer not null default 0;
+      alter table public.rules add column if not exists follow_prompt_text text;
       alter table public.youtube_rules add column if not exists target_video_id text;
       alter table public.message_logs add column if not exists channel text not null default 'ig_dm';
 
@@ -1429,8 +1453,8 @@ export class PostgresAutomationStore implements AutomationStore {
     const now = Date.now();
     const id = crypto.randomUUID();
     await this.pool.query(
-      `insert into public.rules (id, account_id, name, match_type, keywords_json, reply_text, public_reply_text, channels_json, target_media_id, quick_replies_json, priority, case_sensitive, is_active, created_at, updated_at)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
+      `insert into public.rules (id, account_id, name, match_type, keywords_json, reply_text, public_reply_text, channels_json, target_media_id, require_follow, follow_prompt_text, quick_replies_json, priority, case_sensitive, is_active, created_at, updated_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
       [
         id,
         input.accountId,
@@ -1441,6 +1465,8 @@ export class PostgresAutomationStore implements AutomationStore {
         input.publicReplyText ?? null,
         JSON.stringify(normalizeChannels(input.channels)),
         input.targetMediaId ?? null,
+        input.requireFollow ? 1 : 0,
+        input.followPromptText ?? null,
         JSON.stringify(input.quickReplies ?? []),
         input.priority ?? 100,
         input.caseSensitive ? 1 : 0,
@@ -1458,8 +1484,8 @@ export class PostgresAutomationStore implements AutomationStore {
     await this.pool.query(
       `update public.rules
        set name = $1, match_type = $2, keywords_json = $3, reply_text = $4, public_reply_text = $5,
-           channels_json = $6, target_media_id = $7, quick_replies_json = $8, priority = $9, case_sensitive = $10, is_active = $11, updated_at = $12
-       where id = $13 and account_id = $14`,
+           channels_json = $6, target_media_id = $7, require_follow = $8, follow_prompt_text = $9, quick_replies_json = $10, priority = $11, case_sensitive = $12, is_active = $13, updated_at = $14
+       where id = $15 and account_id = $16`,
       [
         input.name ?? existing.name,
         input.matchType ?? existing.matchType,
@@ -1468,6 +1494,8 @@ export class PostgresAutomationStore implements AutomationStore {
         input.publicReplyText !== undefined ? input.publicReplyText : existing.publicReplyText,
         JSON.stringify(normalizeChannels(input.channels ?? existing.channels)),
         input.targetMediaId !== undefined ? input.targetMediaId : existing.targetMediaId,
+        input.requireFollow !== undefined ? (input.requireFollow ? 1 : 0) : existing.requireFollow ? 1 : 0,
+        input.followPromptText !== undefined ? input.followPromptText : existing.followPromptText,
         JSON.stringify(input.quickReplies ?? existing.quickReplies),
         input.priority ?? existing.priority,
         input.caseSensitive !== undefined ? (input.caseSensitive ? 1 : 0) : existing.caseSensitive ? 1 : 0,

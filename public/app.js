@@ -365,6 +365,7 @@ function renderRules() {
             <span class="badge accent">${esc(r.matchType)}</span>
             ${chBadges}
             ${r.targetMediaId ? `<span class="badge" title="Only matches Reel/Post Media ID ${esc(r.targetMediaId)}">Reel ${esc(r.targetMediaId.slice(-6))}</span>` : ''}
+            ${r.requireFollow ? '<span class="badge accent" title="Users must follow before receiving the unlocked DM">Follow gate</span>' : ''}
             <span class="badge">priority ${r.priority}</span>
             ${r.caseSensitive ? '<span class="badge">case-sensitive</span>' : ''}
           </div>
@@ -428,6 +429,7 @@ const STATUS_META = {
   skipped_cooldown: { label: 'Cooldown', cls: 'warn', icon: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>' },
   skipped_inactive: { label: 'Paused', cls: 'warn', icon: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 5v14M15 5v14"/></svg>' },
   skipped_window_expired: { label: '24h expired', cls: 'warn', icon: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>' },
+  skipped_not_following: { label: 'Follow gate', cls: 'warn', icon: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg>' },
   skipped_echo: { label: 'Own reply', cls: 'warn', icon: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14"/></svg>' },
   skipped_duplicate: { label: 'Duplicate', cls: 'warn', icon: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14"/></svg>' },
   error: { label: 'Error', cls: 'bad', icon: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>' },
@@ -803,6 +805,11 @@ function syncPublicReplyVisibility() {
   }
 }
 
+function syncFollowPromptVisibility() {
+  const checked = Boolean(document.getElementById('ruleRequireFollow')?.checked);
+  document.getElementById('followPromptField')?.classList.toggle('hidden', !checked);
+}
+
 function openRuleModal(existing = null, preset = null) {
   if (!state.selectedAccountId) {
     toast('Select or connect an Instagram account first.', 'bad');
@@ -822,6 +829,8 @@ function openRuleModal(existing = null, preset = null) {
   document.getElementById('ruleReplyText').value = src ? src.replyText : '';
   document.getElementById('rulePublicReplyText').value = src?.publicReplyText || '';
   document.getElementById('ruleTargetMediaId').value = src?.targetMediaId || '';
+  document.getElementById('ruleRequireFollow').checked = Boolean(src?.requireFollow);
+  document.getElementById('ruleFollowPromptText').value = src?.followPromptText || '';
   document.getElementById('ruleCaseSensitive').checked = existing ? Boolean(existing.caseSensitive) : false;
 
   const activeChannels = new Set(src?.channels && src.channels.length > 0 ? src.channels : ['dm']);
@@ -829,6 +838,7 @@ function openRuleModal(existing = null, preset = null) {
     cb.checked = activeChannels.has(cb.value);
   });
   syncPublicReplyVisibility();
+  syncFollowPromptVisibility();
 
   const qrContainer = document.getElementById('quickRepliesContainer');
   qrContainer.innerHTML = '';
@@ -871,13 +881,22 @@ async function runSimulation(text) {
     } else {
       const ruleName = res.rule ? res.rule.name : 'Default Fallback';
       let qrHtml = '';
-      if (res.quickReplies && res.quickReplies.length > 0) {
-        qrHtml = `<div class="sim-qr-bar">${res.quickReplies
-          .map((qr) => `<button type="button" class="sim-qr-btn" data-qr-payload="${esc(qr.payload)}">${esc(qr.title)}</button>`)
-          .join('')}</div>`;
+      if (res.requireFollow) {
+        const previewPrompt =
+          res.followPromptText ||
+          `Hey! Follow @${state.selectedAccount?.username || 'account'} first, then tap the button below to unlock your reply.`;
+        qrHtml = `<div class="sim-qr-bar"><span class="sim-qr-btn" style="cursor:default;">Followed! Unlock</span></div>`;
+        botRow.innerHTML = `<div class="bubble">${esc(previewPrompt)}</div>${qrHtml}<div class="bubble-meta">Follow Gate → then sends: ${esc(res.replyText.slice(0, 60))}${res.replyText.length > 60 ? '…' : ''}</div>`;
+        diag.innerHTML = `<span class="badge accent">Follow Gate</span> <strong>${esc(ruleName)}</strong>${res.matchedKeyword ? ` via <code>${esc(res.matchedKeyword)}</code>` : ''} — checks follow before unlocking reply.`;
+      } else {
+        if (res.quickReplies && res.quickReplies.length > 0) {
+          qrHtml = `<div class="sim-qr-bar">${res.quickReplies
+            .map((qr) => `<button type="button" class="sim-qr-btn" data-qr-payload="${esc(qr.payload)}">${esc(qr.title)}</button>`)
+            .join('')}</div>`;
+        }
+        botRow.innerHTML = `<div class="bubble">${esc(res.replyText)}</div>${qrHtml}<div class="bubble-meta">Matched: ${esc(ruleName)}</div>`;
+        diag.innerHTML = `<span class="badge good">Matched</span> <strong>${esc(ruleName)}</strong>${res.matchedKeyword ? ` via <code>${esc(res.matchedKeyword)}</code>` : ''}`;
       }
-      botRow.innerHTML = `<div class="bubble">${esc(res.replyText)}</div>${qrHtml}<div class="bubble-meta">Matched: ${esc(ruleName)}</div>`;
-      diag.innerHTML = `<span class="badge good">Matched</span> <strong>${esc(ruleName)}</strong>${res.matchedKeyword ? ` via <code>${esc(res.matchedKeyword)}</code>` : ''}`;
     }
     chat.appendChild(botRow);
     botRow.querySelectorAll('[data-qr-payload]').forEach((btn) => {
@@ -1027,6 +1046,8 @@ document.getElementById('ruleModalForm').addEventListener('submit', async (e) =>
     replyText: document.getElementById('ruleReplyText').value,
     publicReplyText: document.getElementById('rulePublicReplyText').value,
     targetMediaId: document.getElementById('ruleTargetMediaId').value,
+    requireFollow: document.getElementById('ruleRequireFollow').checked,
+    followPromptText: document.getElementById('ruleFollowPromptText').value,
     channels: selectedChannels.length > 0 ? selectedChannels : ['dm'],
     caseSensitive: document.getElementById('ruleCaseSensitive').checked,
     quickReplies,
@@ -1136,6 +1157,7 @@ document.getElementById('logoutBtn').addEventListener('click', async () => {
 document.querySelectorAll('#ruleChannelsGroup input[type="checkbox"]').forEach((cb) => {
   cb.addEventListener('change', syncPublicReplyVisibility);
 });
+document.getElementById('ruleRequireFollow')?.addEventListener('change', syncFollowPromptVisibility);
 document.getElementById('loadIgMediaBtn')?.addEventListener('click', () => {
   void loadIgMediaPicker(true);
 });

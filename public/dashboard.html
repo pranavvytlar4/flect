@@ -583,6 +583,24 @@
           <input id="ruleTargetMediaId" class="input" placeholder="Leave blank for all Reels/Posts, or click a thumbnail above" />
         </div>
 
+        <div class="rule-card" style="padding:12px 14px;gap:10px;">
+          <div class="row" style="justify-content:space-between;gap:12px;">
+            <div>
+              <strong style="font-size:0.86rem;">Require Follow to Unlock DM</strong>
+              <div class="muted" style="font-size:0.76rem;margin-top:2px;">Ask users to follow your account before sending this reply.</div>
+            </div>
+            <label class="switch" title="Turn Follow Gate ON or OFF for this rule">
+              <input id="ruleRequireFollow" type="checkbox" />
+              <span class="switch-track"><span class="switch-thumb"></span></span>
+            </label>
+          </div>
+          <label class="field hidden" id="followPromptField">
+            <span>Follow Gate Prompt (sent with a <strong>Followed! Unlock</strong> button)</span>
+            <textarea id="ruleFollowPromptText" style="min-height:66px;" placeholder="Hey! Follow @{{username}} first, then tap the button below to unlock your reply."></textarea>
+            <span class="muted" style="font-size:0.74rem;">On Reels, users tap <strong>Followed! Unlock</strong> once they follow — FLECT checks Instagram and sends your real reply automatically.</span>
+          </label>
+        </div>
+
         <label class="field">
           <div class="row" style="justify-content:space-between;">
             <span>DM Reply Message</span>
@@ -633,6 +651,6 @@
 
   <script src="/bg-canvas.js?v=11"></script>
   <script src="/custom-select.js?v=1"></script>
-  <script src="/app.js?v=10"></script>
+  <script src="/app.js?v=11"></script>
 </body>
 </html>

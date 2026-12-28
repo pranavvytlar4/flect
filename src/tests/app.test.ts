@@ -85,6 +85,8 @@ describe('rule engine', () => {
     publicReplyText: null,
     channels: ['dm'],
     targetMediaId: null,
+    requireFollow: false,
+    followPromptText: null,
     quickReplies: [],
     priority: 10,
     caseSensitive: false,
@@ -979,6 +981,8 @@ describe('multi-tenant OAuth, webhooks, and admin API integration', () => {
         publicReplyText: null,
         channels: ['comment'],
         targetMediaId: null,
+        requireFollow: false,
+        followPromptText: null,
         quickReplies: [],
         priority: 1,
         caseSensitive: false,
@@ -996,6 +1000,8 @@ describe('multi-tenant OAuth, webhooks, and admin API integration', () => {
         publicReplyText: null,
         channels: ['comment'],
         targetMediaId: '180000111222',
+        requireFollow: false,
+        followPromptText: null,
         quickReplies: [],
         priority: 99,
         caseSensitive: false,
@@ -1013,5 +1019,185 @@ describe('multi-tenant OAuth, webhooks, and admin API integration', () => {
       matchRule('link', igRules, { username: 'me', defaultReplyEnabled: false, defaultReplyText: '' }, { channel: 'comment', targetMediaId: '999999999999' })?.replyText,
       'Default Reel link'
     );
+  });
+
+  it('enforces Instagram Follow Gate on Reels and unlocks once user follows', async () => {
+    const config = makeTestConfig();
+    const sentMessages: Array<{ recipientId?: string; commentId?: string; text: string; quickReplies?: Array<{ title: string; payload: string }> }> = [];
+    const sentCommentReplies: Array<{ commentId: string; message: string }> = [];
+    let userIsFollowing = false;
+
+    const fakeFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      if (url.includes('/replies')) {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { message: string };
+        const m = url.match(/\/([^/]+)\/replies/);
+        sentCommentReplies.push({ commentId: m ? m[1] : '', message: body.message });
+        return new Response(JSON.stringify({ id: 'rep_1' }), { status: 200 });
+      }
+      if (url.includes('/messages')) {
+        const body = JSON.parse(String(init?.body ?? '{}')) as {
+          recipient: { id?: string; comment_id?: string };
+          message: { text: string; quick_replies?: Array<{ title: string; payload: string }> };
+        };
+        sentMessages.push({
+          recipientId: body.recipient.id,
+          commentId: body.recipient.comment_id,
+          text: body.message.text,
+          quickReplies: body.message.quick_replies,
+        });
+        return new Response(JSON.stringify({ recipient_id: body.recipient.id || 'u1', message_id: 'm_out' }), { status: 200 });
+      }
+      if (url.includes('is_user_follow_business')) {
+        return new Response(JSON.stringify({ username: 'viewer_1', is_user_follow_business: userIsFollowing }), { status: 200 });
+      }
+      return new Response(JSON.stringify({}), { status: 404 });
+    };
+
+    const { app, store, encryptionKey } = createApp({ config, fetchImpl: fakeFetch });
+    await store.init();
+    const server = app.listen(0);
+    await new Promise<void>((resolve) => server.once('listening', resolve));
+    const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+    try {
+      const { account } = await store.upsertAccount({
+        igUserId: 'ig_gate_1',
+        username: 'creatorhub',
+        authMode: 'instagram_login',
+        accessTokenEnc: encryptToken('tok_gate', encryptionKey),
+        tokenExpiresAt: Date.now() + 30 * 24 * 3600 * 1000,
+      });
+
+      const createRes = await fetch(`${baseUrl}/api/accounts/${account.id}/rules`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': config.adminApiKey },
+        body: JSON.stringify({
+          name: 'Reel Link Gate',
+          matchType: 'contains',
+          keywords: ['link'],
+          channels: ['dm', 'comment'],
+          publicReplyText: 'Check your DMs!',
+          replyText: 'Here is your unlocked link: https://example.com',
+          requireFollow: true,
+          followPromptText: 'Follow @{{username}} first, then tap below!',
+        }),
+      });
+      assert.equal(createRes.status, 201);
+      const { rule } = (await createRes.json()) as { rule: RuleRecord };
+      assert.equal(rule.requireFollow, true);
+
+      const postWebhook = async (payload: object) => {
+        const raw = JSON.stringify(payload);
+        return fetch(`${baseUrl}/webhook/instagram`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-hub-signature-256': signWebhookBody(raw, config.instagramAppSecret),
+          },
+          body: raw,
+        });
+      };
+
+      // 1. User comments "link" on Reel -> sends public reply + private Follow Gate prompt (NOT reward)
+      await postWebhook({
+        object: 'instagram',
+        entry: [
+          {
+            id: 'ig_gate_1',
+            changes: [
+              {
+                field: 'comments',
+                value: {
+                  id: 'cmt_gate_1',
+                  text: 'Send me the link!',
+                  from: { id: 'viewer_igsid', username: 'viewer_1' },
+                  media: { id: 'reel_99' },
+                },
+              },
+            ],
+          },
+        ],
+      });
+      assert.equal(sentCommentReplies.length, 1);
+      assert.equal(sentCommentReplies[0].message, 'Check your DMs!');
+      assert.equal(sentMessages.length, 1);
+      assert.equal(sentMessages[0].commentId, 'cmt_gate_1');
+      assert.equal(sentMessages[0].text, 'Follow @creatorhub first, then tap below!');
+      assert.equal(sentMessages[0].quickReplies?.[0]?.payload, `FLECT_VERIFY_FOLLOW:${rule.id}`);
+
+      // 2. User taps button BEFORE following -> nudge with "Check again"
+      await postWebhook({
+        object: 'instagram',
+        entry: [
+          {
+            id: 'ig_gate_1',
+            messaging: [
+              {
+                sender: { id: 'viewer_igsid' },
+                timestamp: Date.now(),
+                message: {
+                  mid: 'mid_verify_1',
+                  text: 'Followed! Unlock',
+                  quick_reply: { payload: `FLECT_VERIFY_FOLLOW:${rule.id}` },
+                },
+              },
+            ],
+          },
+        ],
+      });
+      assert.equal(sentMessages.length, 2);
+      assert.match(sentMessages[1].text, /haven't followed @creatorhub/i);
+
+      // 3. User follows, then taps again immediately (cooldown bypassed) -> reward unlocked!
+      userIsFollowing = true;
+      await postWebhook({
+        object: 'instagram',
+        entry: [
+          {
+            id: 'ig_gate_1',
+            messaging: [
+              {
+                sender: { id: 'viewer_igsid' },
+                timestamp: Date.now(),
+                message: {
+                  mid: 'mid_verify_2',
+                  text: 'Check again',
+                  quick_reply: { payload: `FLECT_VERIFY_FOLLOW:${rule.id}` },
+                },
+              },
+            ],
+          },
+        ],
+      });
+      assert.equal(sentMessages.length, 3);
+      assert.equal(sentMessages[2].text, 'Here is your unlocked link: https://example.com');
+
+      // 4. Direct DM from an already-following user -> reward sent immediately!
+      await store.updateAccountSettings(account.id, { cooldownSeconds: 0 });
+      await postWebhook({
+        object: 'instagram',
+        entry: [
+          {
+            id: 'ig_gate_1',
+            messaging: [
+              {
+                sender: { id: 'viewer_igsid' },
+                timestamp: Date.now(),
+                message: {
+                  mid: 'mid_dm_after_follow',
+                  text: 'link please',
+                },
+              },
+            ],
+          },
+        ],
+      });
+      assert.equal(sentMessages.length, 4);
+      assert.equal(sentMessages[3].text, 'Here is your unlocked link: https://example.com');
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await store.close();
+    }
   });
 });

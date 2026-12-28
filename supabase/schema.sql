@@ -31,6 +31,8 @@ create table if not exists public.rules (
   public_reply_text text,
   channels_json text not null default '["dm"]',
   target_media_id text,
+  require_follow integer not null default 0,
+  follow_prompt_text text,
   quick_replies_json text,
   priority integer not null default 100,
   case_sensitive integer not null default 0,
@@ -132,6 +134,8 @@ create index if not exists idx_youtube_logs_channel_created
 alter table public.rules add column if not exists public_reply_text text;
 alter table public.rules add column if not exists channels_json text not null default '["dm"]';
 alter table public.rules add column if not exists target_media_id text;
+alter table public.rules add column if not exists require_follow integer not null default 0;
+alter table public.rules add column if not exists follow_prompt_text text;
 alter table public.youtube_rules add column if not exists target_video_id text;
 alter table public.message_logs add column if not exists channel text not null default 'ig_dm';
 

@@ -51,6 +51,8 @@ export interface RuleRecord {
   publicReplyText: string | null;
   channels: RuleChannel[];
   targetMediaId: string | null;
+  requireFollow: boolean;
+  followPromptText: string | null;
   quickReplies: QuickReplyOption[];
   priority: number;
   caseSensitive: boolean;
@@ -69,6 +71,7 @@ export type MessageLogStatus =
   | 'skipped_duplicate'
   | 'skipped_inactive'
   | 'skipped_window_expired'
+  | 'skipped_not_following'
   | 'error';
 
 export interface MessageLogRecord {
