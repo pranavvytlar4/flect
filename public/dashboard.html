@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=19" />
+  <link rel="stylesheet" href="/styles.css?v=20" />
 </head>
 <body>
   <div class="bg-canvas" aria-hidden="true">
@@ -29,7 +29,69 @@
     <div class="bg-grid"></div>
   </div>
 
-  <div class="dock-shell">
+  <!-- Platform Chooser Gate (choose Instagram-only OR YouTube-only workspace) -->
+  <div id="platformGate" class="platform-gate" role="dialog" aria-modal="true" aria-label="Choose platform">
+    <div class="platform-gate-top">
+      <a href="/" class="brand dock-brand" title="Go to Home page">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+            <path d="M4 3.5H20L17.2 8.8H4V3.5Z" fill="#D4FF33" />
+            <path d="M4 11.2H15L12.6 15.8H4V11.2Z" fill="#FFFFFF" />
+            <path d="M4 18.2H9.2L7.6 21H4V18.2Z" fill="#D4FF33" fill-opacity="0.5" />
+          </svg>
+        </div>
+        <span class="brand-name dock-wordmark">FLECT</span>
+      </a>
+      <button id="gateThemeToggleBtn" type="button" class="theme-toggle" title="Switch Light / Dark theme" aria-label="Toggle Light and Dark theme">
+        <span class="theme-toggle-thumb"></span>
+        <span class="theme-icon-slot moon">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        </span>
+        <span class="theme-icon-slot sun">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+        </span>
+      </button>
+    </div>
+
+    <div class="platform-gate-center">
+      <h1 class="platform-gate-title">Choose your workspace</h1>
+      <p class="platform-gate-sub">Select a platform to manage its automations separately.</p>
+
+      <div class="platform-grid">
+        <button type="button" class="platform-card" data-select-platform="instagram">
+          <div class="platform-card-head">
+            <span class="platform-icon is-ig">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="20" x="2" y="2" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg>
+            </span>
+            <span class="badge" id="gateIgStatus">Checking...</span>
+          </div>
+          <div class="platform-card-title">Instagram</div>
+          <div class="platform-card-desc">DM auto-replies, Reel &amp; Post comments, Story replies, Follow Gate, and My Content studio.</div>
+          <div class="platform-card-cta">
+            <span>Open Instagram</span>
+            <span>&rarr;</span>
+          </div>
+        </button>
+
+        <button type="button" class="platform-card" data-select-platform="youtube">
+          <div class="platform-card-head">
+            <span class="platform-icon is-yt">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="4"/><polygon points="10 9 15 12 10 15 10 9" fill="currentColor"/></svg>
+            </span>
+            <span class="badge" id="gateYtStatus">Checking...</span>
+          </div>
+          <div class="platform-card-title">YouTube</div>
+          <div class="platform-card-desc">Automatic comment replies separated by Videos, Shorts &amp; Lives with live background checking.</div>
+          <div class="platform-card-cta">
+            <span>Open YouTube</span>
+            <span>&rarr;</span>
+          </div>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="dock-shell hidden" id="dockShell" data-platform="instagram">
     <!-- Floating Top Dock Navigation (replaces left sidebar) -->
     <header class="dock-header">
       <div class="dock-inner">
@@ -47,7 +109,12 @@
 
           <span class="dock-sep" aria-hidden="true"></span>
 
-          <div class="acct-drop" id="acctDrop">
+          <button type="button" class="platform-switch-btn" id="switchPlatformBtn" title="Switch Instagram / YouTube workspace">
+            <span id="switchPlatformLabel">Instagram</span>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>
+          </button>
+
+          <div class="acct-drop" id="acctDrop" data-only="ig">
             <button type="button" class="acct-drop-trigger" id="acctDropTrigger" aria-expanded="false" aria-haspopup="true">
               <span class="acct-drop-dot" id="acctDropDot"></span>
               <span class="acct-drop-label" id="acctDropLabel">Accounts</span>
@@ -64,52 +131,51 @@
                 <div class="muted" style="padding:8px;">Sign in to load accounts.</div>
               </div>
               <div class="acct-drop-foot">
-                <a href="/connect" class="btn btn-shimmer btn-sm" style="width:100%;">+ Connect Instagram</a>
-                <a href="/auth/youtube/connect" class="btn btn-sm" style="width:100%;">+ Connect YouTube</a>
+                <a href="/connect" class="btn btn-shimmer btn-sm" style="width:100%;grid-column:1 / -1;">+ Connect Instagram</a>
               </div>
             </div>
           </div>
         </div>
 
         <nav class="dock-nav" aria-label="Primary">
-          <button type="button" class="dock-tab active" data-view="overview">
+          <button type="button" class="dock-tab active" data-view="overview" data-only="ig">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
             <span>Home</span>
           </button>
-          <button type="button" class="dock-tab" data-view="rules">
+          <button type="button" class="dock-tab" data-view="rules" data-only="ig">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg>
             <span>Rules</span>
             <span class="nav-count" id="navRulesCount">0</span>
           </button>
-          <button type="button" class="dock-tab" data-view="content">
+          <button type="button" class="dock-tab" data-view="content" data-only="ig">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/></svg>
             <span>Content</span>
           </button>
-          <button type="button" class="dock-tab" data-view="simulator">
+          <button type="button" class="dock-tab" data-view="simulator" data-only="ig">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>
             <span>Test</span>
           </button>
-          <button type="button" class="dock-tab" data-view="logs">
+          <button type="button" class="dock-tab" data-view="logs" data-only="ig">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg>
             <span>Logs</span>
             <span class="nav-count" id="navLogsCount">0</span>
+          </button>
+          <button type="button" class="dock-tab" data-view="youtube" data-only="yt">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="4"/><polygon points="10 9 15 12 10 15 10 9" fill="currentColor"/></svg>
+            <span>YouTube</span>
           </button>
           <button type="button" class="dock-tab" data-view="analytics">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
             <span>Analytics</span>
           </button>
-          <button type="button" class="dock-tab" data-view="youtube">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="4"/><polygon points="10 9 15 12 10 15 10 9" fill="currentColor"/></svg>
-            <span>YouTube</span>
-          </button>
-          <button type="button" class="dock-tab" data-view="settings">
+          <button type="button" class="dock-tab" data-view="settings" data-only="ig">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
             <span>Settings</span>
           </button>
         </nav>
 
         <div class="dock-right">
-          <button id="openTriggerPickerBtn" type="button" class="btn-primary btn-sm dock-new-btn" title="Start a new automation">
+          <button id="openTriggerPickerBtn" type="button" class="btn-primary btn-sm dock-new-btn" data-only="ig" title="Start a new automation">
             <span>+ New</span>
           </button>
           <button id="openCmdBtn" type="button" class="dock-cmd-btn" title="Quick jump (Ctrl+K)">
@@ -117,7 +183,7 @@
             <span class="kbd">Ctrl K</span>
           </button>
 
-          <div id="headerAccountToggle" class="hidden">
+          <div id="headerAccountToggle" class="hidden" data-only="ig">
             <label class="switch" title="Pause or resume automation for selected account">
               <input id="activeSwitch" type="checkbox" />
               <span class="switch-track"><span class="switch-thumb"></span></span>
@@ -154,7 +220,7 @@
       </div>
 
       <!-- Sign-In Card (visible when unauthenticated) -->
-      <section id="unlockBanner" class="bento-card unlock-hero">
+      <section id="unlockBanner" class="bento-card unlock-hero" data-only="ig">
         <div>
           <div style="font-weight:800;font-size:1rem;">Sign in to Your Workspace</div>
           <div class="muted">Connect your Instagram Business or Creator account to manage your auto-replies.</div>
@@ -235,9 +301,14 @@
             <span class="qa-text"><strong>View Analytics</strong><span class="muted">Daily activity &amp; top rules</span></span>
             <span class="qa-arrow">&rarr;</span>
           </button>
-          <button type="button" class="qa-card" data-qa="youtube">
+          <button type="button" class="qa-card" data-qa="youtube" data-only="yt">
             <span class="kpi-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="4"/><polygon points="10 9 15 12 10 15 10 9" fill="currentColor"/></svg></span>
             <span class="qa-text"><strong>YouTube Auto</strong><span class="muted">Videos, Shorts &amp; Lives</span></span>
+            <span class="qa-arrow">&rarr;</span>
+          </button>
+          <button type="button" class="qa-card" data-qa="content" data-only="ig">
+            <span class="kpi-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/></svg></span>
+            <span class="qa-text"><strong>My Content</strong><span class="muted">Posts &amp; Reels studio</span></span>
             <span class="qa-arrow">&rarr;</span>
           </button>
         </div>
@@ -277,7 +348,7 @@
                 <span class="badge" id="chIgBadge">Offline</span>
               </div>
 
-              <div class="channel-card">
+              <div class="channel-card" data-only="yt">
                 <div class="row" style="gap:10px;min-width:0;">
                   <span class="kpi-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="4"/><polygon points="10 9 15 12 10 15 10 9" fill="currentColor"/></svg></span>
                   <div style="min-width:0;">
@@ -290,8 +361,8 @@
             </div>
 
             <div class="channel-quick-links">
-              <a href="/connect" class="btn btn-sm" style="flex:1;">+ Instagram</a>
-              <a href="/auth/youtube/connect" class="btn btn-sm" style="flex:1;">+ YouTube</a>
+              <a href="/connect" class="btn btn-sm" style="flex:1;" data-only="ig">+ Instagram</a>
+              <a href="/auth/youtube/connect" class="btn btn-sm" style="flex:1;" data-only="yt">+ YouTube</a>
             </div>
           </article>
         </div>
@@ -1060,6 +1131,6 @@
 
   <script src="/bg-canvas.js?v=11"></script>
   <script src="/custom-select.js?v=1"></script>
-  <script src="/app.js?v=15"></script>
+  <script src="/app.js?v=16"></script>
 </body>
 </html>

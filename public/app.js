@@ -292,8 +292,15 @@ function renderOverview() {
 
   const igCount = state.accounts.length;
   const ytCount = (state.ytChannels || []).length;
-  if (kpiChannels) kpiChannels.textContent = state.authenticated ? String(igCount + ytCount) : '--';
-  if (kpiChannelsFoot) kpiChannelsFoot.textContent = `${igCount} IG · ${ytCount} YouTube`;
+  if (kpiChannels) {
+    kpiChannels.textContent = state.authenticated
+      ? String(state.platform === 'youtube' ? ytCount : igCount)
+      : '--';
+  }
+  if (kpiChannelsFoot) {
+    kpiChannelsFoot.textContent =
+      state.platform === 'youtube' ? 'YouTube channel(s)' : 'Instagram account(s)';
+  }
 
   if (chYtTitle && chYtSub && chYtBadge) {
     const firstYt = (state.ytChannels || [])[0];
@@ -992,23 +999,26 @@ async function runSimulation(text) {
 
 /* Command Palette (Ctrl+K) */
 const COMMANDS = [
-  { label: 'Go to Overview', hint: 'View', action: () => switchView('overview') },
-  { label: 'Go to Auto-Reply Rules', hint: 'View', action: () => switchView('rules') },
-  { label: 'Go to DM Simulator', hint: 'View', action: () => switchView('simulator') },
-  { label: 'Go to Activity Logs', hint: 'View', action: () => switchView('logs') },
+  { label: 'Go to Overview', hint: 'View', only: 'ig', action: () => switchView('overview') },
+  { label: 'Go to Auto-Reply Rules', hint: 'View', only: 'ig', action: () => switchView('rules') },
+  { label: 'Go to My Content (Posts & Reels)', hint: 'View', only: 'ig', action: () => switchView('content') },
+  { label: 'Go to DM Simulator', hint: 'View', only: 'ig', action: () => switchView('simulator') },
+  { label: 'Go to Activity Logs', hint: 'View', only: 'ig', action: () => switchView('logs') },
   { label: 'Go to Analytics', hint: 'View', action: () => switchView('analytics') },
-  { label: 'Go to YouTube Comments', hint: 'View', action: () => switchView('youtube') },
-  { label: 'Go to Settings & API', hint: 'View', action: () => switchView('settings') },
-  { label: 'Create New Auto-Reply Rule', hint: 'Action', action: () => { switchView('rules'); openRuleModal(null); } },
+  { label: 'Go to YouTube Comments', hint: 'View', only: 'yt', action: () => switchView('youtube') },
+  { label: 'Go to Settings & API', hint: 'View', only: 'ig', action: () => switchView('settings') },
+  { label: 'Start New Automation', hint: 'Action', only: 'ig', action: () => openTriggerPicker() },
+  { label: 'Switch Platform (Instagram / YouTube)', hint: 'Platform', action: () => showPlatformGate() },
   { label: 'Toggle Light / Dark Theme', hint: 'Theme', action: () => { const n = getTheme() === 'dark' ? 'light' : 'dark'; setTheme(n); toast(`Switched to ${n} theme.`); } },
-  { label: 'Connect Instagram Account', hint: 'OAuth', action: () => { window.location.href = '/connect'; } },
-  { label: 'Connect YouTube Channel', hint: 'OAuth', action: () => { window.location.href = '/auth/youtube/connect'; } },
+  { label: 'Connect Instagram Account', hint: 'OAuth', only: 'ig', action: () => { window.location.href = '/connect'; } },
+  { label: 'Connect YouTube Channel', hint: 'OAuth', only: 'yt', action: () => { window.location.href = '/auth/youtube/connect'; } },
 ];
 
 function renderCommands(filter = '') {
   const q = filter.trim().toLowerCase();
+  const cur = state.platform === 'youtube' ? 'yt' : 'ig';
   const list = document.getElementById('cmdList');
-  const items = COMMANDS.filter((c) => !q || c.label.toLowerCase().includes(q));
+  const items = COMMANDS.filter((c) => (!c.only || c.only === cur) && (!q || c.label.toLowerCase().includes(q)));
   list.innerHTML = items
     .map((c, idx) => `<button type="button" class="cmd-item" data-cmd-idx="${idx}"><span>${esc(c.label)}</span><span class="badge">${esc(c.hint)}</span></button>`)
     .join('');
@@ -1048,6 +1058,8 @@ document.querySelectorAll('[data-qa]').forEach((btn) => {
       openTriggerPicker();
     } else if (act === 'comment-dm') {
       openBuilder('comment', null, { template: 'comment_link' });
+    } else if (act === 'content') {
+      switchView('content');
     } else if (act === 'analytics') {
       switchView('analytics');
     } else if (act === 'youtube') {
@@ -1355,6 +1367,7 @@ async function loadYouTube() {
   try {
     const res = await api('/api/youtube/channels');
     state.ytChannels = res.channels || [];
+    updatePlatformGateStatus();
     if (!res.configured) {
       statusEl.innerHTML =
         'Add <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code> in Vercel Environment Variables to enable Google OAuth for YouTube comments.';
@@ -2349,4 +2362,76 @@ document.querySelectorAll('[data-b-insert]').forEach((btn) => {
   });
 });
 
-void loadDashboard(true);
+/* ============================================================
+   Platform Workspace Chooser (Instagram-ONLY vs YouTube-ONLY)
+   ============================================================ */
+function updatePlatformGateStatus() {
+  const igEl = document.getElementById('gateIgStatus');
+  const ytEl = document.getElementById('gateYtStatus');
+  if (igEl) {
+    if (state.accounts.length > 0) {
+      igEl.className = 'badge good';
+      igEl.innerHTML = `<span class="pulse-dot"></span>@${esc(state.accounts[0].username)}`;
+    } else {
+      igEl.className = 'badge';
+      igEl.textContent = state.authenticated ? 'Not connected' : 'Sign in';
+    }
+  }
+  if (ytEl) {
+    const ytChs = state.ytChannels || [];
+    if (ytChs.length > 0) {
+      ytEl.className = `badge ${ytChs[0].isActive ? 'good' : 'warn'}`;
+      ytEl.innerHTML = ytChs[0].isActive
+        ? `<span class="pulse-dot"></span>${esc(ytChs[0].title)}`
+        : esc(ytChs[0].title);
+    } else {
+      ytEl.className = 'badge';
+      ytEl.textContent = 'Connect channel';
+    }
+  }
+}
+
+function selectPlatform(platform) {
+  state.platform = platform === 'youtube' ? 'youtube' : 'instagram';
+  const shell = document.getElementById('dockShell');
+  const gate = document.getElementById('platformGate');
+  const label = document.getElementById('switchPlatformLabel');
+  if (shell) {
+    shell.setAttribute('data-platform', state.platform);
+    shell.classList.remove('hidden');
+  }
+  if (gate) gate.classList.add('hidden');
+  if (label) label.textContent = state.platform === 'youtube' ? 'YouTube' : 'Instagram';
+
+  if (state.platform === 'youtube') {
+    switchView('youtube');
+  } else {
+    switchView('overview');
+  }
+  renderOverview();
+}
+
+function showPlatformGate() {
+  updatePlatformGateStatus();
+  document.getElementById('platformGate')?.classList.remove('hidden');
+  document.getElementById('dockShell')?.classList.add('hidden');
+}
+
+document.querySelectorAll('[data-select-platform]').forEach((btn) => {
+  btn.addEventListener('click', () => selectPlatform(btn.dataset.selectPlatform));
+});
+document.getElementById('switchPlatformBtn')?.addEventListener('click', showPlatformGate);
+document.getElementById('gateThemeToggleBtn')?.addEventListener('click', () => {
+  const next = getTheme() === 'dark' ? 'light' : 'dark';
+  setTheme(next);
+});
+
+// Check optional ?platform=instagram|youtube query param; otherwise always show chooser first
+try {
+  const qp = new URLSearchParams(window.location.search).get('platform');
+  if (qp === 'instagram' || qp === 'youtube') {
+    selectPlatform(qp);
+  }
+} catch {}
+
+void loadDashboard(true).then(() => updatePlatformGateStatus());
