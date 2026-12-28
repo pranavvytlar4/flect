@@ -16,6 +16,7 @@
   },
   "rewrites": [
     { "source": "/dashboard", "destination": "/dashboard.html" },
+    { "source": "/connect", "destination": "/connect.html" },
     { "source": "/health", "destination": "/api/index" },
     { "source": "/privacy", "destination": "/api/index" },
     { "source": "/terms", "destination": "/api/index" },

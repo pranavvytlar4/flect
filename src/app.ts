@@ -79,6 +79,9 @@ export function createApp(options: {
   app.get('/dashboard', (_req: Request, res: Response) => {
     res.sendFile(path.join(publicDir, 'dashboard.html'));
   });
+  app.get('/connect', (_req: Request, res: Response) => {
+    res.sendFile(path.join(publicDir, 'connect.html'));
+  });
   app.use(express.static(publicDir));
 
   app.use((err: unknown, _req: Request, res: Response, _next: express.NextFunction) => {

@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Connect Instagram — FLECT</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23000'/%3E%3Cpath d='M7 6.5H25.5L22.2 12.2H7V6.5Z' fill='%23d4ff33'/%3E%3Cpath d='M7 14.8H19.6L16.8 19.8H7V14.8Z' fill='%23ffffff'/%3E%3Cpath d='M7 22.4H13.4L11.6 25.5H7V22.4Z' fill='%23d4ff33' fill-opacity='0.5'/%3E%3C/svg%3E" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('ig_theme');
+        var theme = (saved === 'light' || saved === 'dark')
+          ? saved
+          : (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+        document.documentElement.setAttribute('data-theme', theme);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css?v=18" />
+  <style>
+    .connect-shell {
+      position: relative;
+      z-index: 1;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 20px 24px 28px;
+    }
+    .connect-topbar {
+      width: 100%;
+      max-width: 1120px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .connect-center {
+      width: 100%;
+      max-width: 470px;
+      margin: 36px auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 20px;
+    }
+    .connect-title {
+      margin: 0;
+      font-size: clamp(1.85rem, 4vw, 2.35rem);
+      font-weight: 800;
+      line-height: 1.12;
+      letter-spacing: -0.03em;
+    }
+    .connect-sub {
+      margin: 0;
+      max-width: 420px;
+      font-size: 0.92rem;
+      line-height: 1.55;
+      color: var(--muted);
+    }
+    .connect-sub a {
+      color: var(--text);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    .connect-form {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      text-align: left;
+    }
+    .connect-label {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 6px;
+      display: block;
+    }
+    .connect-input-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 14px;
+      height: 48px;
+      border-radius: 12px;
+      border: 1.5px solid var(--border-strong);
+      background: var(--surface);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      transition: border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .connect-input-wrap:focus-within {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+    .connect-at {
+      color: var(--muted);
+      font-weight: 700;
+      font-size: 0.98rem;
+      user-select: none;
+    }
+    .connect-input-wrap input {
+      flex: 1;
+      border: 0;
+      outline: none;
+      background: transparent;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.96rem;
+      font-weight: 600;
+    }
+    .connect-input-wrap input::placeholder {
+      color: var(--muted);
+      font-weight: 500;
+    }
+    .connect-preview {
+      border-radius: 14px;
+      border: 1.5px solid rgba(34, 197, 94, 0.55);
+      background: var(--surface);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    .connect-preview.is-hidden {
+      display: none;
+    }
+    .connect-found-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--good-text);
+    }
+    .connect-acct-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .connect-avatar {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      color: var(--accent);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 0.95rem;
+      flex-shrink: 0;
+      text-transform: uppercase;
+    }
+    .connect-acct-name {
+      font-size: 0.96rem;
+      font-weight: 800;
+      color: var(--text);
+      line-height: 1.25;
+    }
+    .connect-acct-meta {
+      font-size: 0.78rem;
+      color: var(--muted);
+      line-height: 1.35;
+    }
+    .connect-cta {
+      width: 100%;
+      height: 48px;
+      border-radius: 12px;
+      border: none;
+      background: var(--accent);
+      color: #000000;
+      font-family: inherit;
+      font-size: 0.95rem;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      cursor: pointer;
+      text-decoration: none;
+      transition: transform 0.14s ease, filter 0.14s ease;
+    }
+    .connect-cta:hover {
+      filter: brightness(1.05);
+      transform: translateY(-1px);
+    }
+    .connect-cta:active {
+      transform: translateY(0);
+    }
+    .connect-help-panel {
+      width: 100%;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      padding: 12px 14px;
+      font-size: 0.8rem;
+      line-height: 1.5;
+      color: var(--text-soft);
+      text-align: left;
+    }
+    .connect-help-panel.hidden {
+      display: none;
+    }
+    .connect-footer {
+      width: 100%;
+      max-width: 720px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-align: center;
+    }
+    .connect-footer a {
+      color: var(--text-soft);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+    .connect-trust-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+      color: var(--text-soft);
+    }
+  </style>
+</head>
+<body>
+  <div class="bg-canvas" aria-hidden="true">
+    <div class="aurora-blob aurora-1"></div>
+    <div class="aurora-blob aurora-2"></div>
+    <div class="aurora-blob aurora-3"></div>
+    <div class="bg-grid"></div>
+  </div>
+
+  <div class="connect-shell">
+    <header class="connect-topbar">
+      <a href="/" class="brand dock-brand" title="Back to Home">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+            <path d="M4 3.5H20L17.2 8.8H4V3.5Z" fill="#D4FF33" />
+            <path d="M4 11.2H15L12.6 15.8H4V11.2Z" fill="#FFFFFF" />
+            <path d="M4 18.2H9.2L7.6 21H4V18.2Z" fill="#D4FF33" fill-opacity="0.5" />
+          </svg>
+        </div>
+        <span class="brand-name dock-wordmark">FLECT</span>
+      </a>
+
+      <div class="row" style="gap:10px;">
+        <a href="/dashboard" class="btn-ghost btn-sm" style="text-decoration:none;">Dashboard</a>
+        <button id="themeToggleBtn" type="button" class="theme-toggle" title="Switch Light / Dark theme" aria-label="Toggle Light and Dark theme">
+          <span class="theme-toggle-thumb"></span>
+          <span class="theme-icon-slot moon">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          </span>
+          <span class="theme-icon-slot sun">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+          </span>
+        </button>
+      </div>
+    </header>
+
+    <main class="connect-center">
+      <h1 class="connect-title">Connect your Creator or Business Instagram</h1>
+      <p class="connect-sub">
+        We&rsquo;ll connect through Meta official login &mdash; make sure you are logged in to a Creator or Business account in this browser.
+        <a href="#help" id="toggleHelpLink">Need Help?</a>
+      </p>
+
+      <div id="helpPanel" class="connect-help-panel hidden">
+        1. Open Instagram on this browser and make sure you&rsquo;re signed in to your <strong>Creator</strong> or <strong>Business</strong> account.<br />
+        2. Personal accounts must switch to Professional in Instagram &rarr; Settings &rarr; Account type.<br />
+        3. On the next screen, keep profile, comments, and messages toggled <strong>ON</strong> and click <strong>Allow</strong>.
+      </div>
+
+      <form class="connect-form" id="connectForm" action="/auth/instagram/connect" method="get">
+        <div>
+          <label class="connect-label" for="igHandleInput">Your Instagram username</label>
+          <div class="connect-input-wrap">
+            <span class="connect-at">@</span>
+            <input id="igHandleInput" type="text" placeholder="yourhandle" autocomplete="off" spellcheck="false" />
+          </div>
+        </div>
+
+        <div id="previewCard" class="connect-preview is-hidden">
+          <div class="connect-found-row">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
+            <span>Ready to connect</span>
+          </div>
+          <div class="connect-acct-row">
+            <div class="connect-avatar" id="previewAvatar">IG</div>
+            <div>
+              <div class="connect-acct-name" id="previewName">@yourhandle</div>
+              <div class="connect-acct-meta">Creator or Business &middot; Official Instagram Login</div>
+            </div>
+          </div>
+        </div>
+
+        <button type="submit" class="connect-cta" id="connectCtaBtn">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="20" x="2" y="2" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg>
+          <span id="connectCtaLabel">Sign in with Instagram</span>
+        </button>
+      </form>
+    </main>
+
+    <footer class="connect-footer">
+      <div class="connect-trust-row">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>
+        <span>Secured by Official Meta OAuth &middot; We never see your password</span>
+      </div>
+      <div>
+        Your data is handled under our <a href="/privacy">Privacy Policy</a> and <a href="/terms">Terms of Service</a>.
+      </div>
+    </footer>
+  </div>
+
+  <script src="/bg-canvas.js?v=11"></script>
+  <script>
+    (function () {
+      var input = document.getElementById('igHandleInput');
+      var preview = document.getElementById('previewCard');
+      var avatar = document.getElementById('previewAvatar');
+      var name = document.getElementById('previewName');
+      var ctaLabel = document.getElementById('connectCtaLabel');
+      var helpLink = document.getElementById('toggleHelpLink');
+      var helpPanel = document.getElementById('helpPanel');
+      var themeBtn = document.getElementById('themeToggleBtn');
+
+      function updatePreview() {
+        var clean = (input.value || '').replace(/^@+/, '').replace(/[^a-zA-Z0-9._]/g, '');
+        if (clean !== input.value) input.value = clean;
+        if (!clean) {
+          preview.classList.add('is-hidden');
+          ctaLabel.textContent = 'Sign in with Instagram';
+          return;
+        }
+        preview.classList.remove('is-hidden');
+        avatar.textContent = clean.slice(0, 2).toUpperCase();
+        name.textContent = '@' + clean;
+        ctaLabel.textContent = 'Sign in as @' + clean;
+      }
+
+      input.addEventListener('input', updatePreview);
+
+      helpLink.addEventListener('click', function (e) {
+        e.preventDefault();
+        helpPanel.classList.toggle('hidden');
+      });
+
+      themeBtn.addEventListener('click', function () {
+        var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+        var next = cur === 'dark' ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', next);
+        try { localStorage.setItem('ig_theme', next); } catch (e) {}
+      });
+
+      try {
+        var qp = new URLSearchParams(window.location.search).get('username');
+        if (qp) {
+          input.value = qp;
+          updatePreview();
+        }
+      } catch (e) {}
+    })();
+  </script>
+</body>
+</html>

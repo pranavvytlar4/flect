@@ -133,10 +133,11 @@ export class InstagramApiClient {
       client_id: this.appId,
       redirect_uri: this.redirectUri,
       response_type: 'code',
-      scope: 'instagram_business_basic,instagram_business_manage_messages',
+      scope:
+        'instagram_business_basic,instagram_business_manage_messages,instagram_business_manage_comments',
       state,
     });
-    return `https://api.instagram.com/oauth/authorize?${params.toString()}`;
+    return `https://www.instagram.com/oauth/authorize?${params.toString()}`;
   }
 
   async exchangeCodeForToken(code: string): Promise<ExchangeCodeResult> {

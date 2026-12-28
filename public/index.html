@@ -40,7 +40,7 @@
       <a href="/dashboard" class="v-nav-link">
         <span class="v-nav-label">Dashboard</span>
       </a>
-      <a href="/auth/instagram/connect" class="v-nav-link">
+      <a href="/connect" class="v-nav-link">
         <span class="v-nav-label">Connect</span>
       </a>
     </nav>
@@ -96,7 +96,7 @@
           <div class="v-phase-idx">[03] &mdash; Unified Security</div>
           <h2>Official API, zero ban risk</h2>
           <p>Built on Meta Unified Login with non-expiring System-User tokens, AES-256-GCM encryption, and HMAC webhook verification.</p>
-          <a href="/auth/instagram/connect" class="btn-rotating">Connect Account &rarr;</a>
+          <a href="/connect" class="btn-rotating">Connect Account &rarr;</a>
         </div>
       </article>
     </section>
@@ -303,7 +303,7 @@
             <div>
               <h3>Multi-Tenant <span class="v-lime-accent">Unified Login</span> Control</h3>
               <p>Any Instagram Business or Creator account can connect via Meta OAuth and manage its own isolated rules, live simulator, and logs automatically.</p>
-              <a href="/auth/instagram/connect" class="btn-solid-black">Connect Account &rarr;</a>
+              <a href="/connect" class="btn-solid-black">Connect Account &rarr;</a>
             </div>
           </article>
         </div>
@@ -412,9 +412,9 @@
         <div>
           <span class="v-mono-label">Quick Launch</span>
           <h2 class="v-footer-title">Let's Get Connected</h2>
-          <form class="v-underline-form" action="/auth/instagram/connect" method="get">
+          <form class="v-underline-form" action="/connect" method="get">
             <input class="v-underline-input" type="text" placeholder="Your brand name (optional)" />
-            <input class="v-underline-input" type="text" placeholder="Instagram @username (optional)" />
+            <input class="v-underline-input" name="username" type="text" placeholder="Instagram @username (optional)" />
             <div style="padding-top:10px;display:flex;gap:12px;flex-wrap:wrap;">
               <button type="submit" class="btn-solid-black">Connect Instagram &rarr;</button>
               <a href="/dashboard" style="display:inline-flex;align-items:center;padding:12px 24px;border-radius:100px;border:1px solid #ccc;color:#000;text-decoration:none;font-size:0.92rem;font-weight:500;">Open Dashboard</a>

@@ -243,7 +243,8 @@ describe('multi-tenant OAuth, webhooks, and admin API integration', () => {
     assert.equal(connectRes.status, 200);
     const { url: authUrl } = (await connectRes.json()) as { url: string };
     const parsedAuth = new URL(authUrl);
-    assert.equal(parsedAuth.origin + parsedAuth.pathname, 'https://api.instagram.com/oauth/authorize');
+    assert.equal(parsedAuth.origin + parsedAuth.pathname, 'https://www.instagram.com/oauth/authorize');
+    assert.ok((parsedAuth.searchParams.get('scope') || '').includes('instagram_business_manage_comments'));
     const state = parsedAuth.searchParams.get('state')!;
     assert.ok(state);
 

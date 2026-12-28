@@ -324,7 +324,7 @@ function renderOverview() {
         ? 'No Instagram account connected yet.'
         : 'Sign in above to view your account, rules, and live activity.';
     acctActions.innerHTML = state.authenticated
-      ? `<a href="/auth/instagram/connect" class="btn btn-primary">+ Connect Instagram</a>`
+      ? `<a href="/connect" class="btn btn-primary">+ Connect Instagram</a>`
       : '';
     logsPrev.innerHTML = `<div class="home-empty-fill"><div class="empty-state">No messages yet. Connect an account and send a DM to test.</div></div>`;
     return;
@@ -992,7 +992,7 @@ const COMMANDS = [
   { label: 'Go to Settings & API', hint: 'View', action: () => switchView('settings') },
   { label: 'Create New Auto-Reply Rule', hint: 'Action', action: () => { switchView('rules'); openRuleModal(null); } },
   { label: 'Toggle Light / Dark Theme', hint: 'Theme', action: () => { const n = getTheme() === 'dark' ? 'light' : 'dark'; setTheme(n); toast(`Switched to ${n} theme.`); } },
-  { label: 'Connect Instagram Account', hint: 'OAuth', action: () => { window.location.href = '/auth/instagram/connect'; } },
+  { label: 'Connect Instagram Account', hint: 'OAuth', action: () => { window.location.href = '/connect'; } },
   { label: 'Connect YouTube Channel', hint: 'OAuth', action: () => { window.location.href = '/auth/youtube/connect'; } },
 ];
 
