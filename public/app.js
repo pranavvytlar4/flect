@@ -1,6 +1,7 @@
 const VIEW_TITLES = {
   overview: 'Home',
-  rules: 'Rules',
+  rules: 'Automations',
+  templates: 'Templates',
   content: 'My Content',
   builder: 'Automation Builder',
   simulator: 'Test DM',
@@ -65,6 +66,28 @@ const RULE_TEMPLATES = {
     publicReplyText: 'Check your DMs for our plans!',
     replyText: 'Thanks for asking about pricing at @{{username}}! Here are our plans: https://example.com/pricing',
     quickReplies: [{ title: 'Book a Call', payload: 'book' }],
+  },
+  guide_drop: {
+    name: 'Free Guide / PDF Drop',
+    matchType: 'contains',
+    keywords: 'guide, pdf, free, checklist',
+    priority: 16,
+    channels: ['comment'],
+    publicReplyText: 'Sent the guide to your DMs!',
+    replyText: 'Hey {{username}}! Here is your free guide: https://example.com/guide',
+    quickReplies: [],
+  },
+  giveaway_follow: {
+    name: 'Follower-Only Drop',
+    matchType: 'contains',
+    keywords: 'win, drop, join, enter',
+    priority: 14,
+    channels: ['comment'],
+    publicReplyText: 'Check your DMs to unlock it!',
+    replyText: 'You are in, {{username}}! Here is your exclusive link: https://example.com/reward',
+    requireFollow: true,
+    followPromptText: 'Hey {{username}}! Follow us first, then tap below to unlock your link.',
+    quickReplies: [],
   },
 };
 
@@ -2170,7 +2193,7 @@ document.getElementById('triggerPickerModal')?.addEventListener('click', (e) => 
 });
 document.getElementById('pickerBrowseTemplatesBtn')?.addEventListener('click', () => {
   closeTriggerPicker();
-  switchView('rules');
+  switchView('templates');
 });
 document.querySelectorAll('[data-start-mode]').forEach((btn) => {
   btn.addEventListener('click', () => {

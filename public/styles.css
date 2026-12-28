@@ -1188,6 +1188,30 @@ button:disabled {
   transform: translateX(2px);
 }
 
+.tpl-page-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 1080px) { .tpl-page-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px)  { .tpl-page-grid { grid-template-columns: 1fr; } }
+
+.tpl-preview-box {
+  font-size: 0.72rem;
+  color: var(--muted);
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: var(--surface-hover);
+  width: fit-content;
+  max-width: 100%;
+}
+
+.tpl-preview-box code {
+  color: var(--accent);
+  font-weight: 600;
+}
+
 .stack { display: grid; gap: 11px; }
 .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .muted { color: var(--muted); font-size: 0.83rem; }

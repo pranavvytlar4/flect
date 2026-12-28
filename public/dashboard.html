@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=38" />
+  <link rel="stylesheet" href="/styles.css?v=39" />
 </head>
 <body>
   <div class="bg-canvas" aria-hidden="true">
@@ -159,7 +159,7 @@
           <span>Automations</span>
           <span class="nav-count" id="navRulesCount">0</span>
         </button>
-        <button type="button" class="cf-sb-link" data-jump-templates="true" data-only="ig">
+        <button type="button" class="cf-sb-link" data-view="templates" data-only="ig">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg>
           <span>Templates</span>
         </button>
@@ -281,6 +281,95 @@
           </div>
         </div>
       </section>
+
+        <!-- VIEW: TEMPLATES (dedicated page!) -->
+        <section id="view-templates" class="view-panel hidden stack" style="gap:16px;">
+          <article class="bento-card stack" style="gap:18px;">
+            <div class="settings-section-head">
+              <h2 class="settings-title">Ready-to-Use Templates</h2>
+              <p class="settings-desc">Pick a template below to prefill your Instagram automation in one click.</p>
+            </div>
+            <div class="tpl-page-grid">
+              <button type="button" class="template-tile" data-template="welcome">
+                <div class="tpl-head">
+                  <span class="tpl-icon is-indigo" aria-hidden="true">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>
+                  </span>
+                  <span class="tpl-tag">DM</span>
+                </div>
+                <strong class="tpl-title">Welcome Menu</strong>
+                <span class="tpl-desc">Greets anyone who DMs &ldquo;hi&rdquo;, &ldquo;hello&rdquo;, or &ldquo;help&rdquo; with quick reply buttons.</span>
+                <span class="tpl-preview-box">Keywords: <code>hi, hello, hey</code></span>
+                <span class="tpl-cta">Use template &rarr;</span>
+              </button>
+
+              <button type="button" class="template-tile" data-template="comment_link">
+                <div class="tpl-head">
+                  <span class="tpl-icon is-teal" aria-hidden="true">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                  </span>
+                  <span class="tpl-tag">Comment</span>
+                </div>
+                <strong class="tpl-title">Comment &rarr; DM Link</strong>
+                <span class="tpl-desc">Leaves a public comment reply and instantly sends your link in DMs.</span>
+                <span class="tpl-preview-box">Keywords: <code>link, send, info</code></span>
+                <span class="tpl-cta">Use template &rarr;</span>
+              </button>
+
+              <button type="button" class="template-tile" data-template="story_mention">
+                <div class="tpl-head">
+                  <span class="tpl-icon is-pink" aria-hidden="true">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3Z"/></svg>
+                  </span>
+                  <span class="tpl-tag">Story</span>
+                </div>
+                <strong class="tpl-title">Story Mention Thanks</strong>
+                <span class="tpl-desc">Automatically thanks followers whenever they tag you in their Story.</span>
+                <span class="tpl-preview-box">Trigger: <code>Story Mention</code></span>
+                <span class="tpl-cta">Use template &rarr;</span>
+              </button>
+
+              <button type="button" class="template-tile" data-template="pricing">
+                <div class="tpl-head">
+                  <span class="tpl-icon is-amber" aria-hidden="true">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2H2v10l9.29 9.29c.94.94 2.48.94 3.42 0l6.58-6.58c.94-.94.94-2.48 0-3.42L12 2Z"/><path d="M7 7h.01"/></svg>
+                  </span>
+                  <span class="tpl-tag">Keyword</span>
+                </div>
+                <strong class="tpl-title">Pricing &amp; Plans</strong>
+                <span class="tpl-desc">Answers price, cost, and rates questions automatically on DMs &amp; comments.</span>
+                <span class="tpl-preview-box">Keywords: <code>price, cost, plans</code></span>
+                <span class="tpl-cta">Use template &rarr;</span>
+              </button>
+
+              <button type="button" class="template-tile" data-template="guide_drop">
+                <div class="tpl-head">
+                  <span class="tpl-icon is-indigo" aria-hidden="true">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+                  </span>
+                  <span class="tpl-tag">Comment</span>
+                </div>
+                <strong class="tpl-title">Free Guide / PDF Drop</strong>
+                <span class="tpl-desc">Send a free resource, checklist, or guide whenever someone comments &ldquo;GUIDE&rdquo;.</span>
+                <span class="tpl-preview-box">Keywords: <code>guide, pdf, free</code></span>
+                <span class="tpl-cta">Use template &rarr;</span>
+              </button>
+
+              <button type="button" class="template-tile" data-template="giveaway_follow">
+                <div class="tpl-head">
+                  <span class="tpl-icon is-teal" aria-hidden="true">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                  </span>
+                  <span class="tpl-tag">Follow Gate</span>
+                </div>
+                <strong class="tpl-title">Follower-Only Drop</strong>
+                <span class="tpl-desc">Checks if the commenter follows you before unlocking your link or reward.</span>
+                <span class="tpl-preview-box">Keywords: <code>win, drop, join</code></span>
+                <span class="tpl-cta">Use template &rarr;</span>
+              </button>
+            </div>
+          </article>
+        </section>
 
         <!-- VIEW: RULES -->
         <section id="view-rules" class="view-panel hidden stack" style="gap:16px;">
@@ -1147,7 +1236,7 @@
 
   <script src="/bg-canvas.js?v=14"></script>
   <script src="/custom-select.js?v=1"></script>
-  <script src="/app.js?v=37"></script>
+  <script src="/app.js?v=38"></script>
   <script src="/no-copy.js?v=1"></script>
 </body>
 </html>
