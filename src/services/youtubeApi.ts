@@ -17,6 +17,14 @@ export interface YouTubeChannelProfile {
   handle: string | null;
 }
 
+export interface YouTubePublicSummary {
+  title: string;
+  handle: string | null;
+  thumbnailUrl: string | null;
+  subscriberCount: number | null;
+  videoCount: number | null;
+}
+
 export interface YouTubeCommentItem {
   commentId: string;
   videoId: string | null;
@@ -149,6 +157,60 @@ export class YouTubeApiClient {
       channelId: ch.id,
       title: ch.snippet?.title || ch.id,
       handle: ch.snippet?.customUrl ?? null,
+    };
+  }
+
+  async getPublicChannelSummary(
+    accessToken: string,
+    rawHandleOrId: string
+  ): Promise<YouTubePublicSummary | null> {
+    const clean = rawHandleOrId.trim().replace(/^@+/, '');
+    if (!clean) return null;
+    const isChannelId = /^UC[a-zA-Z0-9_-]{20,}$/.test(clean);
+    const param = isChannelId
+      ? `id=${encodeURIComponent(clean)}`
+      : `forHandle=${encodeURIComponent(`@${clean}`)}`;
+
+    const data = await this.requestJson<{
+      items?: Array<{
+        snippet?: {
+          title?: string;
+          customUrl?: string;
+          thumbnails?: {
+            medium?: { url?: string };
+            high?: { url?: string };
+            default?: { url?: string };
+          };
+        };
+        statistics?: {
+          subscriberCount?: string;
+          hiddenSubscriberCount?: boolean;
+          videoCount?: string;
+        };
+      }>;
+    }>(`https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&${param}`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+
+    const ch = data.items?.[0];
+    if (!ch?.snippet?.title) return null;
+    const thumb =
+      ch.snippet.thumbnails?.medium?.url ||
+      ch.snippet.thumbnails?.high?.url ||
+      ch.snippet.thumbnails?.default?.url ||
+      null;
+    const subsRaw = ch.statistics?.hiddenSubscriberCount
+      ? NaN
+      : Number(ch.statistics?.subscriberCount);
+    const vidsRaw = Number(ch.statistics?.videoCount);
+
+    return {
+      title: ch.snippet.title,
+      handle: ch.snippet.customUrl ?? `@${clean}`,
+      thumbnailUrl: thumb,
+      subscriberCount: Number.isFinite(subsRaw) ? subsRaw : null,
+      videoCount: Number.isFinite(vidsRaw) ? vidsRaw : null,
     };
   }
 

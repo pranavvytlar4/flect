@@ -1011,7 +1011,7 @@ const COMMANDS = [
   { label: 'Switch Platform (Instagram / YouTube)', hint: 'Platform', action: () => showPlatformGate() },
   { label: 'Toggle Light / Dark Theme', hint: 'Theme', action: () => { const n = getTheme() === 'dark' ? 'light' : 'dark'; setTheme(n); toast(`Switched to ${n} theme.`); } },
   { label: 'Connect Instagram Account', hint: 'OAuth', only: 'ig', action: () => { window.location.href = '/connect'; } },
-  { label: 'Connect YouTube Channel', hint: 'OAuth', only: 'yt', action: () => { window.location.href = '/auth/youtube/connect'; } },
+  { label: 'Connect YouTube Channel', hint: 'OAuth', only: 'yt', action: () => { window.location.href = '/connect-youtube'; } },
 ];
 
 function renderCommands(filter = '') {

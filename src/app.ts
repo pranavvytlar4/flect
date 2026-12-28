@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { AppConfig } from './config';
 import { parseCookies, parseEncryptionKey, verifySessionToken } from './crypto';
 import { getValidAccountToken } from './services/tokenRefresher';
+import { getValidYouTubeToken } from './services/youtubePoller';
 import { createStore, type AutomationStore } from './db';
 import { createApiRouter } from './routes/api';
 import { createAuthRouter } from './routes/auth';
@@ -178,6 +179,101 @@ export function createApp(options: {
     }
   });
 
+  // Public YouTube channel preview (official YouTube Data API v3; cached 5 min)
+  const ytLookupCache = new Map<string, { expiresAt: number; payload: Record<string, unknown> }>();
+  app.get('/api/public/yt-lookup', async (req: Request, res: Response) => {
+    const rawHandle = typeof req.query.handle === 'string' ? req.query.handle : '';
+    const clean = rawHandle.trim().replace(/^@+/, '');
+    if (!/^[a-zA-Z0-9._-]{2,60}$/.test(clean)) {
+      res.status(400).json({ found: false, error: 'Invalid YouTube handle.' });
+      return;
+    }
+
+    const cacheKey = clean.toLowerCase();
+    const cached = ytLookupCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      res.json(cached.payload);
+      return;
+    }
+
+    try {
+      const channels = await store.listYouTubeChannels();
+      const lookupCh =
+        channels.find((c) => (c.handle || '').replace(/^@+/, '').toLowerCase() === cacheKey) ||
+        channels.find((c) => c.isActive) ||
+        channels[0];
+      if (!lookupCh) {
+        res.json({ found: false });
+        return;
+      }
+
+      const accessToken = await getValidYouTubeToken({
+        channel: lookupCh,
+        store,
+        ytApi,
+        encryptionKey,
+        now: Date.now(),
+      });
+
+      const summary = await ytApi.getPublicChannelSummary(accessToken, clean);
+      const payload = summary ? { found: true, channel: summary } : { found: false };
+      if (ytLookupCache.size > 300) ytLookupCache.clear();
+      ytLookupCache.set(cacheKey, { expiresAt: Date.now() + 5 * 60 * 1000, payload });
+      res.json(payload);
+    } catch {
+      res.json({ found: false });
+    }
+  });
+
+  // Suggested YouTube channels strictly scoped to the caller's own yt_session cookie
+  app.get('/api/public/yt-suggested', async (req: Request, res: Response) => {
+    try {
+      const cookies = parseCookies(req.headers.cookie);
+      const session = verifySessionToken(cookies.yt_session ?? '', config.oauthStateSecret);
+      if (!session || session.accountIds.length === 0) {
+        res.json({ channels: [] });
+        return;
+      }
+      const allowed = new Set(session.accountIds);
+      const all = await store.listYouTubeChannels();
+      const mine = all.filter((c) => allowed.has(c.id)).slice(0, 5);
+      const out = await Promise.all(
+        mine.map(async (ch) => {
+          try {
+            const accessToken = await getValidYouTubeToken({
+              channel: ch,
+              store,
+              ytApi,
+              encryptionKey,
+              now: Date.now(),
+            });
+            const summary = await ytApi.getPublicChannelSummary(accessToken, ch.handle || ch.channelId);
+            return (
+              summary ?? {
+                title: ch.title,
+                handle: ch.handle,
+                thumbnailUrl: null,
+                subscriberCount: null,
+                videoCount: null,
+              }
+            );
+          } catch {
+            return {
+              title: ch.title,
+              handle: ch.handle,
+              thumbnailUrl: null,
+              subscriberCount: null,
+              videoCount: null,
+            };
+          }
+        })
+      );
+      res.json({ channels: out });
+    } catch {
+      res.json({ channels: [] });
+    }
+  });
+
   app.use('/api/youtube', createYouTubeApiRouter({ config, store, ytApi, encryptionKey }));
   app.use('/api', createApiRouter({ config, store, igApi, encryptionKey }));
 
@@ -187,6 +283,9 @@ export function createApp(options: {
   });
   app.get('/connect', (_req: Request, res: Response) => {
     res.sendFile(path.join(publicDir, 'connect.html'));
+  });
+  app.get('/connect-youtube', (_req: Request, res: Response) => {
+    res.sendFile(path.join(publicDir, 'connect-youtube.html'));
   });
   app.use(express.static(publicDir));
 

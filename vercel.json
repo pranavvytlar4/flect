@@ -17,6 +17,7 @@
   "rewrites": [
     { "source": "/dashboard", "destination": "/dashboard.html" },
     { "source": "/connect", "destination": "/connect.html" },
+    { "source": "/connect-youtube", "destination": "/connect-youtube.html" },
     { "source": "/health", "destination": "/api/index" },
     { "source": "/privacy", "destination": "/api/index" },
     { "source": "/terms", "destination": "/api/index" },

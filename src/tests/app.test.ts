@@ -1327,4 +1327,69 @@ describe('multi-tenant OAuth, webhooks, and admin API integration', () => {
       await store.close();
     }
   });
+
+  it('returns public YouTube channel previews via YouTube Data API v3 and protects session suggestions', async () => {
+    const config = makeTestConfig({ googleClientId: 'g_cid', googleClientSecret: 'g_sec' });
+    const fakeFetch: typeof fetch = async (input) => {
+      const url = decodeURIComponent(String(input));
+      if (url.includes('forHandle=@pranavgaming26')) {
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                snippet: {
+                  title: 'Pranav Gaming',
+                  customUrl: '@pranavgaming26',
+                  thumbnails: { medium: { url: 'https://yt3.ggpht.com/avatar.jpg' } },
+                },
+                statistics: { subscriberCount: '1250', videoCount: '48' },
+              },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify({ items: [] }), { status: 200 });
+    };
+
+    const { app, store, encryptionKey } = createApp({ config, fetchImpl: fakeFetch });
+    await store.init();
+    const server = app.listen(0);
+    await new Promise<void>((resolve) => server.once('listening', resolve));
+    const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+    try {
+      await store.upsertYouTubeChannel({
+        channelId: 'UChyuK72Gy0Sq_VfnlD8Fc_A',
+        title: 'Pranav Gaming',
+        handle: '@pranavgaming26',
+        accessTokenEnc: encryptToken('yt_tok_1', encryptionKey),
+        tokenExpiresAt: Date.now() + 3600_000,
+      });
+
+      const badRes = await fetch(`${baseUrl}/api/public/yt-lookup?handle=bad%20handle!`);
+      assert.equal(badRes.status, 400);
+
+      const okRes = await fetch(`${baseUrl}/api/public/yt-lookup?handle=pranavgaming26`);
+      assert.equal(okRes.status, 200);
+      const okData = (await okRes.json()) as {
+        found: boolean;
+        channel: { title: string; handle: string; thumbnailUrl: string; subscriberCount: number; videoCount: number };
+      };
+      assert.equal(okData.found, true);
+      assert.equal(okData.channel.title, 'Pranav Gaming');
+      assert.equal(okData.channel.handle, '@pranavgaming26');
+      assert.equal(okData.channel.thumbnailUrl, 'https://yt3.ggpht.com/avatar.jpg');
+      assert.equal(okData.channel.subscriberCount, 1250);
+      assert.equal(okData.channel.videoCount, 48);
+
+      const sugRes = await fetch(`${baseUrl}/api/public/yt-suggested`);
+      assert.equal(sugRes.status, 200);
+      const sugData = (await sugRes.json()) as { channels: unknown[] };
+      assert.equal(sugData.channels.length, 0);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await store.close();
+    }
+  });
 });
