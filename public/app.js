@@ -1243,7 +1243,7 @@ async function loadYouTube() {
         'Add <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code> in Vercel Environment Variables to enable Google OAuth for YouTube comments.';
     } else {
       statusEl.textContent =
-        'YouTube Data API v3 is configured. Comments are checked automatically every 15 minutes on Vercel—or click Poll Now anytime.';
+        'YouTube Data API v3 is connected. Comments are checked and replied to automatically every 15 minutes in the background—no manual button needed.';
     }
 
     if (res.channels.length === 0) {
@@ -1316,7 +1316,7 @@ async function loadYouTube() {
               </div>`
             )
             .join('')
-        : `<div class="empty-state">No YouTube comment activity yet. Click <strong>Poll Now</strong> to fetch recent comments.</div>`;
+        : `<div class="empty-state">No YouTube comment activity yet. New comments are checked automatically in the background.</div>`;
 
       cards.push(`<article class="bento-card stack" style="gap:16px;">
         <div class="row" style="justify-content:space-between;">
@@ -1324,16 +1324,16 @@ async function loadYouTube() {
             <div class="row" style="gap:8px;">
               <strong style="font-size:1.05rem;">${esc(ch.title)}</strong>
               <span class="badge yt-badge">YouTube</span>
+              ${ch.isActive ? '<span class="badge good"><span class="pulse-dot"></span>Auto-checking</span>' : '<span class="badge warn">Paused</span>'}
               ${ch.handle ? `<span class="muted">${esc(ch.handle)}</span>` : ''}
             </div>
-            <div class="muted" style="margin-top:3px;">Last checked: ${esc(lastPolled)}</div>
+            <div class="muted" style="margin-top:3px;">Last checked: ${esc(lastPolled)} &middot; Runs automatically every 15 min (and live while open)</div>
           </div>
           <div class="row" style="gap:8px;">
             <label class="switch" title="Pause or resume YouTube replies">
               <input type="checkbox" data-yt-toggle-ch="${esc(ch.id)}" ${ch.isActive ? 'checked' : ''} />
               <span class="switch-track"><span class="switch-thumb"></span></span>
             </label>
-            <button type="button" class="btn-primary btn-sm" data-yt-poll="${esc(ch.id)}">Poll Now</button>
             <button type="button" class="btn-danger btn-sm" data-yt-disconnect="${esc(ch.id)}">Disconnect</button>
           </div>
         </div>
@@ -1397,24 +1397,12 @@ async function loadYouTube() {
           body: JSON.stringify({ isActive: inp.checked }),
         });
         toast(`YouTube automation ${inp.checked ? 'enabled' : 'paused'}.`);
+        await loadYouTube();
       });
     });
 
-    contentEl.querySelectorAll('[data-yt-poll]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        btn.disabled = true;
-        btn.textContent = 'Polling...';
-        try {
-          const r = await api(`/api/youtube/channels/${encodeURIComponent(btn.dataset.ytPoll)}/poll`, { method: 'POST' });
-          toast(`Checked ${r.result.checked} comment(s), replied to ${r.result.replied}.`);
-          await loadYouTube();
-        } catch (err) {
-          toast(err.message, 'bad');
-          btn.disabled = false;
-          btn.textContent = 'Poll Now';
-        }
-      });
-    });
+    // Save active channel IDs for silent background auto-sync while tab is open
+    state.ytActiveChannelIds = res.channels.filter((c) => c.isActive).map((c) => c.id);
 
     contentEl.querySelectorAll('[data-yt-disconnect]').forEach((btn) => {
       btn.addEventListener('click', async () => {
@@ -1548,5 +1536,32 @@ async function loadYouTube() {
     toast(err.message, 'bad');
   }
 }
+
+// Silent background auto-check every 60s while the YouTube tab is open & visible
+let ytAutoPollInFlight = false;
+setInterval(async () => {
+  if (ytAutoPollInFlight || document.hidden || !state.authenticated || state.activeView !== 'youtube') return;
+  const ids = state.ytActiveChannelIds || [];
+  if (ids.length === 0) return;
+  ytAutoPollInFlight = true;
+  let anyChanged = false;
+  try {
+    for (const id of ids) {
+      try {
+        const r = await api(`/api/youtube/channels/${encodeURIComponent(id)}/poll`, { method: 'POST' });
+        if (r.result && (r.result.replied > 0 || r.result.skippedNoMatch > 0 || r.result.errors > 0)) {
+          anyChanged = true;
+        }
+      } catch {
+        // Silent retry on next tick
+      }
+    }
+    if (anyChanged && state.activeView === 'youtube') {
+      void loadYouTube();
+    }
+  } finally {
+    ytAutoPollInFlight = false;
+  }
+}, 60_000);
 
 void loadDashboard(true);
