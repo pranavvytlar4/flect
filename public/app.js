@@ -2,6 +2,7 @@ const VIEW_TITLES = {
   overview: 'Home',
   rules: 'Rules',
   content: 'My Content',
+  builder: 'Automation Builder',
   simulator: 'Test DM',
   logs: 'Logs',
   analytics: 'Analytics',
@@ -186,7 +187,7 @@ function switchView(view) {
   document.getElementById('viewTitle').textContent = VIEW_TITLES[view];
   const stageHeader = document.getElementById('stageHeader');
   if (stageHeader) {
-    stageHeader.classList.toggle('hidden', view === 'overview');
+    stageHeader.classList.toggle('hidden', view === 'overview' || view === 'builder');
   }
   document.querySelectorAll('[data-view]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.view === view);
@@ -194,8 +195,8 @@ function switchView(view) {
   document.querySelectorAll('.view-panel').forEach((panel) => {
     panel.classList.toggle('hidden', panel.id !== `view-${view}`);
   });
-  if (view === 'content' && state.authenticated && typeof window.loadContentHub === 'function') {
-    void window.loadContentHub(false);
+  if (view === 'content' && state.authenticated) {
+    void loadContentView(false);
   }
   if (view === 'analytics' && state.authenticated) {
     void loadAnalytics(state.analyticsDays || 14);
@@ -367,14 +368,7 @@ function renderOverview() {
     <button type="button" class="btn-primary" id="ovAddRuleBtn">+ New Rule</button>
   `;
   document.getElementById('ovTestBtn').onclick = () => switchView('simulator');
-  document.getElementById('ovAddRuleBtn').onclick = () => {
-    if (typeof window.openTriggerChooser === 'function') {
-      window.openTriggerChooser();
-    } else {
-      switchView('rules');
-      openRuleModal(null);
-    }
-  };
+  document.getElementById('ovAddRuleBtn').onclick = () => openTriggerPicker();
 
   if (state.logs.length === 0) {
     logsPrev.innerHTML = `<div class="home-empty-fill"><div class="empty-state">No messages yet — send <code>hi</code> to @${esc(acc.username)} on Instagram to test.</div></div>`;
@@ -483,10 +477,13 @@ function renderRules() {
   el.querySelectorAll('[data-edit-rule]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const rule = state.rules.find((r) => r.id === btn.dataset.editRule);
-      if (rule && typeof window.openFlowBuilder === 'function') {
-        void window.openFlowBuilder({ existing: rule });
-      } else if (rule) {
-        openRuleModal(rule);
+      if (rule) {
+        const mode = rule.channels?.includes('comment')
+          ? 'comment'
+          : rule.channels?.includes('mention')
+            ? 'mention'
+            : 'dm';
+        openBuilder(mode, rule);
       }
     });
   });
@@ -1002,8 +999,7 @@ const COMMANDS = [
   { label: 'Go to Analytics', hint: 'View', action: () => switchView('analytics') },
   { label: 'Go to YouTube Comments', hint: 'View', action: () => switchView('youtube') },
   { label: 'Go to Settings & API', hint: 'View', action: () => switchView('settings') },
-  { label: 'Go to My Content (Reels & Stories)', hint: 'View', action: () => switchView('content') },
-  { label: 'Create New Automation', hint: 'Action', action: () => { if (window.openTriggerChooser) window.openTriggerChooser(); else { switchView('rules'); openRuleModal(null); } } },
+  { label: 'Create New Auto-Reply Rule', hint: 'Action', action: () => { switchView('rules'); openRuleModal(null); } },
   { label: 'Toggle Light / Dark Theme', hint: 'Theme', action: () => { const n = getTheme() === 'dark' ? 'light' : 'dark'; setTheme(n); toast(`Switched to ${n} theme.`); } },
   { label: 'Connect Instagram Account', hint: 'OAuth', action: () => { window.location.href = '/connect'; } },
   { label: 'Connect YouTube Channel', hint: 'OAuth', action: () => { window.location.href = '/auth/youtube/connect'; } },
@@ -1049,19 +1045,9 @@ document.querySelectorAll('[data-qa]').forEach((btn) => {
   btn.addEventListener('click', () => {
     const act = btn.dataset.qa;
     if (act === 'new-rule') {
-      if (typeof window.openTriggerChooser === 'function') {
-        window.openTriggerChooser();
-      } else {
-        switchView('rules');
-        openRuleModal(null);
-      }
+      openTriggerPicker();
     } else if (act === 'comment-dm') {
-      if (typeof window.openFlowBuilder === 'function') {
-        void window.openFlowBuilder({ mode: 'comment' });
-      } else {
-        switchView('rules');
-        openRuleModal(null, RULE_TEMPLATES.comment_link);
-      }
+      openBuilder('comment', null, { template: 'comment_link' });
     } else if (act === 'analytics') {
       switchView('analytics');
     } else if (act === 'youtube') {
@@ -1117,13 +1103,7 @@ document.querySelectorAll('[data-template]').forEach((btn) => {
   });
 });
 
-document.getElementById('openNewRuleBtn').addEventListener('click', () => {
-  if (typeof window.openTriggerChooser === 'function') {
-    window.openTriggerChooser();
-  } else {
-    openRuleModal(null);
-  }
-});
+document.getElementById('openNewRuleBtn').addEventListener('click', () => openTriggerPicker());
 document.getElementById('closeRuleModalBtn').addEventListener('click', closeRuleModal);
 document.getElementById('cancelRuleModalBtn').addEventListener('click', closeRuleModal);
 document.getElementById('addQuickReplyRowBtn').addEventListener('click', () => addQuickReplyRow());
@@ -1239,6 +1219,7 @@ document.addEventListener('keydown', (e) => {
   } else if (e.key === 'Escape') {
     closeCmdModal();
     closeRuleModal();
+    closeTriggerPicker();
   }
 });
 
@@ -1503,7 +1484,8 @@ async function loadYouTube() {
               <button type="button" class="btn-ghost btn-sm" data-yt-refresh-vids="${esc(ch.id)}">Refresh</button>
             </div>
             <div class="tabs media-picker-tabs" data-yt-filter-tabs="${esc(ch.id)}">
-              <button type="button" class="tab-btn active" data-yt-cat="video">Videos</button>
+              <button type="button" class="tab-btn active" data-yt-cat="all">All</button>
+              <button type="button" class="tab-btn" data-yt-cat="video">Videos</button>
               <button type="button" class="tab-btn" data-yt-cat="short">Shorts</button>
               <button type="button" class="tab-btn" data-yt-cat="live">Lives</button>
             </div>
@@ -1610,25 +1592,16 @@ async function loadYouTube() {
       };
       const allItems = [...grouped.videos, ...grouped.shorts, ...grouped.lives];
       const warning = cached?.warning || null;
-      if (!ytActiveCat[chId]) {
-        ytActiveCat[chId] =
-          grouped.videos.length > 0
-            ? 'video'
-            : grouped.shorts.length > 0
-              ? 'short'
-              : grouped.lives.length > 0
-                ? 'live'
-                : 'video';
-      }
-      const activeCat = ytActiveCat[chId];
+      const activeCat = ytActiveCat[chId] || 'all';
 
       if (tabsEl) {
         const counts = {
+          all: allItems.length,
           video: grouped.videos.length,
           short: grouped.shorts.length,
           live: grouped.lives.length,
         };
-        const labels = { video: 'Videos', short: 'Shorts', live: 'Lives' };
+        const labels = { all: 'All', video: 'Videos', short: 'Shorts', live: 'Lives' };
         tabsEl.querySelectorAll('[data-yt-cat]').forEach((t) => {
           const cat = t.dataset.ytCat;
           t.textContent = `${labels[cat]} (${counts[cat]})`;
@@ -1637,11 +1610,13 @@ async function loadYouTube() {
       }
 
       const items =
-        activeCat === 'short'
-          ? grouped.shorts
-          : activeCat === 'live'
-            ? grouped.lives
-            : grouped.videos;
+        activeCat === 'video'
+          ? grouped.videos
+          : activeCat === 'short'
+            ? grouped.shorts
+            : activeCat === 'live'
+              ? grouped.lives
+              : allItems;
 
       box.classList.toggle('is-shorts', activeCat === 'short');
 
@@ -1786,5 +1761,592 @@ setInterval(async () => {
     ytAutoPollInFlight = false;
   }
 }, 60_000);
+
+/* ============================================================
+   CreatorFlow-style Trigger Picker, My Content & Split Builder
+   ============================================================ */
+function openTriggerPicker() {
+  if (!state.selectedAccountId) {
+    toast('Connect or select an Instagram account first.', 'bad');
+    return;
+  }
+  document.getElementById('triggerPickerModal')?.classList.remove('hidden');
+}
+
+function closeTriggerPicker() {
+  document.getElementById('triggerPickerModal')?.classList.add('hidden');
+}
+
+document.getElementById('openTriggerPickerBtn')?.addEventListener('click', openTriggerPicker);
+document.getElementById('closeTriggerPickerBtn')?.addEventListener('click', closeTriggerPicker);
+document.getElementById('triggerPickerModal')?.addEventListener('click', (e) => {
+  if (e.target.id === 'triggerPickerModal') closeTriggerPicker();
+});
+document.getElementById('pickerBrowseTemplatesBtn')?.addEventListener('click', () => {
+  closeTriggerPicker();
+  switchView('rules');
+});
+document.querySelectorAll('[data-start-mode]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    closeTriggerPicker();
+    openBuilder(btn.dataset.startMode, null);
+  });
+});
+
+/* My Content View (Posts & Reels + Stories) */
+function renderContentView(items, warning) {
+  const carousel = document.getElementById('contentCarousel');
+  const tableWrap = document.getElementById('contentTableWrap');
+  if (!carousel || !tableWrap) return;
+
+  const handle = state.selectedAccount?.username || 'account';
+  const av = handle.slice(0, 2).toUpperCase();
+
+  if (!items || items.length === 0) {
+    const msg = warning
+      ? `Could not load Instagram content (${esc(warning)}).`
+      : 'No Instagram posts or Reels found yet.';
+    carousel.innerHTML = `<div class="empty-state" style="width:100%;">${msg}</div>`;
+    tableWrap.innerHTML = `<div style="padding:18px;"><div class="empty-state">${msg}</div></div>`;
+    return;
+  }
+
+  carousel.innerHTML = items
+    .map((m) => {
+      const cap = (m.caption || '').trim() || `Post ${m.id.slice(-6)}`;
+      const isAuto = state.rules.some((r) => r.isActive && r.targetMediaId === m.id);
+      const dateStr = m.timestamp ? formatRelativeTime(Date.parse(m.timestamp)) : '';
+      const thumb = m.thumbnailUrl
+        ? `<img src="${esc(m.thumbnailUrl)}" alt="${esc(cap.slice(0, 40))}" loading="lazy" />`
+        : '';
+      return `<div class="cf-post-card">
+        <div class="cf-post-head">
+          <span class="cf-ig-mini-av">${esc(av)}</span>
+          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(handle)}</span>
+        </div>
+        <div class="cf-post-thumb">${thumb}</div>
+        <div class="cf-post-body">
+          <div class="row" style="gap:10px;font-size:0.86rem;color:#fff;">
+            <span>&#9825;</span><span>&#9711;</span><span>&#10148;</span><span style="margin-left:auto;">&#9734;</span>
+          </div>
+          <div class="cf-post-cap"><strong>${esc(handle)}</strong> ${esc(cap)}</div>
+          <div style="font-size:0.62rem;color:rgba(255,255,255,0.5);text-transform:uppercase;">${esc(dateStr)}</div>
+          <button type="button" class="btn-sm ${isAuto ? 'btn-primary' : ''}" data-setup-media="${esc(m.id)}" style="width:100%;margin-top:auto;">
+            ${isAuto ? 'Edit Automation' : 'Set up Automation'}
+          </button>
+        </div>
+      </div>`;
+    })
+    .join('');
+
+  tableWrap.innerHTML = `<table class="cf-table">
+    <thead>
+      <tr>
+        <th>Post</th>
+        <th>Type</th>
+        <th>Status</th>
+        <th style="text-align:right;">Action</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${items
+        .map((m) => {
+          const cap = (m.caption || '').trim() || `Post ${m.id.slice(-6)}`;
+          const isAuto = state.rules.some((r) => r.isActive && r.targetMediaId === m.id);
+          const typeLabel = m.productType === 'REELS' ? 'REEL' : m.mediaType === 'VIDEO' ? 'VIDEO' : 'POST';
+          const dateStr = m.timestamp ? formatRelativeTime(Date.parse(m.timestamp)) : '';
+          return `<tr>
+            <td>
+              <div class="row" style="gap:12px;">
+                ${m.thumbnailUrl ? `<img class="cf-row-thumb" src="${esc(m.thumbnailUrl)}" alt="" loading="lazy" />` : `<div class="cf-row-thumb"></div>`}
+                <div style="min-width:0;max-width:420px;">
+                  <div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(cap)}</div>
+                  <div class="muted" style="font-size:0.74rem;">${esc(dateStr)}</div>
+                </div>
+              </div>
+            </td>
+            <td><span class="badge">${typeLabel}</span></td>
+            <td><span class="badge ${isAuto ? 'good' : ''}">${isAuto ? 'Automated' : 'Not Automated'}</span></td>
+            <td style="text-align:right;">
+              <button type="button" class="btn-primary btn-sm" data-setup-media="${esc(m.id)}">
+                ${isAuto ? 'Edit' : 'Set up Automation'}
+              </button>
+            </td>
+          </tr>`;
+        })
+        .join('')}
+    </tbody>
+  </table>`;
+
+  const bindSetup = (root) => {
+    root.querySelectorAll('[data-setup-media]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mediaId = btn.dataset.setupMedia;
+        const existing = state.rules.find((r) => r.targetMediaId === mediaId) || null;
+        openBuilder('comment', existing, { targetMediaId: mediaId });
+      });
+    });
+  };
+  bindSetup(carousel);
+  bindSetup(tableWrap);
+}
+
+async function loadContentView(force = false) {
+  const accId = state.selectedAccountId;
+  if (!accId) {
+    renderContentView([], 'Select an Instagram account first');
+    return;
+  }
+  if (!force && state.igMediaCache[accId]) {
+    renderContentView(state.igMediaCache[accId].media, state.igMediaCache[accId].warning);
+    return;
+  }
+  try {
+    const res = await api(`/api/accounts/${encodeURIComponent(accId)}/media?limit=18`);
+    state.igMediaCache[accId] = { media: res.media || [], warning: res.warning || null };
+    renderContentView(state.igMediaCache[accId].media, state.igMediaCache[accId].warning);
+  } catch (err) {
+    renderContentView([], err.message);
+  }
+}
+
+document.querySelectorAll('#contentSubTabs .tab-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#contentSubTabs .tab-btn').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    const isPosts = btn.dataset.contentTab === 'posts';
+    document.getElementById('contentPostsPane')?.classList.toggle('hidden', !isPosts);
+    document.getElementById('contentStoriesPane')?.classList.toggle('hidden', isPosts);
+  });
+});
+document.getElementById('refreshContentBtn')?.addEventListener('click', () => void loadContentView(true));
+document.getElementById('setupStoryAutoBtn')?.addEventListener('click', () => openBuilder('mention', null));
+
+/* Split-Screen Live Phone Builder */
+let builderReturnView = 'rules';
+let builderPreviewMode = 'dm';
+
+function setBuilderPreviewMode(mode) {
+  builderPreviewMode = mode;
+  document.querySelectorAll('#builderPreviewTabs .tab-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.prevMode === mode);
+  });
+  document.getElementById('cfPrevPost')?.classList.toggle('hidden', mode !== 'post');
+  document.getElementById('cfPrevStory')?.classList.toggle('hidden', mode !== 'story');
+  document.getElementById('cfPrevDm')?.classList.toggle('hidden', mode !== 'dm');
+}
+
+document.querySelectorAll('#builderPreviewTabs .tab-btn').forEach((btn) => {
+  btn.addEventListener('click', () => setBuilderPreviewMode(btn.dataset.prevMode));
+});
+
+function addBuilderQrRow(title = '', payload = '') {
+  const box = document.getElementById('builderQrContainer');
+  if (!box) return;
+  if (box.children.length >= 13) {
+    toast('Instagram supports up to 13 buttons.', 'bad');
+    return;
+  }
+  const row = document.createElement('div');
+  row.className = 'row';
+  row.style.gap = '6px';
+  row.innerHTML = `
+    <input class="input b-qr-title" placeholder="Button label (max 20)" maxlength="20" value="${esc(title)}" style="flex:1;min-width:100px;" />
+    <input class="input b-qr-payload" placeholder="Payload / trigger" value="${esc(payload)}" style="flex:1;min-width:90px;" />
+    <button type="button" class="btn-danger btn-sm">&times;</button>
+  `;
+  row.querySelector('input.b-qr-title').addEventListener('input', updateBuilderPreview);
+  row.querySelector('button').onclick = () => {
+    row.remove();
+    updateBuilderPreview();
+  };
+  box.appendChild(row);
+  updateBuilderPreview();
+}
+
+function renderBuilderMiniPicker(items) {
+  const box = document.getElementById('builderMediaPicker');
+  const label = document.getElementById('builderSelectedMediaLabel');
+  if (!box) return;
+  const curId = (document.getElementById('builderTargetMediaId')?.value || '').trim();
+  const checkSvg = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>';
+  if (!items || items.length === 0) {
+    box.innerHTML = `<div class="muted" style="grid-column:span 3;font-size:0.74rem;padding:6px;">No posts found yet. Click Refresh or toggle Any post.</div>`;
+    return;
+  }
+  box.innerHTML = items
+    .map((m) => {
+      const sel = curId === m.id;
+      const thumb = m.thumbnailUrl
+        ? `<img src="${esc(m.thumbnailUrl)}" alt="" loading="lazy" />`
+        : `<span class="muted" style="font-size:0.65rem;">Post</span>`;
+      return `<button type="button" class="media-tile ${sel ? 'is-selected' : ''}" data-b-pick="${esc(m.id)}" title="${esc(m.caption || m.id)}">
+        <div class="media-tile-thumb ig">${thumb}<span class="media-tile-check">${checkSvg}</span></div>
+      </button>`;
+    })
+    .join('');
+
+  if (label) {
+    const found = items.find((m) => m.id === curId);
+    label.textContent = found
+      ? `Selected: ${(found.caption || found.id).slice(0, 34)}`
+      : 'Click a post or reel above';
+  }
+
+  box.querySelectorAll('[data-b-pick]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.getElementById('builderTargetMediaId').value = btn.dataset.bPick;
+      document.getElementById('builderSpecificPostToggle').checked = true;
+      document.getElementById('builderAnyPostToggle').checked = false;
+      renderBuilderMiniPicker(items);
+      updateBuilderPreview();
+    });
+  });
+}
+
+async function loadBuilderMedia(force = false) {
+  const accId = state.selectedAccountId;
+  if (!accId) return;
+  if (!force && state.igMediaCache[accId]) {
+    renderBuilderMiniPicker(state.igMediaCache[accId].media);
+    updateBuilderPreview();
+    return;
+  }
+  try {
+    const res = await api(`/api/accounts/${encodeURIComponent(accId)}/media?limit=18`);
+    state.igMediaCache[accId] = { media: res.media || [], warning: res.warning || null };
+    renderBuilderMiniPicker(state.igMediaCache[accId].media);
+    updateBuilderPreview();
+  } catch {
+    renderBuilderMiniPicker([]);
+  }
+}
+
+function updateBuilderPreview() {
+  const handle = state.selectedAccount?.username || 'account';
+  const av = handle.slice(0, 2).toUpperCase();
+  const mode = document.getElementById('builderModeInput')?.value || 'dm';
+  const anyWord = Boolean(document.getElementById('builderAnyWordToggle')?.checked);
+  const kws = (document.getElementById('builderKeywordsInput')?.value || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const firstKw = anyWord ? 'Hey!' : (kws[0] || 'LINK').toUpperCase();
+  const replyRaw = document.getElementById('builderReplyInput')?.value || '';
+  const replyText = replyRaw
+    ? replyRaw.replace(/\{\{\s*username\s*\}\}/gi, handle).replace(/\{\{\s*keyword\s*\}\}/gi, kws[0] || 'link')
+    : 'Set up a message on the right to preview it here.';
+  const followOn = Boolean(document.getElementById('builderFollowGateToggle')?.checked);
+  const followPrompt =
+    (document.getElementById('builderFollowPromptInput')?.value || '').trim() ||
+    `Hey! Follow @${handle} first, then tap the button below to unlock your reply.`;
+  const pubOn = mode === 'comment' && Boolean(document.getElementById('builderPublicReplyToggle')?.checked);
+  const pubText = (document.getElementById('builderPublicReplyInput')?.value || '').trim();
+  const targetMediaId = (document.getElementById('builderTargetMediaId')?.value || '').trim();
+
+  // Character counter
+  const counter = document.getElementById('builderCharCount');
+  if (counter) counter.textContent = `${replyRaw.length}/1000`;
+
+  // Suggested keyword active highlight
+  const kwLower = new Set(kws.map((k) => k.toLowerCase()));
+  document.querySelectorAll('[data-sug-kw]').forEach((btn) => {
+    btn.classList.toggle('active', kwLower.has(btn.dataset.sugKw));
+  });
+
+  // Handles & avatars
+  ['cfPrevPostAv', 'cfPrevStoryAv', 'cfPrevDmAv'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = av;
+  });
+  const pt = document.getElementById('cfPrevPostHandleTop');
+  if (pt) pt.textContent = handle;
+  ['cfPrevPostHandle', 'cfPrevStoryHandle', 'cfPrevDmHandle'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = `@${handle}`;
+  });
+
+  // DM Preview
+  const trig = document.getElementById('cfPrevDmTrigger');
+  if (trig) trig.textContent = firstKw;
+  const gate = document.getElementById('cfPrevDmGate');
+  if (gate) {
+    gate.style.display = followOn ? 'block' : 'none';
+    gate.textContent = followPrompt.replace(/\{\{\s*username\s*\}\}/gi, handle) + '\n[Followed! Unlock]';
+  }
+  const rep = document.getElementById('cfPrevDmReply');
+  if (rep) rep.textContent = replyText;
+  const qrs = Array.from(document.querySelectorAll('#builderQrContainer .b-qr-title'))
+    .map((inp) => inp.value.trim())
+    .filter(Boolean);
+  const qrBox = document.getElementById('cfPrevDmQrs');
+  if (qrBox) {
+    qrBox.innerHTML = qrs.map((t) => `<span class="cf-dm-qr-pill">${esc(t)}</span>`).join('');
+  }
+
+  // Post Preview
+  const mediaList = state.igMediaCache[state.selectedAccountId]?.media || [];
+  const selMedia = mediaList.find((m) => m.id === targetMediaId) || mediaList[0] || null;
+  const mediaBox = document.getElementById('cfPrevPostMedia');
+  if (mediaBox) {
+    mediaBox.innerHTML = selMedia?.thumbnailUrl
+      ? `<img src="${esc(selMedia.thumbnailUrl)}" alt="" />`
+      : `<div class="cf-ig-media-empty">Select a post or reel &rarr;</div>`;
+  }
+  const capEl = document.getElementById('cfPrevPostCaption');
+  if (capEl) {
+    const capTxt = selMedia?.caption || `Comment "${kws[0] || 'LINK'}" to get the details in your DM!`;
+    capEl.innerHTML = `<strong>@${esc(handle)}</strong> ${esc(capTxt)}`;
+  }
+  const pubBox = document.getElementById('cfPrevPublicReplyBox');
+  if (pubBox) {
+    pubBox.classList.toggle('hidden', !pubOn || !pubText);
+    pubBox.textContent = pubText ? `Auto-reply: ${pubText}` : '';
+  }
+
+  // Story Preview
+  const storyInp = document.getElementById('cfPrevStoryInput');
+  if (storyInp) storyInp.textContent = anyWord ? 'Any reply triggers DM...' : `Reply "${kws[0] || 'LINK'}"...`;
+}
+
+function openBuilder(mode = 'dm', existing = null, opts = {}) {
+  if (!state.selectedAccountId) {
+    toast('Connect or select an Instagram account first.', 'bad');
+    return;
+  }
+  if (state.activeView !== 'builder') builderReturnView = state.activeView;
+
+  document.getElementById('builderModeInput').value = mode;
+  document.getElementById('builderEditRuleId').value = existing ? existing.id : '';
+
+  const tpl = opts.template ? RULE_TEMPLATES[opts.template] : null;
+  const defaultNames = {
+    comment: 'Reel / Post Comment Automation',
+    mention: 'Story Reply Automation',
+    dm: 'DM Keyword Automation',
+  };
+  document.getElementById('builderNameInput').value =
+    existing?.name || tpl?.name || defaultNames[mode] || 'New Automation';
+
+  // Step visibility & numbering
+  const isComment = mode === 'comment';
+  const isStory = mode === 'mention';
+  document.getElementById('cfStepTarget').classList.toggle('hidden', !isComment);
+  document.getElementById('builderPublicReplyBox').classList.toggle('hidden', !isComment);
+  document.getElementById('cfStepNumKw').textContent = isComment ? '2' : '1';
+  document.getElementById('cfStepNumGate').textContent = isComment ? '3' : '2';
+  document.getElementById('cfStepNumReply').textContent = isComment ? '4' : '3';
+  document.getElementById('cfStepKwTitle').textContent = isComment
+    ? 'And his/her comment has'
+    : isStory
+      ? 'And his/her story reply has'
+      : 'When someone DMs you with';
+
+  // Target media
+  const targetId = existing?.targetMediaId || opts.targetMediaId || '';
+  document.getElementById('builderTargetMediaId').value = targetId;
+  const specPost = Boolean(targetId);
+  document.getElementById('builderSpecificPostToggle').checked = specPost;
+  document.getElementById('builderAnyPostToggle').checked = !specPost;
+  document.getElementById('builderMediaPickWrap').classList.toggle('hidden', !specPost);
+
+  // Keywords vs Any word
+  const isAnyWord = Boolean(
+    existing && existing.matchType === 'regex' && existing.keywords.length === 1 && existing.keywords[0] === '.*'
+  );
+  document.getElementById('builderAnyWordToggle').checked = isAnyWord;
+  document.getElementById('builderSpecificKwToggle').checked = !isAnyWord;
+  document.getElementById('builderKwWrap').classList.toggle('hidden', isAnyWord);
+  document.getElementById('builderKeywordsInput').value = isAnyWord
+    ? ''
+    : existing
+      ? existing.keywords.join(', ')
+      : tpl
+        ? tpl.keywords
+        : '';
+
+  // Public reply
+  const pubVal = existing?.publicReplyText || tpl?.publicReplyText || '';
+  document.getElementById('builderPublicReplyToggle').checked = Boolean(pubVal);
+  document.getElementById('builderPublicReplyInput').value = pubVal;
+  document.getElementById('builderPublicReplyInput').classList.toggle('hidden', !pubVal);
+
+  // Follow Gate
+  const fgOn = Boolean(existing?.requireFollow);
+  document.getElementById('builderFollowGateToggle').checked = fgOn;
+  document.getElementById('builderFollowPromptWrap').classList.toggle('hidden', !fgOn);
+  document.getElementById('builderFollowPromptInput').value = existing?.followPromptText || '';
+
+  // Reply & Advanced
+  document.getElementById('builderReplyInput').value = existing?.replyText || tpl?.replyText || '';
+  document.getElementById('builderMatchType').value =
+    existing && !isAnyWord ? existing.matchType : 'contains';
+  document.getElementById('builderPriorityInput').value = String(existing?.priority ?? tpl?.priority ?? 50);
+  document.getElementById('builderCaseSensitive').checked = Boolean(existing?.caseSensitive);
+
+  // Quick Replies
+  const qrBox = document.getElementById('builderQrContainer');
+  qrBox.innerHTML = '';
+  for (const qr of existing?.quickReplies || tpl?.quickReplies || []) {
+    addBuilderQrRow(qr.title, qr.payload);
+  }
+
+  switchView('builder');
+  setBuilderPreviewMode(isComment ? 'post' : isStory ? 'story' : 'dm');
+  if (isComment) void loadBuilderMedia(false);
+  updateBuilderPreview();
+}
+
+async function saveBuilderRule(isActive) {
+  if (!state.selectedAccountId) return;
+  const mode = document.getElementById('builderModeInput').value || 'dm';
+  const editId = document.getElementById('builderEditRuleId').value;
+  const name = document.getElementById('builderNameInput').value.trim() || 'Untitled Automation';
+  const anyWord = document.getElementById('builderAnyWordToggle').checked;
+  const rawKws = document.getElementById('builderKeywordsInput').value.trim();
+  const matchType = anyWord ? 'regex' : document.getElementById('builderMatchType').value;
+  const keywords = anyWord ? '.*' : rawKws;
+  const replyText = document.getElementById('builderReplyInput').value.trim();
+
+  if (!keywords) {
+    toast('Add at least one keyword or toggle "Any word" ON.', 'bad');
+    return;
+  }
+  if (!replyText) {
+    toast('Write a DM reply message before saving.', 'bad');
+    return;
+  }
+
+  const specPost = mode === 'comment' && document.getElementById('builderSpecificPostToggle').checked;
+  const targetMediaId = specPost ? document.getElementById('builderTargetMediaId').value.trim() : '';
+  const pubOn = mode === 'comment' && document.getElementById('builderPublicReplyToggle').checked;
+  const publicReplyText = pubOn ? document.getElementById('builderPublicReplyInput').value.trim() : '';
+  const requireFollow = document.getElementById('builderFollowGateToggle').checked;
+  const followPromptText = requireFollow
+    ? document.getElementById('builderFollowPromptInput').value.trim()
+    : '';
+  const quickReplies = Array.from(document.querySelectorAll('#builderQrContainer .row'))
+    .map((r) => ({
+      title: r.querySelector('.b-qr-title').value.trim(),
+      payload: r.querySelector('.b-qr-payload').value.trim() || r.querySelector('.b-qr-title').value.trim(),
+    }))
+    .filter((q) => q.title.length > 0);
+
+  const payload = {
+    name,
+    matchType,
+    keywords,
+    replyText,
+    publicReplyText,
+    targetMediaId,
+    channels: [mode],
+    requireFollow,
+    followPromptText,
+    priority: Number(document.getElementById('builderPriorityInput').value) || 50,
+    caseSensitive: document.getElementById('builderCaseSensitive').checked,
+    isActive,
+    quickReplies,
+  };
+
+  try {
+    if (editId) {
+      await api(`/api/accounts/${encodeURIComponent(state.selectedAccountId)}/rules/${encodeURIComponent(editId)}`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      });
+    } else {
+      await api(`/api/accounts/${encodeURIComponent(state.selectedAccountId)}/rules`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    }
+    toast(isActive ? 'Automation started!' : 'Draft saved.');
+    await selectAccount(state.selectedAccountId);
+    switchView('rules');
+  } catch (err) {
+    toast(err.message, 'bad');
+  }
+}
+
+document.getElementById('builderBackBtn')?.addEventListener('click', () => switchView(builderReturnView || 'rules'));
+document.getElementById('builderSaveDraftBtn')?.addEventListener('click', () => void saveBuilderRule(false));
+document.getElementById('builderStartBtn')?.addEventListener('click', () => void saveBuilderRule(true));
+document.getElementById('builderAddQrBtn')?.addEventListener('click', () => addBuilderQrRow());
+document.getElementById('builderRefreshMediaBtn')?.addEventListener('click', () => void loadBuilderMedia(true));
+
+document.getElementById('builderSpecificPostToggle')?.addEventListener('change', (e) => {
+  const on = e.target.checked;
+  document.getElementById('builderAnyPostToggle').checked = !on;
+  document.getElementById('builderMediaPickWrap').classList.toggle('hidden', !on);
+  if (on) void loadBuilderMedia(false);
+  updateBuilderPreview();
+});
+document.getElementById('builderAnyPostToggle')?.addEventListener('change', (e) => {
+  const on = e.target.checked;
+  document.getElementById('builderSpecificPostToggle').checked = !on;
+  document.getElementById('builderMediaPickWrap').classList.toggle('hidden', on);
+  if (on) document.getElementById('builderTargetMediaId').value = '';
+  updateBuilderPreview();
+});
+document.getElementById('builderSpecificKwToggle')?.addEventListener('change', (e) => {
+  const on = e.target.checked;
+  document.getElementById('builderAnyWordToggle').checked = !on;
+  document.getElementById('builderKwWrap').classList.toggle('hidden', !on);
+  updateBuilderPreview();
+});
+document.getElementById('builderAnyWordToggle')?.addEventListener('change', (e) => {
+  const on = e.target.checked;
+  document.getElementById('builderSpecificKwToggle').checked = !on;
+  document.getElementById('builderKwWrap').classList.toggle('hidden', on);
+  updateBuilderPreview();
+});
+document.getElementById('builderPublicReplyToggle')?.addEventListener('change', (e) => {
+  document.getElementById('builderPublicReplyInput').classList.toggle('hidden', !e.target.checked);
+  updateBuilderPreview();
+});
+document.getElementById('builderFollowGateToggle')?.addEventListener('change', (e) => {
+  document.getElementById('builderFollowPromptWrap').classList.toggle('hidden', !e.target.checked);
+  updateBuilderPreview();
+});
+
+['builderKeywordsInput', 'builderPublicReplyInput', 'builderFollowPromptInput', 'builderReplyInput'].forEach((id) => {
+  document.getElementById(id)?.addEventListener('input', updateBuilderPreview);
+});
+
+document.querySelectorAll('[data-sug-kw]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const kw = btn.dataset.sugKw;
+    const inp = document.getElementById('builderKeywordsInput');
+    const list = inp.value.split(',').map((s) => s.trim()).filter(Boolean);
+    const idx = list.findIndex((s) => s.toLowerCase() === kw);
+    if (idx >= 0) list.splice(idx, 1);
+    else list.push(kw);
+    inp.value = list.join(', ');
+    updateBuilderPreview();
+  });
+});
+
+document.querySelectorAll('[data-b-tpl]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const tpl = RULE_TEMPLATES[btn.dataset.bTpl];
+    if (!tpl) return;
+    document.getElementById('builderReplyInput').value = tpl.replyText;
+    if (tpl.publicReplyText) {
+      document.getElementById('builderPublicReplyToggle').checked = true;
+      document.getElementById('builderPublicReplyInput').value = tpl.publicReplyText;
+      document.getElementById('builderPublicReplyInput').classList.remove('hidden');
+    }
+    updateBuilderPreview();
+  });
+});
+
+document.querySelectorAll('[data-b-insert]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const ta = document.getElementById('builderReplyInput');
+    ta.value += btn.dataset.bInsert;
+    ta.focus();
+    updateBuilderPreview();
+  });
+});
 
 void loadDashboard(true);

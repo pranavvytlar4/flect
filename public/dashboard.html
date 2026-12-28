@@ -19,8 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=18" />
-  <link rel="stylesheet" href="/builder.css?v=1" />
+  <link rel="stylesheet" href="/styles.css?v=19" />
 </head>
 <body>
   <div class="bg-canvas" aria-hidden="true">
@@ -110,6 +109,9 @@
         </nav>
 
         <div class="dock-right">
+          <button id="openTriggerPickerBtn" type="button" class="btn-primary btn-sm dock-new-btn" title="Start a new automation">
+            <span>+ New</span>
+          </button>
           <button id="openCmdBtn" type="button" class="dock-cmd-btn" title="Quick jump (Ctrl+K)">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
             <span class="kbd">Ctrl K</span>
@@ -295,22 +297,6 @@
         </div>
       </section>
 
-        <!-- VIEW: CONTENT (Posts & Reels + Stories) -->
-        <section id="view-content" class="view-panel hidden stack" style="gap:18px;">
-          <div class="content-subtabs">
-            <div class="tabs">
-              <button type="button" class="tab-btn active" data-content-tab="posts">Posts &amp; Reels</button>
-              <button type="button" class="tab-btn" data-content-tab="stories">Stories</button>
-            </div>
-            <div class="row" style="gap:8px;">
-              <button type="button" class="btn-sm" id="refreshContentBtn">Refresh</button>
-              <button type="button" class="btn-primary btn-sm" id="contentNewAutoBtn">+ New Automation</button>
-            </div>
-          </div>
-          <div id="contentPostsPanel" class="stack" style="gap:20px;"></div>
-          <div id="contentStoriesPanel" class="stack hidden" style="gap:20px;"></div>
-        </section>
-
         <!-- VIEW: RULES -->
         <section id="view-rules" class="view-panel hidden stack" style="gap:16px;">
           <article class="bento-card">
@@ -449,6 +435,317 @@
           </article>
         </section>
 
+        <!-- VIEW: MY CONTENT (Posts & Reels + Stories — CreatorFlow style) -->
+        <section id="view-content" class="view-panel hidden stack" style="gap:18px;">
+          <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:12px;">
+            <div class="tabs" id="contentSubTabs">
+              <button type="button" class="tab-btn active" data-content-tab="posts">Posts &amp; Reels</button>
+              <button type="button" class="tab-btn" data-content-tab="stories">Stories</button>
+            </div>
+            <button id="refreshContentBtn" type="button" class="btn-sm">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+              <span>Refresh</span>
+            </button>
+          </div>
+
+          <div id="contentPostsPane" class="stack" style="gap:18px;">
+            <div class="stack" style="gap:10px;">
+              <div>
+                <h2 style="margin:0;font-size:1rem;">Recent Posts</h2>
+                <div class="muted" style="font-size:0.8rem;">Your latest Instagram posts &amp; Reels. Click Set up Automation to build a flow with live preview.</div>
+              </div>
+              <div id="contentCarousel" class="cf-carousel">
+                <div class="empty-state" style="width:100%;">Loading your Instagram posts &amp; Reels…</div>
+              </div>
+            </div>
+
+            <article class="bento-card" style="padding:0;overflow:hidden;">
+              <div class="home-card-head">
+                <div>
+                  <h2 style="margin:0;font-size:0.98rem;">All Content</h2>
+                  <div class="muted" style="font-size:0.78rem;">View and manage automations for your Instagram posts and Reels.</div>
+                </div>
+              </div>
+              <div id="contentTableWrap" class="cf-table-wrap">
+                <div style="padding:18px;"><div class="empty-state">No posts loaded yet.</div></div>
+              </div>
+            </article>
+          </div>
+
+          <div id="contentStoriesPane" class="stack hidden" style="gap:18px;">
+            <article class="bento-card cf-empty-stories">
+              <div class="cf-empty-ico">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/></svg>
+              </div>
+              <div style="font-size:1.05rem;font-weight:800;">No Active Stories Found</div>
+              <div class="muted" style="max-width:420px;font-size:0.84rem;">Instagram only shares active stories from the last 24 hours. You can still set up a Story Reply &amp; Mention automation right now!</div>
+              <button type="button" class="btn-primary" id="setupStoryAutoBtn">+ Set up Story Automation</button>
+            </article>
+          </div>
+        </section>
+
+        <!-- VIEW: SPLIT-SCREEN AUTOMATION BUILDER (CreatorFlow style) -->
+        <section id="view-builder" class="view-panel hidden stack" style="gap:14px;">
+          <div class="cf-builder-topbar">
+            <div class="row" style="gap:10px;min-width:0;flex:1;">
+              <button type="button" class="btn-ghost btn-sm" id="builderBackBtn">&larr; Back</button>
+              <input id="builderNameInput" class="cf-name-input" type="text" placeholder="Name this automation (e.g. Reel Link Drop)" />
+            </div>
+            <div class="row" style="gap:8px;flex-shrink:0;">
+              <button type="button" class="btn btn-sm" id="builderSaveDraftBtn">Save Draft</button>
+              <button type="button" class="btn-primary btn-sm" id="builderStartBtn">&#9654; Start Automation</button>
+            </div>
+          </div>
+
+          <div class="cf-builder-grid">
+            <!-- Left/Center Live Phone Preview -->
+            <div class="cf-preview-pane">
+              <div class="row" style="justify-content:space-between;width:100%;">
+                <strong style="font-size:0.86rem;">Preview Automation</strong>
+                <div class="tabs cf-preview-tabs" id="builderPreviewTabs">
+                  <button type="button" class="tab-btn" data-prev-mode="post">Post</button>
+                  <button type="button" class="tab-btn" data-prev-mode="story">Story</button>
+                  <button type="button" class="tab-btn active" data-prev-mode="dm">DM</button>
+                </div>
+              </div>
+
+              <div class="cf-phone">
+                <div class="cf-phone-status">
+                  <span>9:41</span>
+                  <span class="cf-notch" aria-hidden="true"></span>
+                  <span class="cf-status-icons" aria-hidden="true">&#9679;&#9679;&#9679;</span>
+                </div>
+
+                <!-- Post / Reel Preview -->
+                <div id="cfPrevPost" class="cf-phone-screen hidden">
+                  <div class="cf-ig-header">
+                    <span class="cf-ig-back">&lsaquo;</span>
+                    <div><div class="cf-ig-htitle">Posts</div><div class="cf-ig-hsub" id="cfPrevPostHandleTop">account</div></div>
+                    <span style="width:14px;"></span>
+                  </div>
+                  <div class="cf-ig-author">
+                    <span class="cf-ig-mini-av" id="cfPrevPostAv">IG</span>
+                    <strong id="cfPrevPostHandle">@account</strong>
+                  </div>
+                  <div class="cf-ig-media" id="cfPrevPostMedia">
+                    <div class="cf-ig-media-empty">Select a post or reel &rarr;</div>
+                  </div>
+                  <div class="cf-ig-actions">
+                    <span>&#9825;</span><span>&#9711;</span><span>&#10148;</span>
+                    <span style="margin-left:auto;">&#9734;</span>
+                  </div>
+                  <div class="cf-ig-caption" id="cfPrevPostCaption"><strong>@account</strong> Comment the keyword to get the link in your DMs!</div>
+                  <div id="cfPrevPublicReplyBox" class="cf-ig-reply-chip hidden"></div>
+                </div>
+
+                <!-- Story Preview -->
+                <div id="cfPrevStory" class="cf-phone-screen hidden">
+                  <div class="cf-story-stage">
+                    <div class="cf-story-top">
+                      <div class="cf-story-bar"><span></span></div>
+                      <div class="row" style="gap:7px;">
+                        <span class="cf-ig-mini-av" id="cfPrevStoryAv">IG</span>
+                        <strong id="cfPrevStoryHandle" style="font-size:0.74rem;color:#fff;">@account</strong>
+                        <span style="font-size:0.68rem;color:rgba(255,255,255,0.6);">7m</span>
+                      </div>
+                    </div>
+                    <div class="cf-story-center">
+                      <div style="font-size:1.5rem;">&#10024;</div>
+                      <strong style="font-size:0.86rem;color:#fff;">Your Story Content</strong>
+                      <span style="font-size:0.7rem;color:rgba(255,255,255,0.65);">Auto-replies when viewers mention or reply</span>
+                    </div>
+                    <div class="cf-story-replybar">
+                      <span id="cfPrevStoryInput">Send message...</span>
+                      <span>&#9825;</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- DM Preview -->
+                <div id="cfPrevDm" class="cf-phone-screen">
+                  <div class="cf-dm-header">
+                    <span>&lsaquo;</span>
+                    <span class="cf-ig-mini-av" id="cfPrevDmAv">IG</span>
+                    <strong id="cfPrevDmHandle" style="font-size:0.78rem;">@account</strong>
+                  </div>
+                  <div class="cf-dm-body">
+                    <div class="cf-dm-user-bubble" id="cfPrevDmTrigger">LINK</div>
+                    <div class="cf-dm-time">9:08 AM</div>
+                    <div class="cf-dm-bot-bubble" id="cfPrevDmGate" style="display:none;"></div>
+                    <div class="cf-dm-bot-bubble" id="cfPrevDmReply">Set up a message on the right to preview it here.</div>
+                    <div id="cfPrevDmQrs" class="cf-dm-qrs"></div>
+                  </div>
+                  <div class="cf-dm-input">Message...</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right Scrollable Numbered Steps -->
+            <div class="cf-steps-pane">
+              <input type="hidden" id="builderEditRuleId" />
+              <input type="hidden" id="builderModeInput" value="dm" />
+
+              <!-- Step 1: Post / Reel selector (comment mode only) -->
+              <div class="cf-step-card" id="cfStepTarget">
+                <div class="cf-step-head">
+                  <span class="cf-step-num" id="cfStepNum1">1</span>
+                  <span id="cfStep1Title">When a user comments on</span>
+                </div>
+                <div class="cf-opt-box">
+                  <div class="row" style="justify-content:space-between;">
+                    <span style="font-size:0.84rem;font-weight:600;">A specific post or reel</span>
+                    <label class="switch">
+                      <input type="checkbox" id="builderSpecificPostToggle" />
+                      <span class="switch-track"><span class="switch-thumb"></span></span>
+                    </label>
+                  </div>
+                  <div id="builderMediaPickWrap" class="stack hidden" style="gap:8px;margin-top:8px;">
+                    <div class="cf-mini-picker" id="builderMediaPicker"></div>
+                    <div class="row" style="justify-content:space-between;">
+                      <span class="muted" style="font-size:0.72rem;" id="builderSelectedMediaLabel">Click a post/reel above</span>
+                      <button type="button" class="btn-ghost btn-sm" id="builderRefreshMediaBtn">Refresh</button>
+                    </div>
+                    <input type="hidden" id="builderTargetMediaId" />
+                  </div>
+                </div>
+                <div class="cf-or">OR</div>
+                <div class="cf-opt-box">
+                  <div class="row" style="justify-content:space-between;">
+                    <span style="font-size:0.84rem;font-weight:600;">Any post or reel</span>
+                    <label class="switch">
+                      <input type="checkbox" id="builderAnyPostToggle" checked />
+                      <span class="switch-track"><span class="switch-thumb"></span></span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Step 2: Keyword Trigger -->
+              <div class="cf-step-card">
+                <div class="cf-step-head">
+                  <span class="cf-step-num" id="cfStepNumKw">2</span>
+                  <span id="cfStepKwTitle">And his/her comment has</span>
+                </div>
+                <div class="cf-opt-box">
+                  <div class="row" style="justify-content:space-between;">
+                    <span style="font-size:0.84rem;font-weight:600;">A specific keyword</span>
+                    <label class="switch">
+                      <input type="checkbox" id="builderSpecificKwToggle" checked />
+                      <span class="switch-track"><span class="switch-thumb"></span></span>
+                    </label>
+                  </div>
+                  <div id="builderKwWrap" class="stack" style="gap:8px;margin-top:8px;">
+                    <input class="input" id="builderKeywordsInput" placeholder="Enter one or more words (comma-separated)" />
+                    <div class="muted" style="font-size:0.72rem;">Suggested keywords:</div>
+                    <div class="chip-row" id="builderSuggestedKws">
+                      <button type="button" class="kw-suggest" data-sug-kw="link">link</button>
+                      <button type="button" class="kw-suggest" data-sug-kw="shop">shop</button>
+                      <button type="button" class="kw-suggest" data-sug-kw="order">order</button>
+                      <button type="button" class="kw-suggest" data-sug-kw="buy">buy</button>
+                      <button type="button" class="kw-suggest" data-sug-kw="price">price</button>
+                      <button type="button" class="kw-suggest" data-sug-kw="discount">discount</button>
+                      <button type="button" class="kw-suggest" data-sug-kw="info">info</button>
+                      <button type="button" class="kw-suggest" data-sug-kw="details">details</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="cf-or">OR</div>
+                <div class="cf-opt-box">
+                  <div class="row" style="justify-content:space-between;">
+                    <span style="font-size:0.84rem;font-weight:600;">Any word</span>
+                    <label class="switch">
+                      <input type="checkbox" id="builderAnyWordToggle" />
+                      <span class="switch-track"><span class="switch-thumb"></span></span>
+                    </label>
+                  </div>
+                </div>
+                <div class="cf-opt-box hidden" id="builderPublicReplyBox">
+                  <div class="row" style="justify-content:space-between;">
+                    <div>
+                      <div style="font-size:0.82rem;font-weight:600;">Public comment reply</div>
+                      <div class="muted" style="font-size:0.71rem;">Boost engagement under the post</div>
+                    </div>
+                    <label class="switch">
+                      <input type="checkbox" id="builderPublicReplyToggle" />
+                      <span class="switch-track"><span class="switch-thumb"></span></span>
+                    </label>
+                  </div>
+                  <input class="input hidden" id="builderPublicReplyInput" placeholder="e.g. Just sent you a DM!" style="margin-top:8px;" />
+                </div>
+              </div>
+
+              <!-- Step 3: Optional Follow Gate -->
+              <div class="cf-step-card">
+                <div class="cf-step-head">
+                  <span class="cf-step-num" id="cfStepNumGate">3</span>
+                  <span>They will optionally get</span>
+                </div>
+                <div class="cf-opt-box">
+                  <div class="row" style="justify-content:space-between;gap:10px;">
+                    <div>
+                      <div style="font-size:0.84rem;font-weight:600;">Require Follow before DM</div>
+                      <div class="muted" style="font-size:0.72rem;">Users tap &ldquo;Followed! Unlock&rdquo; to receive the reply</div>
+                    </div>
+                    <label class="switch">
+                      <input type="checkbox" id="builderFollowGateToggle" />
+                      <span class="switch-track"><span class="switch-thumb"></span></span>
+                    </label>
+                  </div>
+                  <div id="builderFollowPromptWrap" class="hidden" style="margin-top:8px;">
+                    <textarea class="input" id="builderFollowPromptInput" style="min-height:64px;padding:10px;" placeholder="Hey! Follow @{{username}} first, then tap the button below to unlock your link!"></textarea>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Step 4: DM Reply -->
+              <div class="cf-step-card">
+                <div class="cf-step-head">
+                  <span class="cf-step-num" id="cfStepNumReply">4</span>
+                  <span>And they will get a DM with</span>
+                </div>
+                <div class="row" style="gap:6px;flex-wrap:wrap;">
+                  <button type="button" class="btn-sm" data-b-tpl="comment_link">Use Link Template</button>
+                  <button type="button" class="btn-sm" data-b-tpl="welcome">Welcome</button>
+                  <button type="button" class="btn-sm" data-b-tpl="pricing">Pricing</button>
+                </div>
+                <textarea id="builderReplyInput" maxlength="1000" style="min-height:96px;" placeholder="Enter your message here..."></textarea>
+                <div class="row" style="justify-content:space-between;">
+                  <div class="row" style="gap:4px;">
+                    <button type="button" class="btn-ghost btn-sm" data-b-insert="{{username}}">+ {{username}}</button>
+                    <button type="button" class="btn-ghost btn-sm" data-b-insert="{{keyword}}">+ {{keyword}}</button>
+                  </div>
+                  <span class="muted mono" style="font-size:0.7rem;" id="builderCharCount">0/1000</span>
+                </div>
+                <div class="stack" style="gap:6px;">
+                  <div id="builderQrContainer" class="stack" style="gap:6px;"></div>
+                  <button type="button" class="btn btn-sm" id="builderAddQrBtn" style="width:100%;">+ Add Button</button>
+                </div>
+                <details class="cf-adv">
+                  <summary>Advanced Settings</summary>
+                  <div class="form-2col" style="margin-top:10px;">
+                    <label class="field">Match Type
+                      <select id="builderMatchType">
+                        <option value="contains">Contains keyword</option>
+                        <option value="exact">Exact match</option>
+                        <option value="starts_with">Starts with</option>
+                        <option value="regex">Regex pattern</option>
+                      </select>
+                    </label>
+                    <label class="field">Priority
+                      <input class="input" id="builderPriorityInput" type="number" value="50" />
+                    </label>
+                  </div>
+                  <label class="switch" style="margin-top:8px;">
+                    <input type="checkbox" id="builderCaseSensitive" />
+                    <span class="switch-track"><span class="switch-thumb"></span></span>
+                    <span style="font-size:0.8rem;">Case sensitive</span>
+                  </label>
+                </details>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <!-- VIEW: ANALYTICS -->
         <section id="view-analytics" class="view-panel hidden stack" style="gap:18px;">
           <div class="row" style="justify-content:space-between;">
@@ -584,6 +881,58 @@
       </main>
     </div>
 
+  <!-- Start a New Automation Trigger Picker Modal (CreatorFlow style) -->
+  <div id="triggerPickerModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card cf-picker-card">
+      <div class="row" style="justify-content:space-between;align-items:flex-start;">
+        <div>
+          <h2 style="margin:0;font-size:1.25rem;font-weight:800;letter-spacing:-0.02em;">Start a new automation</h2>
+          <div class="muted" style="font-size:0.86rem;margin-top:3px;">Choose what triggers it, or pick a ready-made template.</div>
+        </div>
+        <button id="closeTriggerPickerBtn" type="button" class="btn-ghost btn-sm" aria-label="Close">&times;</button>
+      </div>
+
+      <div class="cf-trigger-grid">
+        <button type="button" class="cf-trigger-card" data-start-mode="comment">
+          <div class="cf-trigger-art art-comment">
+            <div class="cf-art-box"><div class="cf-art-bar"></div><div class="cf-art-line"></div><div class="cf-art-line short"></div></div>
+          </div>
+          <span class="cf-trigger-cat">COMMENTS</span>
+          <strong class="cf-trigger-title">DM on post or reel</strong>
+          <span class="muted" style="font-size:0.78rem;">When someone comments a keyword</span>
+          <span class="cf-trigger-cta">Start here <span>&rarr;</span></span>
+        </button>
+
+        <button type="button" class="cf-trigger-card" data-start-mode="mention">
+          <div class="cf-trigger-art art-story">
+            <div class="cf-art-phone"></div>
+            <div class="cf-art-dot"></div>
+          </div>
+          <span class="cf-trigger-cat">STORIES</span>
+          <strong class="cf-trigger-title">DM on story</strong>
+          <span class="muted" style="font-size:0.78rem;">When someone reacts or replies</span>
+          <span class="cf-trigger-cta">Start here <span>&rarr;</span></span>
+        </button>
+
+        <button type="button" class="cf-trigger-card" data-start-mode="dm">
+          <div class="cf-trigger-art art-dm">
+            <div class="cf-art-pill p1"></div>
+            <div class="cf-art-pill p2"></div>
+            <div class="cf-art-pill p3"></div>
+          </div>
+          <span class="cf-trigger-cat">KEYWORDS</span>
+          <strong class="cf-trigger-title">DM on keyword</strong>
+          <span class="muted" style="font-size:0.78rem;">When someone DMs a keyword</span>
+          <span class="cf-trigger-cta">Start here <span>&rarr;</span></span>
+        </button>
+      </div>
+
+      <div style="text-align:center;">
+        <button type="button" class="btn-ghost btn-sm" id="pickerBrowseTemplatesBtn">Browse templates &rarr;</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Create / Edit Rule Modal -->
   <div id="ruleModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-card">
@@ -707,92 +1056,10 @@
     </div>
   </div>
 
-  <!-- Trigger Chooser Modal (Start a new automation) -->
-  <div id="triggerChooserModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-    <div class="modal-card chooser-card">
-      <div class="row" style="justify-content:space-between;align-items:flex-start;">
-        <div>
-          <h2 style="margin:0;font-size:1.18rem;font-weight:800;">Start a new automation</h2>
-          <div class="muted" style="margin-top:3px;">Choose what triggers it, or pick a ready-made template.</div>
-        </div>
-        <button id="closeTriggerChooserBtn" type="button" class="btn-ghost btn-sm" aria-label="Close">&times;</button>
-      </div>
-      <div class="chooser-grid">
-        <button type="button" class="chooser-tile" data-choose-trigger="comment">
-          <div class="chooser-art">
-            <div class="chooser-art-bar" style="width:76%;"></div>
-            <div class="chooser-art-bar" style="width:52%;background:var(--accent);"></div>
-            <div class="chooser-art-bar" style="width:64%;"></div>
-          </div>
-          <div class="chooser-kicker">Comments</div>
-          <div class="chooser-title">DM on post or reel</div>
-          <div class="chooser-desc">When someone comments a keyword on a post or reel</div>
-          <div class="chooser-go"><span>Start here</span><span>&rarr;</span></div>
-        </button>
-
-        <button type="button" class="chooser-tile" data-choose-trigger="mention">
-          <div class="chooser-art">
-            <div class="chooser-art-story"></div>
-          </div>
-          <div class="chooser-kicker">Stories</div>
-          <div class="chooser-title">DM on story</div>
-          <div class="chooser-desc">When someone reacts, replies, or mentions you in a story</div>
-          <div class="chooser-go"><span>Start here</span><span>&rarr;</span></div>
-        </button>
-
-        <button type="button" class="chooser-tile" data-choose-trigger="dm">
-          <div class="chooser-art">
-            <div class="chooser-art-pill">LINK</div>
-            <div class="chooser-art-bar" style="width:70%;"></div>
-          </div>
-          <div class="chooser-kicker">Keywords</div>
-          <div class="chooser-title">DM on keyword</div>
-          <div class="chooser-desc">When someone DMs a specific keyword or any word</div>
-          <div class="chooser-go"><span>Start here</span><span>&rarr;</span></div>
-        </button>
-      </div>
-      <div style="text-align:center;margin-top:16px;">
-        <button type="button" class="btn-ghost btn-sm" id="chooserTemplatesLink">Browse templates &rarr;</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Full-Screen Live Split Automation Flow Builder -->
-  <div id="builderOverlay" class="builder-overlay hidden" role="dialog" aria-modal="true">
-    <header class="builder-topbar">
-      <div class="row" style="gap:12px;">
-        <button type="button" class="btn-ghost btn-sm" id="builderBackBtn">&larr; Back</button>
-        <input id="builderRuleName" class="builder-name-input" type="text" placeholder="Automation name" />
-      </div>
-      <div class="row" style="gap:8px;">
-        <button type="button" class="btn-sm" id="builderSaveDraftBtn">Save Draft</button>
-        <button type="button" class="btn-primary btn-sm" id="builderPublishBtn">&#9654; Start Automation</button>
-      </div>
-    </header>
-    <div class="builder-body">
-      <div class="builder-stage">
-        <div class="builder-preview-tabs" id="builderPreviewTabs">
-          <button type="button" class="tab-btn active" data-bp-tab="trigger">Trigger Preview</button>
-          <button type="button" class="tab-btn" data-bp-tab="dm">DM Reply Preview</button>
-        </div>
-        <div class="builder-phone">
-          <div class="builder-phone-notch">
-            <span>9:41</span>
-            <span class="builder-phone-island"></span>
-            <span>5G</span>
-          </div>
-          <div id="builderPhoneScreen" class="builder-phone-screen"></div>
-        </div>
-      </div>
-      <aside id="builderSidebar" class="builder-sidebar"></aside>
-    </div>
-  </div>
-
   <div id="toastContainer" class="toast-container"></div>
 
   <script src="/bg-canvas.js?v=11"></script>
   <script src="/custom-select.js?v=1"></script>
-  <script src="/app.js?v=16"></script>
-  <script src="/builder.js?v=1"></script>
+  <script src="/app.js?v=15"></script>
 </body>
 </html>
