@@ -134,16 +134,7 @@ export function createYouTubeAuthRouter(deps: {
         `yt_session=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${7 * 24 * 60 * 60}${isHttps ? '; Secure' : ''}`
       );
 
-      const handleText = channel.handle ? `<code>${escapeHtml(channel.handle)}</code>` : `<code>${escapeHtml(channel.title)}</code>`;
-      res.status(200).type('html').send(
-        renderHtmlPage(
-          'YouTube Connected',
-          `Connected ${channel.title}`,
-          `<p>YouTube channel ${handleText} linked successfully.</p><p>Comments are checked automatically in the background.</p>`,
-          'success',
-          '/dashboard?platform=youtube'
-        )
-      );
+      res.redirect('/dashboard?platform=youtube');
     } catch (err) {
       console.error('[youtube-oauth] Callback error:', err);
       const msg = err instanceof Error ? err.message : 'Failed to connect YouTube channel.';

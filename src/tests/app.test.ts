@@ -659,9 +659,11 @@ describe('multi-tenant OAuth, webhooks, and admin API integration', () => {
     const state = new URL(authUrl).searchParams.get('state')!;
 
     const cbRes = await fetch(
-      `${baseUrl}/auth/instagram/callback?code=pub-code&state=${encodeURIComponent(state)}`
+      `${baseUrl}/auth/instagram/callback?code=pub-code&state=${encodeURIComponent(state)}`,
+      { redirect: 'manual' }
     );
-    assert.equal(cbRes.status, 200);
+    assert.equal(cbRes.status, 302);
+    assert.equal(cbRes.headers.get('location'), '/dashboard?platform=instagram');
     const setCookie = cbRes.headers.get('set-cookie') || '';
     assert.ok(setCookie.includes('ig_session='));
     const cookiePair = setCookie.split(';')[0];

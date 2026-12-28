@@ -364,18 +364,7 @@ export function createAuthRouter(deps: {
         `ig_session=${encodeURIComponent(sessionToken)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${7 * 24 * 60 * 60}${isHttps ? '; Secure' : ''}`
       );
 
-      res
-        .status(200)
-        .type('html')
-        .send(
-          renderHtmlPage(
-            'Instagram Connected',
-            `Connected ${connectedResults.map((r) => '@' + r.account.username).join(', ')}`,
-            `<p>Instagram account(s) ${handles} linked successfully.</p><p>${subNote}</p>`,
-            'success',
-            '/dashboard?platform=instagram'
-          )
-        );
+      res.redirect('/dashboard?platform=instagram');
     } catch (err) {
       console.error('[oauth] Callback error:', err);
       const msg = err instanceof Error ? err.message : 'Failed to complete Instagram OAuth.';
