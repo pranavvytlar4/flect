@@ -195,17 +195,27 @@ export function createApiRouter(deps: {
   router.get('/analytics', asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
     const daysRaw = Number.parseInt(String(req.query.days ?? '14'), 10);
     const days = Number.isFinite(daysRaw) ? Math.min(Math.max(daysRaw, 1), 90) : 14;
+    const platform =
+      req.query.platform === 'instagram'
+        ? 'instagram'
+        : req.query.platform === 'youtube'
+          ? 'youtube'
+          : 'all';
     const cookies = parseCookies(req.headers.cookie);
     const ytSession = verifySessionToken(cookies.yt_session ?? '', config.oauthStateSecret);
 
     const accountIds =
-      req.auth?.role === 'admin'
-        ? null
-        : Array.from(req.auth?.allowedAccountIds ?? []);
+      platform === 'youtube'
+        ? []
+        : req.auth?.role === 'admin'
+          ? null
+          : Array.from(req.auth?.allowedAccountIds ?? []);
     const youtubeChannelIds =
-      req.auth?.role === 'admin'
-        ? null
-        : ytSession?.accountIds ?? [];
+      platform === 'instagram'
+        ? []
+        : req.auth?.role === 'admin'
+          ? null
+          : ytSession?.accountIds ?? [];
 
     const summary = await store.getAnalytics({ accountIds, youtubeChannelIds, days });
     res.json(summary);

@@ -1485,7 +1485,8 @@ document.getElementById('ruleTargetMediaId')?.addEventListener('input', () => {
 async function loadAnalytics(days = 14) {
   state.analyticsDays = days;
   try {
-    const data = await api(`/api/analytics?days=${encodeURIComponent(days)}`);
+    const curPlat = state.platform === 'youtube' ? 'youtube' : 'instagram';
+    const data = await api(`/api/analytics?days=${encodeURIComponent(days)}&platform=${encodeURIComponent(curPlat)}`);
     document.getElementById('anTotal').textContent = String(data.totals.totalEvents);
     document.getElementById('anReplied').textContent = String(data.totals.replied);
     document.getElementById('anMatchRate').textContent = `${data.totals.matchRate}%`;
@@ -1562,12 +1563,14 @@ async function loadAnalytics(days = 14) {
       </div>
     </div>`;
 
-    const chRows = [
-      { key: 'ig_dm', label: 'Instagram DMs' },
-      { key: 'ig_comment', label: 'Instagram Comments' },
-      { key: 'ig_mention', label: 'Story Mentions' },
-      { key: 'yt_comment', label: 'YouTube Comments' },
-    ];
+    const chRows =
+      curPlat === 'youtube'
+        ? [{ key: 'yt_comment', label: 'YouTube Comments' }]
+        : [
+            { key: 'ig_dm', label: 'Instagram DMs' },
+            { key: 'ig_comment', label: 'Instagram Comments' },
+            { key: 'ig_mention', label: 'Story Mentions' },
+          ];
     const chMax = Math.max(1, ...chRows.map((c) => data.byChannel[c.key] || 0));
     document.getElementById('analyticsChannels').innerHTML = chRows
       .map((c) => {
@@ -1730,9 +1733,12 @@ let lastAudienceData = null;
 
 function renderAudienceView(data) {
   if (!data) return;
+  const curPlat = state.platform === 'youtube' ? 'youtube' : 'instagram';
+  const belongsToPlatform = (ch) =>
+    curPlat === 'youtube' ? ch === 'yt_comment' : ch !== 'yt_comment';
   const aud = data.audience || { totalComments: 0, uniqueUsers: 0, avgPerUser: 0, topCommenters: [], superfans: [], topKeywords: [] };
   const filter = state.audienceFilter || 'all';
-  const matchCh = (ch) => filter === 'all' || ch === filter;
+  const matchCh = (ch) => belongsToPlatform(ch) && (filter === 'all' || ch === filter);
 
   const filteredTop = (aud.topCommenters || []).filter((u) => matchCh(u.channel));
   const filteredSuper = (aud.superfans || []).filter((u) => matchCh(u.channel));
@@ -1741,6 +1747,8 @@ function renderAudienceView(data) {
   document.getElementById('audFilterAllCount').textContent = String(filterCount('all'));
   document.getElementById('audFilterDmCount').textContent = String(filterCount('ig_dm'));
   document.getElementById('audFilterIgCmtCount').textContent = String(filterCount('ig_comment'));
+  const mEl = document.getElementById('audFilterMentionCount');
+  if (mEl) mEl.textContent = String(filterCount('ig_mention'));
   document.getElementById('audFilterYtCount').textContent = String(filterCount('yt_comment'));
 
   const total = filter === 'all' ? aud.totalComments : filteredTop.reduce((s, u) => s + u.count, 0);
@@ -1807,7 +1815,8 @@ function renderAudienceView(data) {
 async function loadAudienceInsights(days = 14) {
   state.analyticsDays = days;
   try {
-    const data = await api(`/api/analytics?days=${encodeURIComponent(days)}`);
+    const curPlat = state.platform === 'youtube' ? 'youtube' : 'instagram';
+    const data = await api(`/api/analytics?days=${encodeURIComponent(days)}&platform=${encodeURIComponent(curPlat)}`);
     lastAudienceData = data;
     renderAudienceView(data);
   } catch (err) {
@@ -3411,6 +3420,11 @@ function updatePlatformGateStatus() {
 
 function selectPlatform(platform, initialView = null) {
   state.platform = platform === 'youtube' ? 'youtube' : 'instagram';
+  state.audienceFilter = 'all';
+  lastAudienceData = null;
+  document.querySelectorAll('[data-aud-filter]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.audFilter === 'all');
+  });
   const shell = document.getElementById('dockShell');
   const gate = document.getElementById('platformGate');
   const label = document.getElementById('switchPlatformLabel');

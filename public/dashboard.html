@@ -998,18 +998,22 @@
             <aside class="bento-card stack" style="gap:10px;align-self:start;">
               <strong style="font-size:0.9rem;">View Stats For</strong>
               <button type="button" class="aud-filter-btn active" data-aud-filter="all">
-                <span>All Channels</span>
+                <span>All Activity</span>
                 <span class="nav-count" id="audFilterAllCount">0</span>
               </button>
-              <button type="button" class="aud-filter-btn" data-aud-filter="ig_dm">
+              <button type="button" class="aud-filter-btn" data-aud-filter="ig_dm" data-only="ig">
                 <span>Instagram DMs</span>
                 <span class="nav-count" id="audFilterDmCount">0</span>
               </button>
-              <button type="button" class="aud-filter-btn" data-aud-filter="ig_comment">
+              <button type="button" class="aud-filter-btn" data-aud-filter="ig_comment" data-only="ig">
                 <span>Instagram Comments</span>
                 <span class="nav-count" id="audFilterIgCmtCount">0</span>
               </button>
-              <button type="button" class="aud-filter-btn" data-aud-filter="yt_comment">
+              <button type="button" class="aud-filter-btn" data-aud-filter="ig_mention" data-only="ig">
+                <span>Story Mentions</span>
+                <span class="nav-count" id="audFilterMentionCount">0</span>
+              </button>
+              <button type="button" class="aud-filter-btn" data-aud-filter="yt_comment" data-only="yt">
                 <span>YouTube Comments</span>
                 <span class="nav-count" id="audFilterYtCount">0</span>
               </button>
@@ -1458,7 +1462,7 @@
 
   <script src="/bg-canvas.js?v=14"></script>
   <script src="/custom-select.js?v=1"></script>
-  <script src="/app.js?v=43"></script>
+  <script src="/app.js?v=44"></script>
   <script src="/no-copy.js?v=1"></script>
 </body>
 </html>
