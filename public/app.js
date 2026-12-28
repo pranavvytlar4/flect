@@ -167,14 +167,100 @@ function setTheme(theme) {
   } catch (e) {}
 }
 
-/* ReactBits Cursor Spotlight on Bento Cards */
-document.addEventListener('mousemove', (e) => {
-  document.querySelectorAll('.bento-card').forEach((card) => {
-    const rect = card.getBoundingClientRect();
-    card.style.setProperty('--mouse-x', `${e.clientX - rect.left}px`);
-    card.style.setProperty('--mouse-y', `${e.clientY - rect.top}px`);
-  });
-});
+/* ReactBits Cursor Spotlight — only update the single hovered card inside rAF (zero layout thrash) */
+let spotlightRaf = null;
+document.addEventListener(
+  'mousemove',
+  (e) => {
+    const target = e.target;
+    const card = target && target.closest ? target.closest('.bento-card') : null;
+    if (!card) return;
+    const cx = e.clientX;
+    const cy = e.clientY;
+    if (spotlightRaf) return;
+    spotlightRaf = requestAnimationFrame(() => {
+      spotlightRaf = null;
+      const rect = card.getBoundingClientRect();
+      card.style.setProperty('--mouse-x', `${cx - rect.left}px`);
+      card.style.setProperty('--mouse-y', `${cy - rect.top}px`);
+    });
+  },
+  { passive: true }
+);
+
+/* Instant Stale-While-Revalidate UI snapshot cache (NO secrets or tokens) */
+const DASH_CACHE_KEY = 'flect_dash_cache_v1';
+state.authChecked = false;
+
+function saveDashCache() {
+  try {
+    const mediaByAcc = {};
+    Object.keys(state.igMediaCache || {}).forEach((id) => {
+      const entry = state.igMediaCache[id];
+      if (entry && Array.isArray(entry.media)) {
+        mediaByAcc[id] = { media: entry.media.slice(0, 12), warning: null };
+      }
+    });
+    localStorage.setItem(
+      DASH_CACHE_KEY,
+      JSON.stringify({
+        ts: Date.now(),
+        accounts: state.accounts || [],
+        selectedAccountId: state.selectedAccountId || null,
+        ytChannels: state.ytChannels || [],
+        rulesCount: state.rules ? state.rules.length : 0,
+        logsCount: state.logs ? state.logs.length : 0,
+        igMediaCache: mediaByAcc,
+      })
+    );
+  } catch {}
+}
+
+function clearDashCache() {
+  try {
+    localStorage.removeItem(DASH_CACHE_KEY);
+  } catch {}
+}
+
+function hydrateDashCache() {
+  try {
+    const raw = localStorage.getItem(DASH_CACHE_KEY);
+    if (!raw) return false;
+    const c = JSON.parse(raw);
+    if (!c || typeof c !== 'object') return false;
+    // Ignore snapshots older than 6 hours
+    if (c.ts && Date.now() - c.ts > 6 * 60 * 60 * 1000) return false;
+    if (Array.isArray(c.accounts) && c.accounts.length > 0) {
+      state.accounts = c.accounts;
+      state.selectedAccountId =
+        c.selectedAccountId && c.accounts.some((a) => a.id === c.selectedAccountId)
+          ? c.selectedAccountId
+          : c.accounts[0].id;
+      state.selectedAccount = c.accounts.find((a) => a.id === state.selectedAccountId) || c.accounts[0];
+    }
+    if (Array.isArray(c.ytChannels) && c.ytChannels.length > 0) {
+      state.ytChannels = c.ytChannels;
+    }
+    if (c.igMediaCache && typeof c.igMediaCache === 'object') {
+      state.igMediaCache = c.igMediaCache;
+    }
+    if (state.accounts.length > 0 || state.ytChannels.length > 0) {
+      state.authenticated = true;
+      const rc = document.getElementById('navRulesCount');
+      const lc = document.getElementById('navLogsCount');
+      if (rc && typeof c.rulesCount === 'number') rc.textContent = String(c.rulesCount);
+      if (lc && typeof c.logsCount === 'number') lc.textContent = String(c.logsCount);
+      document.getElementById('unlockedPill')?.classList.remove('hidden');
+      document.getElementById('logoutBtn')?.classList.remove('hidden');
+      document.getElementById('ytConnectBtn')?.classList.toggle('hidden', state.ytChannels.length > 0);
+      renderAccountsSidebar();
+      updatePlatformGateStatus();
+      updateHeaderAccountBadge();
+      return true;
+    }
+  } catch {}
+  return false;
+}
 
 /* ThreeUI Subtle 3D Tilt on Simulator Phone */
 const phoneFrame = document.getElementById('phoneFrame');
@@ -396,6 +482,12 @@ function renderOverview() {
   const acctActions = document.getElementById('overviewAccountActions');
 
   if (!state.selectedAccount) {
+    if (!state.authChecked) {
+      heroTitle.textContent = 'Welcome!';
+      document.getElementById('overviewAccountSub').textContent = 'Loading your Instagram account...';
+      acctActions.innerHTML = '';
+      return;
+    }
     heroTitle.textContent = 'Welcome!';
     document.getElementById('overviewAccountSub').textContent =
       state.authenticated
@@ -753,10 +845,12 @@ async function loadDashboard(silent = false) {
       api('/api/youtube/channels').catch(() => ({ channels: [] })),
     ]);
     state.authenticated = true;
+    state.authChecked = true;
     state.role = me.role;
     state.status = status;
     state.accounts = acctRes.accounts;
     state.ytChannels = ytRes.channels || [];
+    saveDashCache();
 
     document.getElementById('unlockedPill').classList.remove('hidden');
     document.getElementById('logoutBtn').classList.remove('hidden');
@@ -794,7 +888,9 @@ async function loadDashboard(silent = false) {
     }
   } catch (err) {
     state.authenticated = false;
+    state.authChecked = true;
     state.role = null;
+    clearDashCache();
     document.getElementById('unlockedPill').classList.add('hidden');
     document.getElementById('logoutBtn').classList.add('hidden');
     document.getElementById('ytConnectBtn')?.classList.remove('hidden');
@@ -823,6 +919,7 @@ async function selectAccount(accountId) {
 
     document.getElementById('navRulesCount').textContent = String(rules.length);
     document.getElementById('navLogsCount').textContent = String(logs.length);
+    saveDashCache();
 
     updateHeaderAccountBadge();
 
@@ -1337,6 +1434,10 @@ document.getElementById('logoutBtn').addEventListener('click', async () => {
   state.selectedAccount = null;
   state.rules = [];
   state.logs = [];
+  state.ytChannels = [];
+  state.igMediaCache = {};
+  state.ytVideosCache = {};
+  clearDashCache();
   sessionStorage.removeItem('ig_admin_key');
   document.getElementById('headerAccountBadge').classList.add('hidden');
   document.getElementById('headerAccountToggle').classList.add('hidden');
@@ -2292,6 +2393,7 @@ async function loadHomePostsCarousel(force = false) {
   try {
     const res = await api(`/api/accounts/${encodeURIComponent(accId)}/media?limit=12`);
     state.igMediaCache[accId] = { media: res.media || [], warning: res.warning || null };
+    saveDashCache();
     renderHomePostsCarousel(state.igMediaCache[accId].media, state.igMediaCache[accId].warning);
   } catch (err) {
     renderHomePostsCarousel([], err.message);
@@ -2948,6 +3050,9 @@ document.querySelectorAll('[data-select-platform]').forEach((btn) => {
   btn.addEventListener('click', () => { void handlePlatformPick(btn.dataset.selectPlatform); });
 });
 document.getElementById('switchPlatformBtn')?.addEventListener('click', showPlatformGate);
+
+// Paint cached snapshot immediately (<10ms) so refresh has zero flash/lag, then revalidate live
+hydrateDashCache();
 
 // Restore active platform & view on refresh via URL query params; plain /dashboard still opens chooser first
 try {
