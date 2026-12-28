@@ -2855,6 +2855,42 @@ select option {
   gap: 10px;
 }
 
+.cf-sb-acct .acct-drop-menu {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  right: 0;
+  padding: 10px;
+  box-sizing: border-box;
+}
+
+.cf-sb-acct .acct-pill {
+  padding: 8px 9px;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cf-sb-acct .acct-identity {
+  min-width: 0;
+  flex: 1;
+}
+
+.cf-sb-acct .acct-text {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.cf-sb-acct .acct-handle,
+.cf-sb-acct .acct-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cf-sb-acct .avatar-inner {
+  overflow: hidden;
+}
+
 .acct-drop-head {
   display: flex;
   align-items: center;

@@ -455,7 +455,7 @@ function renderAccountsSidebar() {
       return `<button type="button" class="acct-pill ${selectedCls}" data-account-id="${esc(a.id)}">
         <span class="acct-identity">
           <span class="acct-avatar-wrap">
-            <span class="avatar-inner">${esc(initial)}</span>
+            <span class="avatar-inner" data-ig-drop-av="${esc(a.username)}">${esc(initial)}</span>
             <span class="acct-dot-corner ${a.isActive ? 'on' : 'off'}" title="${a.isActive ? 'Active' : 'Paused'}"></span>
           </span>
           <span class="acct-text">
@@ -467,6 +467,10 @@ function renderAccountsSidebar() {
       </button>`;
     })
     .join('');
+
+  list.querySelectorAll('[data-ig-drop-av]').forEach((slot) => {
+    applyAvatarToSlot(slot, 'instagram', slot.dataset.igDropAv, slot.dataset.igDropAv);
+  });
 
   list.querySelectorAll('[data-account-id]').forEach((el) => {
     el.addEventListener('click', () => {
