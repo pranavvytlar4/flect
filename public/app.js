@@ -77,6 +77,8 @@ const state = {
   logs: [],
   activeView: 'overview',
   logFilter: 'all',
+  logSearch: '',
+  logChannel: 'all',
   ruleSearch: '',
 };
 
@@ -293,14 +295,18 @@ function renderOverview() {
     logsPrev.innerHTML = state.logs
       .slice(0, 5)
       .map((l) => {
-        const cls = l.status === 'replied' ? 'good' : l.status === 'error' ? 'bad' : 'warn';
-        return `<div class="log-card">
+        const meta = statusMeta(l.status);
+        return `<div class="log-card" style="padding:12px 14px;">
           <div class="row" style="justify-content:space-between;">
-            <span class="badge ${cls}">${esc(l.status)}</span>
-            <span class="muted">${new Date(l.createdAt).toLocaleTimeString()}</span>
+            <div class="row" style="gap:7px;">
+              <span class="badge ${meta.cls}">${esc(meta.label)}</span>
+              <span class="badge">${esc(CHANNEL_LABELS[l.channel] || 'IG DM')}</span>
+              <span class="log-sender-pill">${esc(shortSender(l.senderIgsid))}</span>
+            </div>
+            <span class="muted" title="${esc(new Date(l.createdAt).toLocaleString())}">${esc(formatRelativeTime(l.createdAt))}</span>
           </div>
-          <div style="font-size:0.86rem;">${esc(l.incomingText)}</div>
-          ${l.replyText ? `<div class="muted">Replied: ${esc(l.replyText)}</div>` : ''}
+          <div style="font-size:0.9rem;font-weight:600;">${esc(l.incomingText)}</div>
+          ${l.replyText ? `<div class="log-reply-line">${esc(l.replyText)}</div>` : ''}
         </div>`;
       })
       .join('');
@@ -401,39 +407,184 @@ function renderRules() {
   });
 }
 
+const STATUS_META = {
+  replied: { label: 'Replied', cls: 'good', icon: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>' },
+  skipped_no_match: { label: 'No match', cls: 'warn', icon: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14"/></svg>' },
+  skipped_cooldown: { label: 'Cooldown', cls: 'warn', icon: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>' },
+  skipped_inactive: { label: 'Paused', cls: 'warn', icon: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 5v14M15 5v14"/></svg>' },
+  skipped_window_expired: { label: '24h expired', cls: 'warn', icon: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>' },
+  skipped_echo: { label: 'Own reply', cls: 'warn', icon: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14"/></svg>' },
+  skipped_duplicate: { label: 'Duplicate', cls: 'warn', icon: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14"/></svg>' },
+  error: { label: 'Error', cls: 'bad', icon: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>' },
+};
+
+function statusMeta(status) {
+  return STATUS_META[status] || {
+    label: String(status || 'unknown').replace(/_/g, ' '),
+    cls: String(status).startsWith('skipped') ? 'warn' : 'bad',
+    icon: STATUS_META.skipped_no_match.icon,
+  };
+}
+
+function shortSender(sender) {
+  const s = String(sender || '');
+  if (/^\d{8,}$/.test(s)) return `User ••${s.slice(-4)}`;
+  return s.startsWith('@') ? s : s || 'Unknown';
+}
+
+function formatRelativeTime(ts) {
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 60) return 'Just now';
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+  const d = new Date(ts);
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) {
+    return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  }
+  return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+}
+
+function dayGroupLabel(ts) {
+  const d = new Date(ts);
+  const now = new Date();
+  const yest = new Date(now);
+  yest.setDate(now.getDate() - 1);
+  if (d.toDateString() === now.toDateString()) return 'Today';
+  if (d.toDateString() === yest.toDateString()) return 'Yesterday';
+  return d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
 function renderLogs() {
   const el = document.getElementById('logsList');
   if (!state.selectedAccount) {
-    el.innerHTML = `<div class="empty-state">Select an account to view DM activity logs.</div>`;
+    document.getElementById('logStatAll').textContent = '0';
+    document.getElementById('logStatReplied').textContent = '0';
+    document.getElementById('logStatSkipped').textContent = '0';
+    document.getElementById('logStatError').textContent = '0';
+    el.innerHTML = `<div style="padding:20px;"><div class="empty-state">Select an account to view activity logs.</div></div>`;
     return;
   }
 
+  const countReplied = state.logs.filter((l) => l.status === 'replied').length;
+  const countError = state.logs.filter((l) => l.status === 'error').length;
+  const countSkipped = state.logs.filter((l) => l.status.startsWith('skipped_')).length;
+  document.getElementById('logStatAll').textContent = String(state.logs.length);
+  document.getElementById('logStatReplied').textContent = String(countReplied);
+  document.getElementById('logStatSkipped').textContent = String(countSkipped);
+  document.getElementById('logStatError').textContent = String(countError);
+
+  document.querySelectorAll('#logSummaryStrip .log-stat-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.logFilter === state.logFilter);
+  });
+
+  const q = (state.logSearch || '').trim().toLowerCase();
+  const chFilter = state.logChannel || 'all';
+
   const filtered = state.logs.filter((l) => {
-    if (state.logFilter === 'all') return true;
-    if (state.logFilter === 'replied') return l.status === 'replied';
-    if (state.logFilter === 'error') return l.status === 'error';
-    return l.status.startsWith('skipped_');
+    if (state.logFilter === 'replied' && l.status !== 'replied') return false;
+    if (state.logFilter === 'error' && l.status !== 'error') return false;
+    if (state.logFilter === 'skipped' && !l.status.startsWith('skipped_')) return false;
+    const ch = l.channel || 'ig_dm';
+    if (chFilter !== 'all' && ch !== chFilter) return false;
+    if (q) {
+      const hay = `${l.incomingText} ${l.replyText || ''} ${l.matchedRuleName || ''} ${l.senderIgsid}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
   });
 
   if (filtered.length === 0) {
-    el.innerHTML = `<div class="empty-state"><div>No logs match this filter yet.</div></div>`;
+    el.innerHTML = `<div style="padding:20px;"><div class="empty-state"><div>No logs match this filter yet.</div></div></div>`;
     return;
   }
 
-  el.innerHTML = filtered
-    .map((l) => {
-      const cls = l.status === 'replied' ? 'good' : l.status === 'error' ? 'bad' : 'warn';
-      return `<div class="log-card">
-        <div class="row" style="justify-content:space-between;">
-          <span class="badge ${cls}">${esc(l.status)}</span>
-          <span class="muted">${new Date(l.createdAt).toLocaleString()}</span>
+  let currentDay = '';
+  const parts = [];
+  for (const l of filtered) {
+    const day = dayGroupLabel(l.createdAt);
+    if (day !== currentDay) {
+      currentDay = day;
+      parts.push(`<div class="log-date-group">${esc(day)}</div>`);
+    }
+    const meta = statusMeta(l.status);
+    const ch = l.channel || 'ig_dm';
+    const chLabel = CHANNEL_LABELS[ch] || 'IG DM';
+    const canAddRule = l.status === 'skipped_no_match' && l.incomingText.trim().length > 0;
+    const fullTime = new Date(l.createdAt).toLocaleString();
+
+    parts.push(`<div class="log-row" data-log-row="${esc(l.id)}">
+      <div class="log-row-main">
+        <div class="log-status-ico ${meta.cls}" aria-hidden="true">${meta.icon}</div>
+        <div class="log-row-body">
+          <div class="log-msg-text">${esc(l.incomingText)}</div>
+          ${l.replyText ? `<div class="log-reply-line">${esc(l.replyText)}</div>` : ''}
+          ${l.errorMessage ? `<div style="font-size:0.79rem;color:var(--bad-text);">${esc(l.errorMessage)}</div>` : ''}
+          <div class="log-meta-line">
+            <span class="badge ${meta.cls}">${esc(meta.label)}</span>
+            <span class="badge">${esc(chLabel)}</span>
+            <span class="log-sender-pill" title="Sender ID: ${esc(l.senderIgsid)}">${esc(shortSender(l.senderIgsid))}</span>
+            ${l.matchedRuleName ? `<span>&middot; Rule: ${esc(l.matchedRuleName)}</span>` : ''}
+          </div>
         </div>
-        <div><strong class="mono">${esc(l.senderIgsid)}:</strong> ${esc(l.incomingText)}</div>
-        ${l.replyText ? `<div class="muted"><strong>Reply (${esc(l.matchedRuleName || 'rule')}):</strong> ${esc(l.replyText)}</div>` : ''}
-        ${l.errorMessage ? `<div style="color:var(--bad-text);font-size:0.84rem;">${esc(l.errorMessage)}</div>` : ''}
-      </div>`;
-    })
-    .join('');
+        <div class="log-row-aside">
+          ${canAddRule ? `<button type="button" class="log-quick-rule" data-create-from-log="${esc(l.id)}" title="Create auto-reply rule for this message">+ Rule</button>` : ''}
+          <span class="log-time" title="${esc(fullTime)}">${esc(formatRelativeTime(l.createdAt))}</span>
+          <svg class="log-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </div>
+      </div>
+      <div class="log-details hidden">
+        <div class="log-details-grid">
+          <span class="log-detail-item"><strong>Sender:</strong> <code class="mono">${esc(l.senderIgsid)}</code><button type="button" class="btn-sm log-copy-btn" data-copy-sender="${esc(l.senderIgsid)}">Copy</button></span>
+          <span class="log-detail-item"><strong>Channel:</strong> ${esc(chLabel)}</span>
+          <span class="log-detail-item"><strong>Status:</strong> ${esc(meta.label)}</span>
+          <span class="log-detail-item"><strong>Time:</strong> ${esc(fullTime)}</span>
+          ${l.matchedRuleName ? `<span class="log-detail-item"><strong>Rule:</strong> ${esc(l.matchedRuleName)}</span>` : ''}
+          ${l.incomingMid ? `<span class="log-detail-item"><strong>Event ID:</strong> <span class="mono">${esc(l.incomingMid.slice(0, 26))}${l.incomingMid.length > 26 ? '…' : ''}</span></span>` : ''}
+        </div>
+      </div>
+    </div>`);
+  }
+
+  el.innerHTML = parts.join('');
+
+  el.querySelectorAll('.log-row-main').forEach((rowMain) => {
+    rowMain.addEventListener('click', (e) => {
+      if (e.target.closest('button')) return;
+      const parent = rowMain.closest('.log-row');
+      const details = parent.querySelector('.log-details');
+      const willOpen = details.classList.contains('hidden');
+      details.classList.toggle('hidden', !willOpen);
+      parent.classList.toggle('is-open', willOpen);
+    });
+  });
+
+  el.querySelectorAll('[data-copy-sender]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      copyText(btn.dataset.copySender, btn);
+    });
+  });
+
+  el.querySelectorAll('[data-create-from-log]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const log = state.logs.find((x) => x.id === btn.dataset.createFromLog);
+      if (!log) return;
+      const ruleChannel =
+        log.channel === 'ig_comment' ? 'comment' : log.channel === 'ig_mention' ? 'mention' : 'dm';
+      const cleanKw = log.incomingText.trim().slice(0, 60);
+      openRuleModal(null, {
+        name: `Reply to "${cleanKw.slice(0, 22)}"`,
+        matchType: 'contains',
+        keywords: cleanKw,
+        priority: 30,
+        channels: [ruleChannel],
+        publicReplyText: ruleChannel === 'comment' ? 'Sent you a DM!' : '',
+        replyText: 'Thanks for reaching out! How can we help?',
+        quickReplies: [],
+      });
+    });
+  });
 }
 
 async function loadDashboard(silent = false) {
@@ -713,12 +864,21 @@ document.getElementById('refreshLogsBtn').addEventListener('click', () => {
   if (state.selectedAccountId) selectAccount(state.selectedAccountId);
 });
 
-document.querySelectorAll('[data-log-filter]').forEach((btn) => {
+document.querySelectorAll('#logSummaryStrip .log-stat-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
     state.logFilter = btn.dataset.logFilter;
-    document.querySelectorAll('[data-log-filter]').forEach((b) => b.classList.toggle('active', b === btn));
     renderLogs();
   });
+});
+
+document.getElementById('logSearchInput')?.addEventListener('input', (e) => {
+  state.logSearch = e.target.value;
+  renderLogs();
+});
+
+document.getElementById('logChannelFilter')?.addEventListener('change', (e) => {
+  state.logChannel = e.target.value;
+  renderLogs();
 });
 
 document.getElementById('ruleSearchInput').addEventListener('input', (e) => {
