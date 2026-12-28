@@ -1752,7 +1752,64 @@ function closeTriggerPicker() {
   document.getElementById('triggerPickerModal')?.classList.add('hidden');
 }
 
-document.getElementById('openTriggerPickerBtn')?.addEventListener('click', openTriggerPicker);
+document.getElementById('openTriggerPickerBtn')?.addEventListener('click', () => {
+  if (state.platform === 'youtube') {
+    switchView('youtube');
+    setTimeout(() => {
+      const form = document.querySelector('[data-yt-add-rule]');
+      if (form) {
+        form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        form.querySelector('[name="name"]')?.focus();
+      } else {
+        window.location.href = '/connect-youtube';
+      }
+    }, 120);
+    return;
+  }
+  openTriggerPicker();
+});
+
+// Expandable sidebar groups + direct jumps (Instagram & YouTube)
+document.getElementById('sbContentToggle')?.addEventListener('click', (e) => {
+  const btn = e.currentTarget;
+  const sub = document.getElementById('sbContentSub');
+  const next = btn.getAttribute('aria-expanded') !== 'true';
+  btn.setAttribute('aria-expanded', String(next));
+  sub?.classList.toggle('hidden', !next);
+});
+document.getElementById('sbYtContentToggle')?.addEventListener('click', (e) => {
+  const btn = e.currentTarget;
+  const sub = document.getElementById('sbYtContentSub');
+  const next = btn.getAttribute('aria-expanded') !== 'true';
+  btn.setAttribute('aria-expanded', String(next));
+  sub?.classList.toggle('hidden', !next);
+});
+document.querySelectorAll('[data-jump-templates]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    switchView('rules');
+    document.getElementById('ruleTemplatesGrid')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+});
+document.querySelectorAll('[data-content-jump]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const tab = btn.dataset.contentJump;
+    switchView('content');
+    document.querySelector(`#contentSubTabs [data-content-tab="${tab}"]`)?.click();
+  });
+});
+document.querySelectorAll('[data-yt-jump-cat]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const cat = btn.dataset.ytJumpCat;
+    switchView('youtube');
+    setTimeout(() => {
+      const catBtn = document.querySelector(`[data-yt-filter-tabs] [data-yt-cat="${cat}"]`);
+      if (catBtn) {
+        catBtn.click();
+        catBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 180);
+  });
+});
 document.getElementById('closeTriggerPickerBtn')?.addEventListener('click', closeTriggerPicker);
 document.getElementById('triggerPickerModal')?.addEventListener('click', (e) => {
   if (e.target.id === 'triggerPickerModal') closeTriggerPicker();
