@@ -1288,26 +1288,56 @@ button:disabled {
 .sim-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 340px;
-  gap: 20px;
-  align-items: start;
+  gap: 24px;
+  align-items: center;
 }
 
-@media (max-width: 860px) { .sim-grid { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .sim-grid { grid-template-columns: 1fr; } }
 
 .phone-stage {
   perspective: 1100px;
+  display: flex;
+  justify-content: center;
+  padding: 12px 0;
 }
 
 .phone-frame {
-  border-radius: 26px;
-  border: 1px solid var(--border-strong);
+  width: 100%;
+  max-width: 332px;
+  height: 608px;
+  border-radius: 44px;
+  border: 9px solid #151518;
   background: var(--phone-bg);
-  box-shadow: var(--shadow-card);
+  box-shadow:
+    0 24px 54px -18px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(255, 255, 255, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  height: 470px;
   transition: transform 0.25s ease-out;
+}
+
+[data-theme="light"] .phone-frame {
+  border-color: #1c1c20;
+  box-shadow:
+    0 24px 48px -18px rgba(0, 0, 0, 0.22),
+    0 0 0 1px rgba(0, 0, 0, 0.08);
+}
+
+.sim-home-bar {
+  display: flex;
+  justify-content: center;
+  padding: 6px 0 8px;
+  background: transparent;
+}
+
+.sim-home-bar span {
+  width: 112px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--text);
+  opacity: 0.22;
 }
 
 .phone-header .avatar-ring {

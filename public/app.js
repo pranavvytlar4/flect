@@ -955,7 +955,12 @@ async function selectAccount(accountId) {
     };
 
     const initial = (account.username || 'IG').slice(0, 2).toUpperCase();
-    document.getElementById('simAvatar').textContent = initial;
+    const simAvEl = document.getElementById('simAvatar');
+    if (simAvEl) {
+      simAvEl.textContent = initial;
+      simAvEl.style.overflow = 'hidden';
+      applyAvatarToSlot(simAvEl, 'instagram', account.username, account.username);
+    }
     document.getElementById('simHandle').textContent = `@${account.username}`;
 
     document.getElementById('cooldownInput').value = account.cooldownSeconds;

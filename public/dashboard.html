@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=44" />
+  <link rel="stylesheet" href="/styles.css?v=45" />
 </head>
 <body>
   <div class="bg-canvas" aria-hidden="true">
@@ -443,26 +443,32 @@
             <div class="sim-grid">
               <div class="phone-stage">
                 <div class="phone-frame" id="phoneFrame">
+                  <div class="cf-phone-status" aria-hidden="true">
+                    <span>9:41</span>
+                    <span class="cf-notch"></span>
+                    <span class="cf-status-icons">&#9679;&#9679;&#9679;</span>
+                  </div>
                   <div class="phone-header">
                     <div class="acct-identity">
                       <div class="avatar-ring"><div class="avatar-inner" id="simAvatar">IG</div></div>
                       <div>
-                        <div id="simHandle" style="font-weight:700;font-size:0.88rem;">@account</div>
-                        <div style="font-size:0.7rem;color:var(--good-text);">Interactive Dry-Run Preview</div>
+                        <div id="simHandle" style="font-weight:700;font-size:0.86rem;">@account</div>
+                        <div style="font-size:0.68rem;color:var(--good-text);">Active now</div>
                       </div>
                     </div>
                     <button id="clearSimBtn" type="button" class="btn-ghost btn-sm">Clear</button>
                   </div>
                   <div id="simChat" class="phone-chat">
                     <div class="bubble-row bot">
-                      <div class="bubble">Type a DM below (for example: <code>hi</code> or <code>price</code>) to preview how your active rules and quick-reply buttons respond.</div>
+                      <div class="bubble">Type a DM below (for example: <code>hi</code> or <code>price</code>) to preview how your active rules and buttons respond.</div>
                       <div class="bubble-meta">Simulator</div>
                     </div>
                   </div>
                   <form id="testMatchForm" class="phone-input-bar">
                     <input id="testDmText" placeholder="Message..." autocomplete="off" />
-                    <button type="submit" class="btn-primary btn-sm" style="border-radius:999px;padding:7px 14px;">Send</button>
+                    <button type="submit" class="btn btn-shimmer btn-sm" style="border-radius:999px;padding:7px 14px;">Send</button>
                   </form>
+                  <div class="sim-home-bar" aria-hidden="true"><span></span></div>
                 </div>
               </div>
 
@@ -1468,7 +1474,7 @@
 
   <script src="/bg-canvas.js?v=14"></script>
   <script src="/custom-select.js?v=1"></script>
-  <script src="/app.js?v=47"></script>
+  <script src="/app.js?v=48"></script>
   <script src="/no-copy.js?v=1"></script>
 </body>
 </html>
