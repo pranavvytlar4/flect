@@ -195,7 +195,13 @@ function fetchAccountAvatar(platform, handleOrUser) {
       : `/api/public/ig-lookup?username=${encodeURIComponent(clean)}`;
   const p = fetch(url, { credentials: 'same-origin' })
     .then((r) => (r.ok ? r.json() : null))
-    .then((d) => (platform === 'youtube' ? d && d.thumbnailUrl : d && d.profilePictureUrl) || null)
+    .then((d) => {
+      if (!d) return null;
+      if (platform === 'youtube') {
+        return (d.channel && d.channel.thumbnailUrl) || d.thumbnailUrl || null;
+      }
+      return (d.profile && d.profile.profilePictureUrl) || d.profilePictureUrl || null;
+    })
     .catch(() => null);
   avatarCache.set(key, p);
   return p;
@@ -747,6 +753,7 @@ async function loadDashboard(silent = false) {
     document.getElementById('unlockedPill').classList.add('hidden');
     document.getElementById('logoutBtn').classList.add('hidden');
     document.getElementById('ytConnectBtn')?.classList.remove('hidden');
+    document.getElementById('ytBannerCard')?.classList.remove('hidden');
     const ytStatus = document.getElementById('ytSetupStatus');
     const ytContent = document.getElementById('ytContent');
     if (ytStatus) ytStatus.textContent = 'Connect a YouTube channel to auto-reply to viewer comments via YouTube Data API v3.';
@@ -1405,14 +1412,16 @@ async function loadYouTube(prefetched = null) {
     const res = prefetched || await api('/api/youtube/channels');
     state.ytChannels = res.channels || [];
     document.getElementById('ytConnectBtn')?.classList.toggle('hidden', state.ytChannels.length > 0);
+    document.getElementById('ytBannerCard')?.classList.toggle('hidden', state.ytChannels.length > 0);
     updatePlatformGateStatus();
     updateHeaderAccountBadge();
     if (!res.configured) {
+      document.getElementById('ytBannerCard')?.classList.remove('hidden');
       statusEl.innerHTML =
         'Add <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code> in Vercel Environment Variables to enable Google OAuth for YouTube comments.';
     } else {
       statusEl.textContent =
-        'YouTube Data API v3 is connected. Comments are checked and replied to automatically every 15 minutes in the background—no manual button needed.';
+        'Connect your YouTube channel to reply to viewer comments automatically every 15 minutes.';
     }
 
     if (state.ytChannels.length === 0) {
@@ -1490,21 +1499,20 @@ async function loadYouTube(prefetched = null) {
             .join('')
         : `<div class="empty-state">No YouTube comment activity yet. New comments are checked automatically in the background.</div>`;
 
-      cards.push(`<article class="bento-card stack" style="gap:16px;">
-        <div class="row" style="justify-content:space-between;">
+      cards.push(`<article class="bento-card stack" style="gap:18px;">
+        <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:12px;">
           <div class="row" style="gap:12px;align-items:center;">
             <span class="yt-ch-avatar" data-yt-avatar="${esc(ch.handle || ch.title)}">${getFallbackLogoHtml('youtube')}</span>
             <div>
-              <div class="row" style="gap:8px;">
-                <strong style="font-size:1.05rem;">${esc(ch.title)}</strong>
-                <span class="badge yt-badge">YouTube</span>
+              <div class="row" style="gap:8px;flex-wrap:wrap;">
+                <strong style="font-size:1.1rem;letter-spacing:-0.01em;">${esc(ch.title)}</strong>
                 ${ch.isActive ? '<span class="badge good"><span class="pulse-dot"></span>Auto-checking</span>' : '<span class="badge warn">Paused</span>'}
-                ${ch.handle ? `<span class="muted">${esc(ch.handle)}</span>` : ''}
+                ${ch.handle ? `<span class="muted" style="font-size:0.84rem;">${esc(ch.handle)}</span>` : ''}
               </div>
-              <div class="muted" style="margin-top:3px;">Last checked: ${esc(lastPolled)} &middot; Runs automatically every 15 min (and live while open)</div>
+              <div class="muted" style="margin-top:3px;font-size:0.8rem;">Last checked ${esc(lastPolled)} &middot; Checks new comments automatically</div>
             </div>
           </div>
-          <div class="row" style="gap:8px;">
+          <div class="row" style="gap:10px;">
             <label class="switch" title="Pause or resume YouTube replies">
               <input type="checkbox" data-yt-toggle-ch="${esc(ch.id)}" ${ch.isActive ? 'checked' : ''} />
               <span class="switch-track"><span class="switch-thumb"></span></span>
@@ -1513,33 +1521,39 @@ async function loadYouTube(prefetched = null) {
           </div>
         </div>
 
-        <form class="rule-card form-stack" data-yt-add-rule="${esc(ch.id)}">
-          <strong style="font-size:0.88rem;">Add YouTube Comment Rule</strong>
-          <div class="form-2col">
-            <label class="field">Rule Name
-              <input class="input" name="name" placeholder="e.g. Say Hi" required />
-            </label>
-            <label class="field">Keywords (words viewers type — not a URL)
-              <input class="input" name="keywords" placeholder="e.g. hi, hello, link, info" required />
-            </label>
+        <form class="rule-card form-stack yt-builder-card" data-yt-add-rule="${esc(ch.id)}">
+          <div class="settings-section-head">
+            <strong style="font-size:0.98rem;">Create Comment Reply Rule</strong>
+            <span class="muted" style="font-size:0.8rem;">Set a keyword and FLECT replies automatically when viewers comment it.</span>
           </div>
-          <div class="form-2col">
-            <label class="field">Match Type
+
+          <div class="yt-step-block">
+            <div class="yt-step-label"><span class="yt-step-num">1</span> When a viewer comments</div>
+            <div class="form-2col">
+              <label class="field">
+                <span class="field-label">Rule name</span>
+                <input class="input" name="name" placeholder="e.g. Welcome reply" required />
+              </label>
+              <label class="field">
+                <span class="field-label">Keywords viewers type</span>
+                <input class="input" name="keywords" placeholder="e.g. hi, link, info" required />
+              </label>
+            </div>
+            <label class="field" style="max-width:300px;">
+              <span class="field-label">How to match</span>
               <select name="matchType">
-                <option value="contains">Contains keyword</option>
-                <option value="exact">Exact match</option>
-                <option value="starts_with">Starts with</option>
-                <option value="regex">Regex pattern</option>
+                <option value="contains">Contains keyword (recommended)</option>
+                <option value="exact">Exact word match</option>
+                <option value="starts_with">Starts with keyword</option>
+                <option value="regex">Advanced pattern (regex)</option>
               </select>
             </label>
-            <label class="field">Auto-Reply Text (supports {{username}})
-              <input class="input" name="replyText" placeholder="e.g. Thanks for watching {{username}}!" required />
-            </label>
           </div>
-          <div class="field">
-            <div class="row" style="justify-content:space-between;gap:8px;">
-              <span>Target Video, Live, or Short (optional — leave on All)</span>
-              <button type="button" class="btn-ghost btn-sm" data-yt-refresh-vids="${esc(ch.id)}">Refresh</button>
+
+          <div class="yt-step-block">
+            <div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <div class="yt-step-label"><span class="yt-step-num">2</span> Pick a Video, Short, or Live <span class="muted" style="font-weight:500;">(optional)</span></div>
+              <button type="button" class="btn-ghost btn-sm" data-yt-refresh-vids="${esc(ch.id)}">Refresh list</button>
             </div>
             <div class="tabs media-picker-tabs" data-yt-filter-tabs="${esc(ch.id)}">
               <button type="button" class="tab-btn active" data-yt-cat="video">Videos</button>
@@ -1549,15 +1563,27 @@ async function loadYouTube(prefetched = null) {
             <div class="media-picker-grid" data-yt-picker="${esc(ch.id)}">
               <div class="muted" style="padding:8px;font-size:0.78rem;">Loading your YouTube Videos, Shorts &amp; Lives…</div>
             </div>
-            <input class="input" name="targetVideoId" placeholder="Leave blank for all content, or click a thumbnail above" />
+            <details class="yt-paste-toggle">
+              <summary class="muted">Or paste a YouTube link / video ID manually</summary>
+              <input class="input" name="targetVideoId" placeholder="Leave blank for all content, or paste a video link / ID" style="margin-top:8px;" />
+            </details>
           </div>
+
+          <div class="yt-step-block">
+            <div class="yt-step-label"><span class="yt-step-num">3</span> Your automatic reply</div>
+            <label class="field">
+              <span class="field-label">Reply message <span class="inline-hint">Use <code>{{username}}</code> for viewer&rsquo;s name</span></span>
+              <textarea name="replyText" rows="2" placeholder="e.g. Thanks for watching {{username}}! Here&rsquo;s the link you asked for." required></textarea>
+            </label>
+          </div>
+
           <div class="row" style="justify-content:flex-end;">
-            <button type="submit" class="btn-primary btn-sm">+ Add Rule</button>
+            <button type="submit" class="btn btn-shimmer">+ Save Reply Rule</button>
           </div>
         </form>
 
         <div class="stack" style="gap:10px;">
-          <strong style="font-size:0.9rem;">Comment Rules (${detail.rules.length})</strong>
+          <strong style="font-size:0.94rem;">Active Rules (${detail.rules.length})</strong>
           ${rulesHtml}
         </div>
       </article>`);

@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=31" />
+  <link rel="stylesheet" href="/styles.css?v=32" />
 </head>
 <body>
   <div class="bg-canvas" aria-hidden="true">
@@ -787,7 +787,7 @@
 
         <!-- VIEW: YOUTUBE -->
         <section id="view-youtube" class="view-panel hidden stack" style="gap:18px;">
-          <article class="bento-card home-hero">
+          <article id="ytBannerCard" class="bento-card home-hero hidden">
             <div class="stack" style="gap:4px;">
               <h2 class="home-hero-title">YouTube Comment Automation</h2>
               <div id="ytSetupStatus" class="muted">Loading your YouTube channel...</div>
@@ -806,58 +806,92 @@
 
         <!-- VIEW: SETTINGS & API -->
         <section id="view-settings" class="view-panel hidden stack" style="gap:16px;">
-          <article class="bento-card stack">
-            <h2 style="margin:0;font-size:1rem;">Account Automation Settings</h2>
-            <form id="settingsForm" class="form-stack">
+          <article class="bento-card stack" style="gap:18px;">
+            <div class="settings-section-head">
+              <h2 class="settings-title">Reply Behavior</h2>
+              <p class="settings-desc">Choose how FLECT responds when someone messages or comments on Instagram.</p>
+            </div>
+            <form id="settingsForm" class="form-stack" style="gap:16px;">
               <div class="form-2col">
                 <label class="field">
-                  Cooldown per sender (seconds)
+                  <span class="field-label">Wait time between replies (seconds)</span>
                   <input id="cooldownInput" class="input" type="number" min="0" max="86400" />
-                  <span class="muted">Prevents spamming the same user on consecutive DMs.</span>
+                  <span class="muted field-hint">Stops the same person from getting repeated replies too fast.</span>
                 </label>
                 <label class="field">
-                  Fallback reply when no rule matches
+                  <span class="field-label">When no keyword matches</span>
                   <select id="defaultReplyEnabledInput">
-                    <option value="false">Disabled (stay silent)</option>
-                    <option value="true">Enabled (send fallback reply)</option>
+                    <option value="false">Stay silent (don&rsquo;t auto-reply)</option>
+                    <option value="true">Send a default fallback reply</option>
                   </select>
-                  <span class="muted">Applies only within Meta's 24-hour reply window.</span>
+                  <span class="muted field-hint">Only runs within Meta&rsquo;s 24-hour messaging window.</span>
                 </label>
               </div>
               <label class="field">
-                Fallback reply message (supports <code>{{username}}</code>)
-                <textarea id="defaultReplyTextInput"></textarea>
+                <span class="field-label">Default reply message <span class="inline-hint">Use <code>{{username}}</code> for their name</span></span>
+                <textarea id="defaultReplyTextInput" rows="3" placeholder="Thanks for messaging! We&rsquo;ll get back to you shortly."></textarea>
               </label>
-              <div class="row" style="justify-content:space-between;">
-                <button type="submit" class="btn-primary">Save Settings</button>
-                <div class="row">
-                  <button id="subscribeWebhookBtn" type="button" class="btn-sm">Sync Webhook</button>
-                  <button id="refreshTokenBtn" type="button" class="btn-sm">Refresh Token</button>
-                  <button id="deleteAccountBtn" type="button" class="btn-danger btn-sm">Disconnect Account</button>
-                </div>
+              <div class="row" style="justify-content:flex-end;">
+                <button type="submit" class="btn btn-shimmer">Save Settings</button>
               </div>
             </form>
           </article>
 
-          <article class="bento-card stack">
-            <h2 style="margin:0;font-size:1rem;">Meta Webhook &amp; OAuth Endpoints</h2>
-            <div class="form-2col">
+          <article class="bento-card stack" style="gap:12px;">
+            <div class="settings-section-head">
+              <h2 class="settings-title">Account Connection</h2>
+              <p class="settings-desc">Keep your Instagram connection synced or remove this account from FLECT.</p>
+            </div>
+            <div class="settings-action-list">
+              <div class="settings-action-row">
+                <div>
+                  <div class="settings-action-title">Sync incoming messages</div>
+                  <div class="muted field-hint">Reconnect Meta&rsquo;s webhook if DMs or comments stop arriving.</div>
+                </div>
+                <button id="subscribeWebhookBtn" type="button" class="btn-sm">Sync Webhook</button>
+              </div>
+              <div class="settings-action-row">
+                <div>
+                  <div class="settings-action-title">Refresh Instagram login</div>
+                  <div class="muted field-hint">Renew your access token so automation keeps running smoothly.</div>
+                </div>
+                <button id="refreshTokenBtn" type="button" class="btn-sm">Refresh Token</button>
+              </div>
+              <div class="settings-action-row is-danger">
+                <div>
+                  <div class="settings-action-title">Disconnect account</div>
+                  <div class="muted field-hint">Remove this Instagram account and stop all auto-replies.</div>
+                </div>
+                <button id="deleteAccountBtn" type="button" class="btn-danger btn-sm">Disconnect</button>
+              </div>
+            </div>
+          </article>
+
+          <details class="bento-card settings-details">
+            <summary class="settings-details-summary">
+              <div>
+                <div class="settings-title" style="font-size:0.95rem;">Advanced: Developer URLs</div>
+                <div class="muted field-hint">Only needed if you&rsquo;re configuring your own Meta App Dashboard.</div>
+              </div>
+              <svg class="cf-sb-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </summary>
+            <div class="form-2col" style="margin-top:16px;">
               <div class="stack" style="gap:6px;">
-                <span class="muted" style="font-weight:600;">Webhook Callback URL</span>
+                <span class="muted" style="font-weight:600;font-size:0.8rem;">Webhook Callback URL</span>
                 <div class="row">
                   <code class="endpoint-code" id="webhookUrlCode" style="flex:1;">Sign in to view</code>
                   <button type="button" class="btn-sm" id="copyWebhookBtn" disabled>Copy</button>
                 </div>
               </div>
               <div class="stack" style="gap:6px;">
-                <span class="muted" style="font-weight:600;">OAuth Redirect URI</span>
+                <span class="muted" style="font-weight:600;font-size:0.8rem;">OAuth Redirect URI</span>
                 <div class="row">
                   <code class="endpoint-code" id="redirectUriCode" style="flex:1;">Sign in to view</code>
                   <button type="button" class="btn-sm" id="copyRedirectBtn" disabled>Copy</button>
                 </div>
               </div>
             </div>
-          </article>
+          </details>
         </section>
       </main>
     </div>
@@ -1041,7 +1075,7 @@
 
   <script src="/bg-canvas.js?v=14"></script>
   <script src="/custom-select.js?v=1"></script>
-  <script src="/app.js?v=31"></script>
+  <script src="/app.js?v=32"></script>
   <script src="/no-copy.js?v=1"></script>
 </body>
 </html>

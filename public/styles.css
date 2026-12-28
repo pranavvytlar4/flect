@@ -2019,8 +2019,13 @@ select option {
   position: relative;
   display: flex;
   flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  height: auto;
+  min-height: 0;
+  gap: 0;
   padding: 0;
-  border-radius: 11px;
+  border-radius: 12px;
   overflow: hidden;
   border: 1.5px solid var(--border);
   background: var(--input-bg);
@@ -2109,17 +2114,18 @@ select option {
 }
 
 .media-tile-caption {
-  padding: 6px 8px 7px;
-  font-size: 0.7rem;
+  padding: 8px 9px 9px;
+  font-size: 0.72rem;
   font-weight: 500;
-  line-height: 1.3;
+  line-height: 1.35;
   flex-shrink: 0;
   color: var(--text-soft);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  min-height: 2.6em;
+  box-sizing: content-box;
+  max-height: 2.7em;
 }
 
 .media-tile-all {
@@ -3870,6 +3876,7 @@ select option {
   width: 100%;
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 12px;
   padding: 10px 13px;
   border-radius: 12px;
@@ -3928,6 +3935,9 @@ select option {
 
 .cf-sb-sublink {
   width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
   padding: 7px 10px;
   border-radius: 9px;
   border: none;
@@ -4290,4 +4300,149 @@ textarea,
   height: 100%;
   object-fit: cover;
   display: block;
+}
+
+/* Clean, readable Settings & YouTube 3-step Builder UI */
+.settings-section-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.settings-title {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.settings-desc {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.field-label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.83rem;
+  font-weight: 600;
+  color: var(--text-soft);
+}
+
+.inline-hint {
+  font-size: 0.74rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.inline-hint code {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.72rem;
+}
+
+.field-hint {
+  font-size: 0.76rem;
+  line-height: 1.4;
+}
+
+.settings-action-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.settings-action-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.settings-action-row:last-child {
+  border-bottom: none;
+}
+
+.settings-action-row.is-danger {
+  background: rgba(239, 68, 68, 0.04);
+}
+
+.settings-action-title {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.settings-details-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+}
+
+.settings-details-summary::-webkit-details-marker {
+  display: none;
+}
+
+.settings-details[open] .cf-sb-chev {
+  transform: rotate(180deg);
+}
+
+.yt-builder-card {
+  gap: 18px;
+  padding: 20px;
+}
+
+.yt-step-block {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.yt-step-label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.yt-step-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 800;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.yt-paste-toggle summary {
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+  user-select: none;
+}
+
+.yt-paste-toggle summary:hover {
+  color: var(--text);
 }
