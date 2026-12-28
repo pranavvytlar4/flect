@@ -2499,14 +2499,35 @@ select option {
 }
 
 .dock-brand .brand-icon {
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+}
+
+.dock-brand .brand-icon svg {
+  width: 24px;
+  height: 24px;
 }
 
 .dock-wordmark {
-  font-size: 0.92rem;
+  font-size: 1.24rem;
   font-weight: 800;
+  letter-spacing: 0.16em;
+}
+
+.cf-sb-brand-row .dock-brand .brand-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+}
+
+.cf-sb-brand-row .dock-brand .brand-icon svg {
+  width: 19px;
+  height: 19px;
+}
+
+.cf-sb-brand-row .dock-wordmark {
+  font-size: 1.04rem;
   letter-spacing: 0.14em;
 }
 
