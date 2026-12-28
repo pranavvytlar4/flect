@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=45" />
+  <link rel="stylesheet" href="/styles.css?v=46" />
 </head>
 <body>
   <div class="bg-canvas" aria-hidden="true">
@@ -439,36 +439,42 @@
 
         <!-- VIEW: SIMULATOR -->
         <section id="view-simulator" class="view-panel hidden">
-          <article class="bento-card">
+          <article class="bento-card sim-card">
             <div class="sim-grid">
               <div class="phone-stage">
-                <div class="phone-frame" id="phoneFrame">
-                  <div class="cf-phone-status" aria-hidden="true">
-                    <span>9:41</span>
-                    <span class="cf-notch"></span>
-                    <span class="cf-status-icons">&#9679;&#9679;&#9679;</span>
-                  </div>
-                  <div class="phone-header">
-                    <div class="acct-identity">
-                      <div class="avatar-ring"><div class="avatar-inner" id="simAvatar">IG</div></div>
-                      <div>
-                        <div id="simHandle" style="font-weight:700;font-size:0.86rem;">@account</div>
-                        <div style="font-size:0.68rem;color:var(--good-text);">Active now</div>
+                <div class="phone-hardware" id="phoneFrame">
+                  <span class="ph-btn ph-mute" aria-hidden="true"></span>
+                  <span class="ph-btn ph-vol-up" aria-hidden="true"></span>
+                  <span class="ph-btn ph-vol-dn" aria-hidden="true"></span>
+                  <span class="ph-btn ph-pwr" aria-hidden="true"></span>
+                  <div class="phone-frame">
+                    <div class="cf-phone-status" aria-hidden="true">
+                      <span>9:41</span>
+                      <span class="cf-notch"></span>
+                      <span class="cf-status-icons">&#9679;&#9679;&#9679;</span>
+                    </div>
+                    <div class="phone-header">
+                      <div class="acct-identity">
+                        <div class="avatar-ring"><div class="avatar-inner" id="simAvatar">IG</div></div>
+                        <div>
+                          <div id="simHandle" style="font-weight:700;font-size:0.84rem;">@account</div>
+                          <div style="font-size:0.66rem;color:var(--good-text);">Active now</div>
+                        </div>
+                      </div>
+                      <button id="clearSimBtn" type="button" class="btn-ghost btn-sm">Clear</button>
+                    </div>
+                    <div id="simChat" class="phone-chat">
+                      <div class="bubble-row bot">
+                        <div class="bubble">Type a DM below (for example: <code>hi</code> or <code>price</code>) to preview how your active rules and buttons respond.</div>
+                        <div class="bubble-meta">Simulator</div>
                       </div>
                     </div>
-                    <button id="clearSimBtn" type="button" class="btn-ghost btn-sm">Clear</button>
+                    <form id="testMatchForm" class="phone-input-bar">
+                      <input id="testDmText" placeholder="Message..." autocomplete="off" />
+                      <button type="submit" class="btn btn-shimmer btn-sm" style="border-radius:999px;padding:6px 13px;">Send</button>
+                    </form>
+                    <div class="sim-home-bar" aria-hidden="true"><span></span></div>
                   </div>
-                  <div id="simChat" class="phone-chat">
-                    <div class="bubble-row bot">
-                      <div class="bubble">Type a DM below (for example: <code>hi</code> or <code>price</code>) to preview how your active rules and buttons respond.</div>
-                      <div class="bubble-meta">Simulator</div>
-                    </div>
-                  </div>
-                  <form id="testMatchForm" class="phone-input-bar">
-                    <input id="testDmText" placeholder="Message..." autocomplete="off" />
-                    <button type="submit" class="btn btn-shimmer btn-sm" style="border-radius:999px;padding:7px 14px;">Send</button>
-                  </form>
-                  <div class="sim-home-bar" aria-hidden="true"><span></span></div>
                 </div>
               </div>
 
