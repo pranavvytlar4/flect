@@ -630,6 +630,8 @@ async function loadDashboard(silent = false) {
     document.getElementById('logoutBtn').classList.remove('hidden');
     document.getElementById('authRoleLabel').textContent =
       me.role === 'admin' ? 'Admin' : 'Signed in';
+    document.getElementById('ytConnectBtn')?.classList.toggle('hidden', state.ytChannels.length > 0);
+    updatePlatformGateStatus();
 
     renderAccountsSidebar();
     if (state.selectedAccountId && state.accounts.some((a) => a.id === state.selectedAccountId)) {
@@ -644,6 +646,14 @@ async function loadDashboard(silent = false) {
       renderOverview();
       renderRules();
       renderLogs();
+    }
+
+    if (state.activeView === 'youtube') {
+      await loadYouTube();
+    } else if (state.activeView === 'content' && state.selectedAccount) {
+      void loadContentView(false);
+    } else if (state.activeView === 'analytics') {
+      void loadAnalytics(state.analyticsDays || 14);
     }
   } catch (err) {
     state.authenticated = false;
