@@ -1437,8 +1437,7 @@ async function loadYouTube() {
               <button type="button" class="btn-ghost btn-sm" data-yt-refresh-vids="${esc(ch.id)}">Refresh</button>
             </div>
             <div class="tabs media-picker-tabs" data-yt-filter-tabs="${esc(ch.id)}">
-              <button type="button" class="tab-btn active" data-yt-cat="all">All</button>
-              <button type="button" class="tab-btn" data-yt-cat="video">Videos</button>
+              <button type="button" class="tab-btn active" data-yt-cat="video">Videos</button>
               <button type="button" class="tab-btn" data-yt-cat="short">Shorts</button>
               <button type="button" class="tab-btn" data-yt-cat="live">Lives</button>
             </div>
@@ -1455,14 +1454,6 @@ async function loadYouTube() {
         <div class="stack" style="gap:10px;">
           <strong style="font-size:0.9rem;">Comment Rules (${detail.rules.length})</strong>
           ${rulesHtml}
-        </div>
-
-        <div class="stack" style="gap:10px;">
-          <div class="row" style="justify-content:space-between;">
-            <strong style="font-size:0.9rem;">Recent Comment Activity (${detail.logs.length})</strong>
-            ${detail.logs.length > 0 ? `<button type="button" class="btn-danger btn-sm" data-yt-clear-logs="${esc(ch.id)}">Delete All</button>` : ''}
-          </div>
-          ${logsHtml}
         </div>
       </article>`);
     }
@@ -1548,16 +1539,15 @@ async function loadYouTube() {
       };
       const allItems = [...grouped.videos, ...grouped.shorts, ...grouped.lives];
       const warning = cached?.warning || null;
-      const activeCat = ytActiveCat[chId] || 'all';
+      const activeCat = ytActiveCat[chId] || 'video';
 
       if (tabsEl) {
         const counts = {
-          all: allItems.length,
           video: grouped.videos.length,
           short: grouped.shorts.length,
           live: grouped.lives.length,
         };
-        const labels = { all: 'All', video: 'Videos', short: 'Shorts', live: 'Lives' };
+        const labels = { video: 'Videos', short: 'Shorts', live: 'Lives' };
         tabsEl.querySelectorAll('[data-yt-cat]').forEach((t) => {
           const cat = t.dataset.ytCat;
           t.textContent = `${labels[cat]} (${counts[cat]})`;
