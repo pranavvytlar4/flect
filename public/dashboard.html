@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=42" />
+  <link rel="stylesheet" href="/styles.css?v=43" />
 </head>
 <body>
   <div class="bg-canvas" aria-hidden="true">
@@ -184,6 +184,10 @@
           </div>
         </div>
 
+        <button type="button" class="cf-sb-link" data-view="inbox" data-only="ig">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>
+          <span>Inbox</span>
+        </button>
         <button type="button" class="cf-sb-link" data-view="simulator" data-only="ig">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>
           <span>Test DM</span>
@@ -211,6 +215,11 @@
             <button type="button" class="cf-sb-sublink" data-yt-jump-cat="live">Lives</button>
           </div>
         </div>
+        <button type="button" class="cf-sb-link" data-view="ytlogs" data-only="yt">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg>
+          <span>Logs</span>
+          <span class="nav-count" id="navYtLogsCount">0</span>
+        </button>
 
         <div class="cf-sb-group">
           <button type="button" class="cf-sb-link" id="sbAnalyticsToggle" aria-expanded="true">
@@ -806,8 +815,12 @@
                   <span class="muted mono" style="font-size:0.7rem;" id="builderCharCount">0/1000</span>
                 </div>
                 <div class="stack" style="gap:6px;">
+                  <div class="muted" style="font-size:0.72rem;">Add a clickable <strong>URL Link Button</strong> (paste an <code>https://</code> link so users tap once) or a quick reply button:</div>
                   <div id="builderQrContainer" class="stack" style="gap:6px;"></div>
-                  <button type="button" class="btn btn-sm" id="builderAddQrBtn" style="width:100%;">+ Add Button</button>
+                  <div class="row" style="gap:6px;">
+                    <button type="button" class="btn btn-sm" id="builderAddLinkBtn" style="flex:1;">+ Add Link Button</button>
+                    <button type="button" class="btn btn-sm" id="builderAddQrBtn" style="flex:1;">+ Quick Reply</button>
+                  </div>
                 </div>
                 <details class="cf-adv">
                   <summary>Advanced Settings</summary>
@@ -890,7 +903,13 @@
               </article>
               <article class="bento-card kpi-card">
                 <div class="kpi-head"><span>Match Rate</span></div>
-                <div class="kpi-val" id="anMatchRate">--</div>
+                <div class="row" style="justify-content:space-between;align-items:center;gap:10px;">
+                  <div class="kpi-val" id="anMatchRate">--</div>
+                  <svg class="an-ring" width="44" height="44" viewBox="0 0 44 44" aria-hidden="true">
+                    <circle cx="22" cy="22" r="18" fill="none" stroke="var(--border)" stroke-width="4.5" />
+                    <circle id="anMatchRingArc" cx="22" cy="22" r="18" fill="none" stroke="#5b7cff" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="113.1" stroke-dashoffset="113.1" transform="rotate(-90 22 22)" />
+                  </svg>
+                </div>
                 <div class="kpi-foot">Events matched a rule</div>
               </article>
               <article class="bento-card kpi-card">
@@ -1047,6 +1066,63 @@
               </article>
             </div>
           </div>
+        </section>
+
+        <!-- VIEW: INSTAGRAM AUTOMATION INBOX -->
+        <section id="view-inbox" class="view-panel hidden stack" style="gap:14px;">
+          <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:10px;">
+            <div class="tabs" id="inboxFilterTabs">
+              <button type="button" class="tab-btn active" data-inbox-filter="all">All</button>
+              <button type="button" class="tab-btn" data-inbox-filter="automated">Automated</button>
+              <button type="button" class="tab-btn" data-inbox-filter="needs_reply">Needs Reply</button>
+            </div>
+            <button id="refreshInboxBtn" type="button" class="btn-sm">Refresh</button>
+          </div>
+          <div class="inbox-shell" id="inboxShell">
+            <aside class="bento-card inbox-threads-pane">
+              <div class="search-box" style="width:100%;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--muted);"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                <input id="inboxSearchInput" type="search" placeholder="Search conversations..." />
+              </div>
+              <div id="inboxThreadsList" class="inbox-threads-list">
+                <div class="empty-state">No conversations yet.</div>
+              </div>
+            </aside>
+            <div class="bento-card inbox-chat-pane">
+              <div class="inbox-chat-head" id="inboxChatHead">
+                <button type="button" class="btn-ghost btn-sm inbox-back-btn" id="inboxBackBtn">&larr; Back</button>
+                <div id="inboxChatTitle" class="muted" style="font-size:0.86rem;">Select a conversation</div>
+              </div>
+              <div id="inboxMessages" class="inbox-messages">
+                <div class="empty-state">Pick a conversation on the left to view messages and auto-replies.</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW: YOUTUBE LOGS -->
+        <section id="view-ytlogs" class="view-panel hidden stack" style="gap:16px;">
+          <article class="bento-card stack" style="gap:14px;">
+            <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:10px;">
+              <div class="tabs" id="ytLogsFilterTabs">
+                <button type="button" class="tab-btn active" data-ytlog-filter="all">All</button>
+                <button type="button" class="tab-btn" data-ytlog-filter="replied">Replied</button>
+                <button type="button" class="tab-btn" data-ytlog-filter="skipped">No match</button>
+                <button type="button" class="tab-btn" data-ytlog-filter="error">Errors</button>
+              </div>
+              <div class="row" style="gap:8px;flex-wrap:wrap;">
+                <div class="search-box" style="min-width:210px;">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--muted);"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                  <input id="ytLogSearchInput" type="search" placeholder="Search comments or replies..." />
+                </div>
+                <button id="refreshYtLogsBtn" type="button" class="btn-sm">Refresh</button>
+                <button id="clearAllYtLogsBtn" type="button" class="btn-danger btn-sm">Delete All</button>
+              </div>
+            </div>
+            <div id="ytLogsList" class="stack" style="gap:8px;">
+              <div class="empty-state">Loading YouTube comment logs...</div>
+            </div>
+          </article>
         </section>
 
         <!-- VIEW: YOUTUBE -->
@@ -1382,7 +1458,7 @@
 
   <script src="/bg-canvas.js?v=14"></script>
   <script src="/custom-select.js?v=1"></script>
-  <script src="/app.js?v=42"></script>
+  <script src="/app.js?v=43"></script>
   <script src="/no-copy.js?v=1"></script>
 </body>
 </html>

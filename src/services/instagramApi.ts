@@ -424,18 +424,39 @@ export class InstagramApiClient {
     return Boolean(data.success ?? true);
   }
 
-  async sendMessage(params: SendMessageParams): Promise<SendMessageResult> {
-    const messageBody: Record<string, unknown> = {
-      text: params.text,
-    };
+  private buildMessageBody(text: string, quickReplies?: QuickReplyOption[]): Record<string, unknown> {
+    const list = quickReplies ?? [];
+    const linkButtons = list.filter((qr) => qr.url && /^https?:\/\//i.test(qr.url));
+    if (linkButtons.length > 0) {
+      return {
+        attachment: {
+          type: 'template',
+          payload: {
+            template_type: 'button',
+            text: text.slice(0, 640),
+            buttons: linkButtons.slice(0, 3).map((b) => ({
+              type: 'web_url',
+              url: b.url!,
+              title: b.title.slice(0, 20),
+            })),
+          },
+        },
+      };
+    }
 
-    if (params.quickReplies && params.quickReplies.length > 0) {
-      messageBody.quick_replies = params.quickReplies.slice(0, 13).map((qr) => ({
+    const messageBody: Record<string, unknown> = { text };
+    if (list.length > 0) {
+      messageBody.quick_replies = list.slice(0, 13).map((qr) => ({
         content_type: 'text',
         title: qr.title.slice(0, 20),
         payload: qr.payload.slice(0, 1000),
       }));
     }
+    return messageBody;
+  }
+
+  async sendMessage(params: SendMessageParams): Promise<SendMessageResult> {
+    const messageBody = this.buildMessageBody(params.text, params.quickReplies);
 
     const host = this.graphHost(params.authMode ?? this.authMode);
     const data = await this.requestJson<{
@@ -479,17 +500,7 @@ export class InstagramApiClient {
   }
 
   async sendPrivateReplyToComment(params: SendPrivateReplyParams): Promise<SendMessageResult> {
-    const messageBody: Record<string, unknown> = {
-      text: params.text,
-    };
-
-    if (params.quickReplies && params.quickReplies.length > 0) {
-      messageBody.quick_replies = params.quickReplies.slice(0, 13).map((qr) => ({
-        content_type: 'text',
-        title: qr.title.slice(0, 20),
-        payload: qr.payload.slice(0, 1000),
-      }));
-    }
+    const messageBody = this.buildMessageBody(params.text, params.quickReplies);
 
     const host = this.graphHost(params.authMode ?? this.authMode);
     const data = await this.requestJson<{

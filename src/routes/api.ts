@@ -47,17 +47,32 @@ function parseKeywords(raw: unknown): string[] {
 
 function parseQuickReplies(raw: unknown): QuickReplyOption[] {
   if (!Array.isArray(raw)) return [];
-  return raw
-    .map((item) => {
-      if (!item || typeof item !== 'object') return null;
-      const obj = item as Record<string, unknown>;
-      const title = typeof obj.title === 'string' ? obj.title.trim() : '';
-      const payload = typeof obj.payload === 'string' ? obj.payload.trim() : title;
-      if (!title) return null;
-      return { title, payload };
-    })
-    .filter((item): item is QuickReplyOption => item !== null)
-    .slice(0, 13);
+  const out: QuickReplyOption[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const title = typeof obj.title === 'string' ? obj.title.trim() : '';
+    const payload = typeof obj.payload === 'string' ? obj.payload.trim() : title;
+    if (!title) continue;
+    let validUrl: string | undefined;
+    if (typeof obj.url === 'string' && obj.url.trim()) {
+      const candidate = obj.url.trim();
+      try {
+        const parsed = new URL(candidate);
+        if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+          validUrl = parsed.toString();
+        }
+      } catch {
+        validUrl = undefined;
+      }
+    }
+    const opt: QuickReplyOption = validUrl
+      ? { title: title.slice(0, 20), payload: payload || title, url: validUrl }
+      : { title: title.slice(0, 20), payload: payload || title };
+    out.push(opt);
+    if (out.length >= 13) break;
+  }
+  return out;
 }
 
 export function createApiRouter(deps: {

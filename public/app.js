@@ -6,10 +6,12 @@ const VIEW_TITLES = {
   builder: 'Automation Builder',
   simulator: 'Test DM',
   logs: 'Logs',
+  inbox: 'Automation Inbox',
   analytics: 'Analytics',
   audience: 'Audience Insights',
   youtube: 'YouTube',
   ytcontent: 'My Content',
+  ytlogs: 'YouTube Logs',
   settings: 'Settings',
 };
 
@@ -405,6 +407,12 @@ function switchView(view) {
   }
   if (view === 'audience' && state.authenticated) {
     void loadAudienceInsights(state.analyticsDays || 14);
+  }
+  if (view === 'inbox') {
+    renderInbox();
+  }
+  if (view === 'ytlogs' && state.authenticated) {
+    void loadYtLogsView();
   }
   if (view === 'youtube' && state.authenticated) {
     void loadYouTube();
@@ -868,6 +876,8 @@ async function loadDashboard(silent = false) {
       void loadYouTube(typeof ytRes.configured === 'boolean' ? ytRes : null);
     } else if (state.activeView === 'ytcontent') {
       void loadYtContentGallery(false);
+    } else if (state.activeView === 'ytlogs') {
+      void loadYtLogsView();
     }
 
     renderAccountsSidebar();
@@ -978,7 +988,7 @@ async function selectAccount(accountId) {
 }
 
 /* Rule Modal */
-function addQuickReplyRow(title = '', payload = '') {
+function addQuickReplyRow(title = '', payload = '', url = '') {
   const container = document.getElementById('quickRepliesContainer');
   if (container.children.length >= 13) {
     toast('Instagram supports up to 13 quick replies per message.', 'bad');
@@ -987,8 +997,9 @@ function addQuickReplyRow(title = '', payload = '') {
   const row = document.createElement('div');
   row.className = 'row';
   row.innerHTML = `
-    <input class="input qr-title" placeholder="Button label (max 20 chars)" maxlength="20" value="${esc(title)}" style="flex:1;min-width:140px;" />
-    <input class="input qr-payload" placeholder="Payload trigger" value="${esc(payload)}" style="flex:1;min-width:140px;" />
+    <input class="input qr-title" placeholder="Button label (max 20 chars)" maxlength="20" value="${esc(title)}" style="flex:1;min-width:120px;" />
+    <input class="input qr-url" placeholder="https://link (optional)" value="${esc(url)}" style="flex:1.2;min-width:140px;" />
+    <input class="input qr-payload" placeholder="Payload trigger" value="${esc(payload)}" style="flex:1;min-width:110px;" />
     <button type="button" class="btn-danger btn-sm">Remove</button>
   `;
   row.querySelector('button').onclick = () => row.remove();
@@ -1105,7 +1116,7 @@ function openRuleModal(existing = null, preset = null) {
   const qrContainer = document.getElementById('quickRepliesContainer');
   qrContainer.innerHTML = '';
   for (const qr of src?.quickReplies || []) {
-    addQuickReplyRow(qr.title, qr.payload);
+    addQuickReplyRow(qr.title, qr.payload, qr.url || '');
   }
   document.getElementById('ruleModal').classList.remove('hidden');
 }
@@ -1326,10 +1337,12 @@ document.getElementById('ruleModalForm').addEventListener('submit', async (e) =>
   if (!state.selectedAccountId) return;
   const editId = document.getElementById('editRuleId').value;
   const quickReplies = Array.from(document.querySelectorAll('#quickRepliesContainer .row'))
-    .map((row) => ({
-      title: row.querySelector('.qr-title').value.trim(),
-      payload: row.querySelector('.qr-payload').value.trim(),
-    }))
+    .map((row) => {
+      const title = row.querySelector('.qr-title').value.trim();
+      const payload = row.querySelector('.qr-payload').value.trim() || title;
+      const url = row.querySelector('.qr-url')?.value.trim() || '';
+      return url ? { title, payload, url } : { title, payload };
+    })
     .filter((qr) => qr.title.length > 0);
 
   const selectedChannels = Array.from(
@@ -1477,6 +1490,12 @@ async function loadAnalytics(days = 14) {
     document.getElementById('anReplied').textContent = String(data.totals.replied);
     document.getElementById('anMatchRate').textContent = `${data.totals.matchRate}%`;
     document.getElementById('anErrors').textContent = String(data.totals.errors);
+    const ringArc = document.getElementById('anMatchRingArc');
+    if (ringArc) {
+      const circ = 113.1;
+      const pct = Math.min(100, Math.max(0, Number(data.totals.matchRate) || 0));
+      ringArc.style.strokeDashoffset = String((circ * (1 - pct / 100)).toFixed(2));
+    }
 
     const chart = document.getElementById('analyticsChart');
     const daily = data.daily || [];
@@ -1967,9 +1986,24 @@ async function loadYouTube(prefetched = null) {
           <div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px;">
             <div class="settings-section-head">
               <strong style="font-size:0.98rem;">Create Comment Reply Rule</strong>
-              <span class="muted" style="font-size:0.8rem;">Set a keyword and FLECT replies automatically when viewers comment it.</span>
+              <span class="muted" style="font-size:0.8rem;">Pick a quick template below or fill out the 3 steps.</span>
             </div>
             <button type="button" class="btn-ghost btn-sm" data-yt-close-builder="${esc(ch.id)}" aria-label="Close">&times; Close</button>
+          </div>
+
+          <div class="yt-tpl-strip">
+            <button type="button" class="yt-tpl-btn" data-yt-tpl="welcome">
+              <strong>Welcome Reply</strong>
+              <span>Triggers on hi, hello, hey</span>
+            </button>
+            <button type="button" class="yt-tpl-btn" data-yt-tpl="link">
+              <strong>Link / Setup Request</strong>
+              <span>Triggers on link, setup, pc</span>
+            </button>
+            <button type="button" class="yt-tpl-btn" data-yt-tpl="thanks">
+              <strong>Subscribe Thanks</strong>
+              <span>Triggers on sub, love, support</span>
+            </button>
           </div>
 
           <div class="yt-step-block">
@@ -2076,6 +2110,39 @@ async function loadYouTube(prefetched = null) {
       btn.addEventListener('click', () => {
         const form = contentEl.querySelector(`[data-yt-add-rule="${CSS.escape(btn.dataset.ytCloseBuilder)}"]`);
         form?.classList.add('hidden');
+      });
+    });
+
+    const YT_TEMPLATES = {
+      welcome: {
+        name: 'Welcome Reply',
+        keywords: 'hi, hello, hey, bro',
+        matchType: 'contains',
+        replyText: 'Hey {{username}}! Thanks so much for commenting — glad you are here!',
+      },
+      link: {
+        name: 'Link / Setup Request',
+        keywords: 'link, setup, settings, pc, specs',
+        matchType: 'contains',
+        replyText: 'Hey {{username}}! Check the pinned description link for my full setup & details.',
+      },
+      thanks: {
+        name: 'Subscribe Thanks',
+        keywords: 'sub, subscribed, support, love, op',
+        matchType: 'contains',
+        replyText: 'Thank you for the support {{username}}! Much love!',
+      },
+    };
+    contentEl.querySelectorAll('[data-yt-tpl]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const tpl = YT_TEMPLATES[btn.dataset.ytTpl];
+        const form = btn.closest('form');
+        if (!tpl || !form) return;
+        form.querySelector('[name="name"]').value = tpl.name;
+        form.querySelector('[name="keywords"]').value = tpl.keywords;
+        form.querySelector('[name="matchType"]').value = tpl.matchType;
+        form.querySelector('[name="replyText"]').value = tpl.replyText;
+        toast(`Prefilled "${tpl.name}" template — customize and save!`);
       });
     });
 
@@ -2889,7 +2956,7 @@ document.querySelectorAll('#builderPreviewTabs .tab-btn').forEach((btn) => {
   btn.addEventListener('click', () => setBuilderPreviewMode(btn.dataset.prevMode));
 });
 
-function addBuilderQrRow(title = '', payload = '') {
+function addBuilderQrRow(title = '', payload = '', url = '') {
   const box = document.getElementById('builderQrContainer');
   if (!box) return;
   if (box.children.length >= 13) {
@@ -2899,12 +2966,15 @@ function addBuilderQrRow(title = '', payload = '') {
   const row = document.createElement('div');
   row.className = 'row';
   row.style.gap = '6px';
+  row.style.flexWrap = 'wrap';
   row.innerHTML = `
-    <input class="input b-qr-title" placeholder="Button label (max 20)" maxlength="20" value="${esc(title)}" style="flex:1;min-width:100px;" />
-    <input class="input b-qr-payload" placeholder="Payload / trigger" value="${esc(payload)}" style="flex:1;min-width:90px;" />
+    <input class="input b-qr-title" placeholder="Button label (max 20)" maxlength="20" value="${esc(title)}" style="flex:1;min-width:110px;" />
+    <input class="input b-qr-url" placeholder="https://link (optional URL)" value="${esc(url)}" style="flex:1.4;min-width:150px;" />
+    <input class="input b-qr-payload" placeholder="Trigger payload" value="${esc(payload)}" style="flex:1;min-width:100px;" />
     <button type="button" class="btn-danger btn-sm">&times;</button>
   `;
   row.querySelector('input.b-qr-title').addEventListener('input', updateBuilderPreview);
+  row.querySelector('input.b-qr-url').addEventListener('input', updateBuilderPreview);
   row.querySelector('button').onclick = () => {
     row.remove();
     updateBuilderPreview();
@@ -3025,12 +3095,21 @@ function updateBuilderPreview() {
   }
   const rep = document.getElementById('cfPrevDmReply');
   if (rep) rep.textContent = replyText;
-  const qrs = Array.from(document.querySelectorAll('#builderQrContainer .b-qr-title'))
-    .map((inp) => inp.value.trim())
-    .filter(Boolean);
+  const qrs = Array.from(document.querySelectorAll('#builderQrContainer .row'))
+    .map((r) => ({
+      title: (r.querySelector('.b-qr-title')?.value || '').trim(),
+      url: (r.querySelector('.b-qr-url')?.value || '').trim(),
+    }))
+    .filter((q) => q.title.length > 0);
   const qrBox = document.getElementById('cfPrevDmQrs');
   if (qrBox) {
-    qrBox.innerHTML = qrs.map((t) => `<span class="cf-dm-qr-pill">${esc(t)}</span>`).join('');
+    qrBox.innerHTML = qrs
+      .map((q) =>
+        q.url
+          ? `<span class="cf-dm-qr-pill is-link">${esc(q.title)} &nearr;</span>`
+          : `<span class="cf-dm-qr-pill">${esc(q.title)}</span>`
+      )
+      .join('');
   }
 
   // Post Preview
@@ -3137,7 +3216,7 @@ function openBuilder(mode = 'dm', existing = null, opts = {}) {
   const qrBox = document.getElementById('builderQrContainer');
   qrBox.innerHTML = '';
   for (const qr of existing?.quickReplies || tpl?.quickReplies || []) {
-    addBuilderQrRow(qr.title, qr.payload);
+    addBuilderQrRow(qr.title, qr.payload, qr.url || '');
   }
 
   switchView('builder');
@@ -3175,10 +3254,12 @@ async function saveBuilderRule(isActive) {
     ? document.getElementById('builderFollowPromptInput').value.trim()
     : '';
   const quickReplies = Array.from(document.querySelectorAll('#builderQrContainer .row'))
-    .map((r) => ({
-      title: r.querySelector('.b-qr-title').value.trim(),
-      payload: r.querySelector('.b-qr-payload').value.trim() || r.querySelector('.b-qr-title').value.trim(),
-    }))
+    .map((r) => {
+      const title = r.querySelector('.b-qr-title').value.trim();
+      const payload = r.querySelector('.b-qr-payload').value.trim() || title;
+      const url = (r.querySelector('.b-qr-url')?.value || '').trim();
+      return url ? { title, payload, url } : { title, payload };
+    })
     .filter((q) => q.title.length > 0);
 
   const payload = {
@@ -3221,6 +3302,7 @@ document.getElementById('builderBackBtn')?.addEventListener('click', () => switc
 document.getElementById('builderSaveDraftBtn')?.addEventListener('click', () => void saveBuilderRule(false));
 document.getElementById('builderStartBtn')?.addEventListener('click', () => void saveBuilderRule(true));
 document.getElementById('builderAddQrBtn')?.addEventListener('click', () => addBuilderQrRow());
+document.getElementById('builderAddLinkBtn')?.addEventListener('click', () => addBuilderQrRow('Open Link', 'link', 'https://'));
 document.getElementById('builderRefreshMediaBtn')?.addEventListener('click', () => void loadBuilderMedia(true));
 
 document.getElementById('builderSpecificPostToggle')?.addEventListener('change', (e) => {
@@ -3460,3 +3542,294 @@ dashboardLoadPromise = loadDashboard(true).then(() => updatePlatformGateStatus()
   });
   window.addEventListener('resize', () => ids.forEach(update), { passive: true });
 })();
+
+/* ============================================================
+   Instagram Automation Inbox (grouped chat threads)
+   ============================================================ */
+state.inboxFilter = 'all';
+state.inboxSearch = '';
+state.inboxActiveThread = null;
+
+function renderInbox() {
+  const listEl = document.getElementById('inboxThreadsList');
+  const msgsEl = document.getElementById('inboxMessages');
+  const titleEl = document.getElementById('inboxChatTitle');
+  const shell = document.getElementById('inboxShell');
+  if (!listEl || !msgsEl) return;
+
+  const logs = state.logs || [];
+  const threadMap = new Map();
+  for (const l of logs) {
+    const key = l.senderIgsid || 'unknown';
+    if (!threadMap.has(key)) {
+      threadMap.set(key, {
+        key,
+        label: key === 'unknown' ? 'Instagram User' : `User ··${key.slice(-4)}`,
+        items: [],
+        hasReplied: false,
+        needsReply: false,
+        lastAt: 0,
+        lastText: '',
+      });
+    }
+    const t = threadMap.get(key);
+    t.items.push(l);
+    if (l.status === 'replied') t.hasReplied = true;
+    else t.needsReply = true;
+    if (l.createdAt >= t.lastAt) {
+      t.lastAt = l.createdAt;
+      t.lastText = l.incomingText || '';
+    }
+  }
+
+  const q = (state.inboxSearch || '').trim().toLowerCase();
+  const threads = Array.from(threadMap.values())
+    .filter((t) => {
+      if (state.inboxFilter === 'automated' && !t.hasReplied) return false;
+      if (state.inboxFilter === 'needs_reply' && !t.needsReply) return false;
+      if (q) {
+        return (
+          t.label.toLowerCase().includes(q) ||
+          t.items.some((i) => (i.incomingText || '').toLowerCase().includes(q) || (i.replyText || '').toLowerCase().includes(q))
+        );
+      }
+      return true;
+    })
+    .sort((a, b) => b.lastAt - a.lastAt);
+
+  if (threads.length === 0) {
+    listEl.innerHTML = `<div class="empty-state">No conversations match this filter yet.</div>`;
+    msgsEl.innerHTML = `<div class="empty-state">Once Instagram DMs or comments arrive, conversations grouped by person appear here.</div>`;
+    if (titleEl) titleEl.textContent = 'No conversation selected';
+    shell?.classList.remove('has-active');
+    return;
+  }
+
+  if (!state.inboxActiveThread || !threads.some((t) => t.key === state.inboxActiveThread)) {
+    state.inboxActiveThread = window.innerWidth > 860 ? threads[0].key : null;
+  }
+
+  listEl.innerHTML = threads
+    .map((t) => {
+      const activeCls = t.key === state.inboxActiveThread ? 'active' : '';
+      return `<button type="button" class="inbox-thread-item ${activeCls}" data-inbox-thread="${esc(t.key)}">
+        <div class="row" style="gap:9px;min-width:0;flex:1;">
+          <span class="aud-av">${esc(t.label.slice(-2))}</span>
+          <div style="min-width:0;flex:1;">
+            <div class="row" style="justify-content:space-between;gap:6px;flex-wrap:nowrap;">
+              <strong style="font-size:0.84rem;white-space:nowrap;">${esc(t.label)}</strong>
+              <span class="muted" style="font-size:0.68rem;">${esc(formatRelativeTime(t.lastAt))}</span>
+            </div>
+            <div class="muted" style="font-size:0.74rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(t.lastText || '(no message)')}</div>
+          </div>
+        </div>
+        <span class="badge ${t.hasReplied ? 'good' : 'warn'}" style="font-size:0.62rem;">${t.hasReplied ? 'Auto' : 'Needs'}</span>
+      </button>`;
+    })
+    .join('');
+
+  listEl.querySelectorAll('[data-inbox-thread]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.inboxActiveThread = btn.dataset.inboxThread;
+      shell?.classList.add('has-active');
+      renderInbox();
+    });
+  });
+
+  const active = threads.find((t) => t.key === state.inboxActiveThread);
+  if (!active) {
+    shell?.classList.remove('has-active');
+    return;
+  }
+
+  if (titleEl) {
+    titleEl.innerHTML = `<strong style="color:var(--text);">${esc(active.label)}</strong> <span class="muted" style="font-size:0.76rem;">&middot; ${active.items.length} event${active.items.length === 1 ? '' : 's'}</span>`;
+  }
+  const ordered = active.items.slice().sort((a, b) => a.createdAt - b.createdAt);
+  msgsEl.innerHTML = ordered
+    .map(
+      (l) => `<div class="inbox-bubble-group">
+        <div class="inbox-msg in">
+          <div>${esc(l.incomingText || '(no text)')}</div>
+          <div class="inbox-msg-meta">
+            <span>${esc(CHANNEL_LABELS[l.channel] || l.channel)}</span>
+            <span>&middot;</span>
+            <span>${esc(formatRelativeTime(l.createdAt))}</span>
+          </div>
+        </div>
+        ${
+          l.replyText
+            ? `<div class="inbox-msg out">
+                <div>${esc(l.replyText)}</div>
+                <div class="inbox-msg-meta"><span>FLECT Auto-Reply${l.matchedRuleName ? ` · ${esc(l.matchedRuleName)}` : ''}</span></div>
+              </div>`
+            : `<div class="row" style="gap:6px;padding-left:4px;">
+                <span class="badge ${l.status === 'error' ? 'bad' : 'warn'}" style="font-size:0.65rem;">${esc(statusMeta(l.status).label)}</span>
+                <button type="button" class="log-quick-rule" data-inbox-mkrule="${esc(l.incomingText || '')}" data-inbox-ch="${esc(l.channel || 'ig_dm')}">+ Create rule</button>
+              </div>`
+        }
+      </div>`
+    )
+    .join('');
+  msgsEl.scrollTop = msgsEl.scrollHeight;
+
+  msgsEl.querySelectorAll('[data-inbox-mkrule]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const ch = btn.dataset.inboxCh;
+      const mode = ch === 'ig_comment' ? 'comment' : ch === 'ig_mention' ? 'mention' : 'dm';
+      const kw = (btn.dataset.inboxMkrule || '').trim().slice(0, 60);
+      openRuleModal(null, {
+        name: `Reply to "${kw.slice(0, 22)}"`,
+        matchType: 'contains',
+        keywords: kw,
+        priority: 30,
+        channels: [mode],
+        publicReplyText: mode === 'comment' ? 'Sent you a DM!' : '',
+        replyText: 'Thanks for reaching out! How can we help?',
+        quickReplies: [],
+      });
+    });
+  });
+}
+
+document.querySelectorAll('#inboxFilterTabs [data-inbox-filter]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    state.inboxFilter = btn.dataset.inboxFilter;
+    document.querySelectorAll('#inboxFilterTabs [data-inbox-filter]').forEach((b) => b.classList.toggle('active', b === btn));
+    renderInbox();
+  });
+});
+document.getElementById('inboxSearchInput')?.addEventListener('input', (e) => {
+  state.inboxSearch = e.target.value;
+  renderInbox();
+});
+document.getElementById('inboxBackBtn')?.addEventListener('click', () => {
+  document.getElementById('inboxShell')?.classList.remove('has-active');
+});
+document.getElementById('refreshInboxBtn')?.addEventListener('click', async () => {
+  if (state.selectedAccountId) {
+    await selectAccount(state.selectedAccountId);
+    renderInbox();
+    toast('Inbox refreshed.');
+  }
+});
+
+/* ============================================================
+   Dedicated YouTube Logs View (search, filter, delete one/all)
+   ============================================================ */
+state.ytLogFilter = 'all';
+state.ytLogSearch = '';
+state.ytAllLogs = [];
+
+async function loadYtLogsView() {
+  const listEl = document.getElementById('ytLogsList');
+  if (!listEl) return;
+  const chs = state.ytChannels || [];
+  if (chs.length === 0) {
+    listEl.innerHTML = `<div class="empty-state">No YouTube channel connected yet.</div>`;
+    return;
+  }
+  try {
+    const details = await Promise.all(
+      chs.map((ch) => api(`/api/youtube/channels/${encodeURIComponent(ch.id)}`).then((d) => ({ ch, logs: d.logs || [] })))
+    );
+    const merged = [];
+    for (const { ch, logs } of details) {
+      for (const l of logs) {
+        merged.push({ ...l, _chId: ch.id, _chTitle: ch.title });
+      }
+    }
+    merged.sort((a, b) => b.createdAt - a.createdAt);
+    state.ytAllLogs = merged;
+    const badge = document.getElementById('navYtLogsCount');
+    if (badge) badge.textContent = String(merged.length);
+    renderYtLogsView();
+  } catch (err) {
+    listEl.innerHTML = `<div class="empty-state">${esc(err.message)}</div>`;
+  }
+}
+
+function renderYtLogsView() {
+  const listEl = document.getElementById('ytLogsList');
+  if (!listEl) return;
+  const f = state.ytLogFilter || 'all';
+  const q = (state.ytLogSearch || '').trim().toLowerCase();
+  const rows = (state.ytAllLogs || []).filter((l) => {
+    if (f === 'replied' && l.status !== 'replied') return false;
+    if (f === 'error' && l.status !== 'error') return false;
+    if (f === 'skipped' && (l.status === 'replied' || l.status === 'error')) return false;
+    if (q) {
+      return (
+        (l.incomingText || '').toLowerCase().includes(q) ||
+        (l.replyText || '').toLowerCase().includes(q) ||
+        (l.authorName || '').toLowerCase().includes(q)
+      );
+    }
+    return true;
+  });
+
+  if (rows.length === 0) {
+    listEl.innerHTML = `<div class="empty-state">No YouTube comment logs match this filter.</div>`;
+    return;
+  }
+
+  listEl.innerHTML = rows
+    .map(
+      (l) => `<div class="log-card">
+        <div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <div class="row" style="gap:8px;">
+            <span class="badge ${l.status === 'replied' ? 'good' : l.status === 'error' ? 'bad' : 'warn'}">${esc(statusMeta(l.status).label)}</span>
+            <span class="muted">${esc(l.authorName)}</span>
+            ${l.videoId ? `<a class="badge" href="https://www.youtube.com/watch?v=${encodeURIComponent(l.videoId)}" target="_blank" rel="noopener" style="text-decoration:none;">${esc(l.videoId)} &nearr;</a>` : ''}
+          </div>
+          <div class="row" style="gap:8px;">
+            <span class="muted" style="font-size:0.74rem;">${esc(formatRelativeTime(l.createdAt))}</span>
+            <button type="button" class="btn-danger btn-icon btn-sm" data-ytlv-del="${esc(l.id)}" data-ytlv-ch="${esc(l._chId)}" title="Delete this log" aria-label="Delete log" style="padding:4px 6px;border-radius:7px;">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+            </button>
+          </div>
+        </div>
+        <div style="font-size:0.86rem;font-weight:600;margin-top:4px;">${esc(l.incomingText)}</div>
+        ${l.replyText ? `<div class="log-reply-line">${esc(l.replyText)}</div>` : ''}
+        ${l.errorMessage ? `<div style="font-size:0.78rem;color:var(--bad-text);">${esc(l.errorMessage)}</div>` : ''}
+      </div>`
+    )
+    .join('');
+
+  listEl.querySelectorAll('[data-ytlv-del]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        await api(`/api/youtube/channels/${encodeURIComponent(btn.dataset.ytlvCh)}/logs/${encodeURIComponent(btn.dataset.ytlvDel)}`, { method: 'DELETE' });
+        toast('Log deleted.');
+        await loadYtLogsView();
+      } catch (err) {
+        toast(err.message, 'bad');
+      }
+    });
+  });
+}
+
+document.querySelectorAll('#ytLogsFilterTabs [data-ytlog-filter]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    state.ytLogFilter = btn.dataset.ytlogFilter;
+    document.querySelectorAll('#ytLogsFilterTabs [data-ytlog-filter]').forEach((b) => b.classList.toggle('active', b === btn));
+    renderYtLogsView();
+  });
+});
+document.getElementById('ytLogSearchInput')?.addEventListener('input', (e) => {
+  state.ytLogSearch = e.target.value;
+  renderYtLogsView();
+});
+document.getElementById('refreshYtLogsBtn')?.addEventListener('click', () => void loadYtLogsView());
+document.getElementById('clearAllYtLogsBtn')?.addEventListener('click', async () => {
+  const chs = state.ytChannels || [];
+  if (chs.length === 0) return;
+  if (!confirm('Delete ALL YouTube comment logs? This cannot be undone.')) return;
+  try {
+    await Promise.all(chs.map((ch) => api(`/api/youtube/channels/${encodeURIComponent(ch.id)}/logs`, { method: 'DELETE' })));
+    toast('All YouTube logs deleted.');
+    await loadYtLogsView();
+  } catch (err) {
+    toast(err.message, 'bad');
+  }
+});

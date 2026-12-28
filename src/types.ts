@@ -5,6 +5,7 @@ export type AuthMode = 'unified' | 'instagram_login';
 export interface QuickReplyOption {
   title: string;
   payload: string;
+  url?: string;
 }
 
 export interface AccountRecord {
