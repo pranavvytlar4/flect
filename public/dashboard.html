@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=34" />
+  <link rel="stylesheet" href="/styles.css?v=35" />
 </head>
 <body>
   <div class="bg-canvas" aria-hidden="true">
@@ -820,6 +820,25 @@
           </div>
         </section>
 
+        <!-- VIEW: YOUTUBE MY CONTENT GALLERY (pick a Video / Short / Live -> opens setup) -->
+        <section id="view-ytcontent" class="view-panel hidden stack" style="gap:18px;">
+          <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:12px;">
+            <div class="tabs" id="ytContentSubTabs">
+              <button type="button" class="tab-btn active" data-ytc-tab="video">Videos</button>
+              <button type="button" class="tab-btn" data-ytc-tab="short">Shorts</button>
+              <button type="button" class="tab-btn" data-ytc-tab="live">Lives</button>
+            </div>
+            <button id="refreshYtContentBtn" type="button" class="btn-sm">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+              <span>Refresh</span>
+            </button>
+          </div>
+          <div class="muted" style="font-size:0.84rem;margin-top:-6px;">Pick a Video, Short, or Live below to set up an automatic comment reply for it.</div>
+          <div id="ytContentGrid" class="yt-gallery-grid">
+            <div class="empty-state" style="grid-column:1 / -1;">Loading your YouTube Videos, Shorts &amp; Lives…</div>
+          </div>
+        </section>
+
         <!-- VIEW: SETTINGS & API -->
         <section id="view-settings" class="view-panel hidden stack" style="gap:16px;">
           <article class="bento-card stack" style="gap:18px;">
@@ -1091,7 +1110,7 @@
 
   <script src="/bg-canvas.js?v=14"></script>
   <script src="/custom-select.js?v=1"></script>
-  <script src="/app.js?v=35"></script>
+  <script src="/app.js?v=36"></script>
   <script src="/no-copy.js?v=1"></script>
 </body>
 </html>

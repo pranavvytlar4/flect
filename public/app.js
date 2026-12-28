@@ -7,6 +7,7 @@ const VIEW_TITLES = {
   logs: 'Logs',
   analytics: 'Analytics',
   youtube: 'YouTube',
+  ytcontent: 'My Content',
   settings: 'Settings',
 };
 
@@ -84,6 +85,8 @@ const state = {
   ruleSearch: '',
   igMediaCache: {},
   ytVideosCache: {},
+  ytRulesByCh: {},
+  ytContentCat: 'video',
 };
 
 function esc(str) {
@@ -292,6 +295,9 @@ function switchView(view) {
   }
   if (view === 'youtube' && state.authenticated) {
     void loadYouTube();
+  }
+  if (view === 'ytcontent' && state.authenticated) {
+    void loadYtContentGallery(false);
   }
 }
 
@@ -739,6 +745,8 @@ async function loadDashboard(silent = false) {
 
     if (state.activeView === 'youtube') {
       void loadYouTube(typeof ytRes.configured === 'boolean' ? ytRes : null);
+    } else if (state.activeView === 'ytcontent') {
+      void loadYtContentGallery(false);
     }
 
     renderAccountsSidebar();
@@ -1446,6 +1454,7 @@ async function loadYouTube(prefetched = null) {
     const cards = [];
     for (const ch of state.ytChannels) {
       const detail = await api(`/api/youtube/channels/${encodeURIComponent(ch.id)}`);
+      state.ytRulesByCh[ch.id] = detail.rules || [];
       const lastPolled = ch.lastPolledAt
         ? new Date(ch.lastPolledAt).toLocaleString()
         : 'Never polled yet';
@@ -1970,18 +1979,148 @@ document.querySelectorAll('[data-content-jump]').forEach((btn) => {
 });
 document.querySelectorAll('[data-yt-jump-cat]').forEach((btn) => {
   btn.addEventListener('click', () => {
-    const cat = btn.dataset.ytJumpCat;
-    switchView('youtube');
-    setTimeout(() => {
-      const form = document.querySelector('[data-yt-add-rule]');
-      if (form) form.classList.remove('hidden');
-      const catBtn = document.querySelector(`[data-yt-filter-tabs] [data-yt-cat="${cat}"]`);
-      if (catBtn) {
-        catBtn.click();
-        catBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
-    }, 180);
+    state.ytContentCat = btn.dataset.ytJumpCat || 'video';
+    switchView('ytcontent');
   });
+});
+
+async function loadYtContentGallery(force = false) {
+  const grid = document.getElementById('ytContentGrid');
+  if (!grid) return;
+  const ch = (state.ytChannels || [])[0] || null;
+  if (!ch) {
+    grid.innerHTML = `<div class="empty-state" style="grid-column:1 / -1;">No YouTube channel connected yet. <a href="/connect-youtube" style="color:var(--accent);font-weight:700;">Connect YouTube &rarr;</a></div>`;
+    return;
+  }
+
+  let cached = !force ? state.ytVideosCache[ch.id] : null;
+  if (!cached) {
+    grid.innerHTML = `<div class="empty-state" style="grid-column:1 / -1;">Loading your YouTube Videos, Shorts &amp; Lives…</div>`;
+    try {
+      const [vRes, detail] = await Promise.all([
+        api(`/api/youtube/channels/${encodeURIComponent(ch.id)}/videos`),
+        state.ytRulesByCh[ch.id] && !force
+          ? Promise.resolve({ rules: state.ytRulesByCh[ch.id] })
+          : api(`/api/youtube/channels/${encodeURIComponent(ch.id)}`).catch(() => ({ rules: [] })),
+      ]);
+      state.ytRulesByCh[ch.id] = detail.rules || [];
+      cached = {
+        videos: vRes.videos || [],
+        grouped: vRes.grouped || null,
+        warning: vRes.warning || null,
+      };
+      state.ytVideosCache[ch.id] = cached;
+    } catch (err) {
+      grid.innerHTML = `<div class="empty-state" style="grid-column:1 / -1;">${esc(err.message)}</div>`;
+      return;
+    }
+  } else if (!state.ytRulesByCh[ch.id]) {
+    try {
+      const detail = await api(`/api/youtube/channels/${encodeURIComponent(ch.id)}`);
+      state.ytRulesByCh[ch.id] = detail.rules || [];
+    } catch {}
+  }
+
+  const all = cached.videos || [];
+  const grp = cached.grouped || {
+    videos: all.filter((v) => !v.isShort && !v.isLive),
+    shorts: all.filter((v) => v.isShort),
+    lives: all.filter((v) => v.isLive),
+  };
+  const cat = state.ytContentCat || 'video';
+  const tabsWrap = document.getElementById('ytContentSubTabs');
+  if (tabsWrap) {
+    const labels = {
+      video: `Videos (${grp.videos.length})`,
+      short: `Shorts (${grp.shorts.length})`,
+      live: `Lives (${grp.lives.length})`,
+    };
+    tabsWrap.querySelectorAll('[data-ytc-tab]').forEach((b) => {
+      const k = b.dataset.ytcTab;
+      b.textContent = labels[k] || k;
+      b.classList.toggle('active', k === cat);
+    });
+  }
+
+  const rules = state.ytRulesByCh[ch.id] || [];
+  const targetedIds = new Set(rules.filter((r) => r.targetVideoId).map((r) => r.targetVideoId));
+  const hasCatchAll = rules.some((r) => r.isActive && !r.targetVideoId);
+
+  const list = cat === 'short' ? grp.shorts : cat === 'live' ? grp.lives : grp.videos;
+  grid.classList.toggle('is-shorts', cat === 'short');
+
+  if (list.length === 0) {
+    grid.innerHTML = `<div class="empty-state" style="grid-column:1 / -1;">No ${cat === 'short' ? 'Shorts' : cat === 'live' ? 'Lives' : 'Videos'} found on this channel yet.</div>`;
+    return;
+  }
+
+  grid.innerHTML = list
+    .map((v) => {
+      const badgeCls = v.isLive ? 'is-live' : v.isShort ? 'is-short' : '';
+      const badgeLabel = v.isLive ? 'LIVE' : v.isShort ? 'SHORT' : 'VIDEO';
+      const isAuto = targetedIds.has(v.id) || hasCatchAll;
+      return `<article class="yt-gal-card ${cat === 'short' ? 'is-short' : ''}" data-ytc-setup="${esc(v.id)}" data-ytc-ch="${esc(ch.id)}" data-ytc-cat="${esc(cat)}" data-ytc-title="${esc(v.title)}">
+        <div class="yt-gal-thumb">
+          ${v.thumbnailUrl ? `<img src="${esc(v.thumbnailUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : `<span class="muted">No image</span>`}
+          <span class="media-tile-badge ${badgeCls}">${badgeLabel}</span>
+          <span class="yt-gal-status ${isAuto ? 'is-on' : ''}">${isAuto ? 'Automated' : 'Not set'}</span>
+        </div>
+        <div class="yt-gal-body">
+          <div class="yt-gal-title">${esc(v.title)}</div>
+          <button type="button" class="btn btn-shimmer btn-sm" style="width:100%;">Set up Automation</button>
+        </div>
+      </article>`;
+    })
+    .join('');
+
+  grid.querySelectorAll('[data-ytc-setup]').forEach((card) => {
+    card.addEventListener('click', () => {
+      const vid = card.dataset.ytcSetup;
+      const chId = card.dataset.ytcCh;
+      const c = card.dataset.ytcCat;
+      const title = card.dataset.ytcTitle || vid;
+      switchView('youtube');
+      const openSetup = () => {
+        const form = document.querySelector(`[data-yt-add-rule="${CSS.escape(chId)}"]`);
+        if (!form) {
+          setTimeout(openSetup, 140);
+          return;
+        }
+        form.classList.remove('hidden');
+        const catBtn = form.querySelector(`[data-yt-filter-tabs] [data-yt-cat="${c}"]`);
+        if (catBtn) catBtn.click();
+        const vidInput = form.querySelector('[name="targetVideoId"]');
+        if (vidInput) {
+          vidInput.value = vid;
+          const details = vidInput.closest('details');
+          if (details) details.open = true;
+        }
+        setTimeout(() => {
+          form.querySelectorAll('[data-pick-yt]').forEach((t) => {
+            t.classList.toggle('is-selected', t.dataset.pickYt === vid);
+          });
+        }, 120);
+        const nameInput = form.querySelector('[name="name"]');
+        if (nameInput && !nameInput.value) {
+          nameInput.value = `Reply: ${title.slice(0, 26)}`;
+        }
+        form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        form.querySelector('[name="keywords"]')?.focus();
+        toast(`Selected "${title.slice(0, 32)}" — finish setting up your rule.`);
+      };
+      setTimeout(openSetup, 120);
+    });
+  });
+}
+
+document.querySelectorAll('#ytContentSubTabs [data-ytc-tab]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    state.ytContentCat = btn.dataset.ytcTab;
+    void loadYtContentGallery(false);
+  });
+});
+document.getElementById('refreshYtContentBtn')?.addEventListener('click', () => {
+  void loadYtContentGallery(true);
 });
 document.getElementById('closeTriggerPickerBtn')?.addEventListener('click', closeTriggerPicker);
 document.getElementById('triggerPickerModal')?.addEventListener('click', (e) => {
