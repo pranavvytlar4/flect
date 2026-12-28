@@ -180,6 +180,53 @@ export interface AnalyticsSummary {
     channel: MessageChannel;
     count: number;
   }>;
+  highlights?: {
+    bestRule: { name: string; channel: MessageChannel; count: number } | null;
+    topDayReplies: { date: string; count: number } | null;
+    topChannel: { channel: MessageChannel; count: number } | null;
+  };
+  hourly?: Array<{
+    hour: number;
+    replied: number;
+    total: number;
+  }>;
+  recentActivity?: Array<{
+    channel: MessageChannel;
+    senderLabel: string;
+    incomingText: string;
+    replyText: string | null;
+    matchedRuleName: string | null;
+    status: string;
+    errorMessage: string | null;
+    createdAt: number;
+  }>;
+  audience?: {
+    totalComments: number;
+    uniqueUsers: number;
+    avgPerUser: number;
+    topCommenters: Array<{
+      key: string;
+      label: string;
+      channel: MessageChannel;
+      count: number;
+      repliedCount: number;
+      daysActive: number;
+      lastAt: number;
+      lastMessage: string;
+    }>;
+    superfans: Array<{
+      key: string;
+      label: string;
+      channel: MessageChannel;
+      count: number;
+      daysActive: number;
+      lastAt: number;
+    }>;
+    topKeywords: Array<{
+      word: string;
+      count: number;
+    }>;
+  };
 }
 
 export interface InstagramWebhookPayload {

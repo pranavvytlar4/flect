@@ -497,12 +497,24 @@ function buildDefaultPricingRule(accountId: string): CreateRuleInput {
   };
 }
 
+const ANALYTICS_STOPWORDS = new Set([
+  'the', 'and', 'for', 'that', 'this', 'with', 'you', 'your', 'are', 'was', 'were',
+  'have', 'has', 'had', 'not', 'but', 'from', 'they', 'them', 'what', 'when', 'where',
+  'who', 'how', 'why', 'can', 'will', 'just', 'like', 'all', 'get', 'got', 'out',
+  'about', 'into', 'also', 'please', 'thanks', 'thank', 'yes', 'yeah', 'yep', 'nah',
+]);
+
 function buildAnalyticsFromEvents(
   events: Array<{
     channel: MessageChannel;
     status: string;
     matchedRuleName: string | null;
     createdAt: number;
+    senderKey?: string;
+    senderLabel?: string;
+    incomingText?: string;
+    replyText?: string | null;
+    errorMessage?: string | null;
   }>,
   days: number
 ): AnalyticsSummary {
@@ -515,19 +527,38 @@ function buildAnalyticsFromEvents(
     dailyMap.set(key, { date: key, replied: 0, skipped: 0, errors: 0 });
   }
 
+  const hourly = Array.from({ length: 24 }, (_, hour) => ({ hour, replied: 0, total: 0 }));
   let replied = 0;
   let skipped = 0;
   let errors = 0;
   const byChannel = { ig_dm: 0, ig_comment: 0, ig_mention: 0, yt_comment: 0 };
   const ruleCounts = new Map<string, { name: string; channel: MessageChannel; count: number }>();
+  const userMap = new Map<
+    string,
+    {
+      key: string;
+      label: string;
+      channel: MessageChannel;
+      count: number;
+      repliedCount: number;
+      daySet: Set<string>;
+      lastAt: number;
+      lastMessage: string;
+    }
+  >();
+  const wordCounts = new Map<string, number>();
 
   for (const ev of events) {
-    const dateKey = new Date(ev.createdAt).toISOString().slice(0, 10);
+    const dt = new Date(ev.createdAt);
+    const dateKey = dt.toISOString().slice(0, 10);
+    const hour = dt.getUTCHours();
     const bucket = dailyMap.get(dateKey);
+    hourly[hour].total += 1;
 
     if (ev.status === 'replied') {
       replied += 1;
       byChannel[ev.channel] += 1;
+      hourly[hour].replied += 1;
       if (bucket) bucket.replied += 1;
       const rName = ev.matchedRuleName || 'Default Fallback Reply';
       const rk = `${ev.channel}::${rName}`;
@@ -541,6 +572,45 @@ function buildAnalyticsFromEvents(
       skipped += 1;
       if (bucket) bucket.skipped += 1;
     }
+
+    if (ev.senderKey) {
+      const uk = `${ev.channel.startsWith('yt') ? 'yt' : 'ig'}::${ev.senderKey}`;
+      const existing = userMap.get(uk);
+      const label = ev.senderLabel || ev.senderKey;
+      const msg = (ev.incomingText || '').trim();
+      if (existing) {
+        existing.count += 1;
+        if (ev.status === 'replied') existing.repliedCount += 1;
+        existing.daySet.add(dateKey);
+        if (ev.createdAt >= existing.lastAt) {
+          existing.lastAt = ev.createdAt;
+          if (msg) existing.lastMessage = msg;
+        }
+      } else {
+        userMap.set(uk, {
+          key: uk,
+          label,
+          channel: ev.channel,
+          count: 1,
+          repliedCount: ev.status === 'replied' ? 1 : 0,
+          daySet: new Set([dateKey]),
+          lastAt: ev.createdAt,
+          lastMessage: msg,
+        });
+      }
+    }
+
+    if (ev.incomingText) {
+      const tokens = ev.incomingText
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+        .split(/\s+/)
+        .filter((w) => w.length >= 2 && w.length <= 24 && !ANALYTICS_STOPWORDS.has(w));
+      const seenInMsg = new Set(tokens);
+      for (const w of seenInMsg) {
+        wordCounts.set(w, (wordCounts.get(w) || 0) + 1);
+      }
+    }
   }
 
   const totalEvents = replied + skipped + errors;
@@ -549,12 +619,80 @@ function buildAnalyticsFromEvents(
     .sort((a, b) => b.count - a.count)
     .slice(0, 6);
 
+  const daily = Array.from(dailyMap.values());
+  const topDayEntry = daily
+    .filter((d) => d.replied > 0)
+    .sort((a, b) => b.replied - a.replied)[0] || null;
+  const topChannelEntry = (Object.entries(byChannel) as Array<[MessageChannel, number]>)
+    .filter(([, count]) => count > 0)
+    .sort((a, b) => b[1] - a[1])[0] || null;
+
+  const allUsers = Array.from(userMap.values())
+    .sort((a, b) => b.count - a.count || b.lastAt - a.lastAt);
+  const uniqueUsers = allUsers.length;
+  const avgPerUser = uniqueUsers > 0 ? Number((totalEvents / uniqueUsers).toFixed(1)) : 0;
+  const topCommenters = allUsers.slice(0, 10).map((u) => ({
+    key: u.key,
+    label: u.label,
+    channel: u.channel,
+    count: u.count,
+    repliedCount: u.repliedCount,
+    daysActive: u.daySet.size,
+    lastAt: u.lastAt,
+    lastMessage: u.lastMessage,
+  }));
+  const superfans = allUsers
+    .filter((u) => u.daySet.size >= 2 || u.count >= 3)
+    .slice(0, 8)
+    .map((u) => ({
+      key: u.key,
+      label: u.label,
+      channel: u.channel,
+      count: u.count,
+      daysActive: u.daySet.size,
+      lastAt: u.lastAt,
+    }));
+  const topKeywords = Array.from(wordCounts.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 10)
+    .map(([word, count]) => ({ word, count }));
+
+  const recentActivity = events
+    .slice()
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, 20)
+    .map((ev) => ({
+      channel: ev.channel,
+      senderLabel: ev.senderLabel || ev.senderKey || 'User',
+      incomingText: ev.incomingText || '',
+      replyText: ev.replyText ?? null,
+      matchedRuleName: ev.matchedRuleName,
+      status: ev.status,
+      errorMessage: ev.errorMessage ?? null,
+      createdAt: ev.createdAt,
+    }));
+
   return {
     days: safeDays,
     totals: { totalEvents, replied, skipped, errors, matchRate },
     byChannel,
-    daily: Array.from(dailyMap.values()),
+    daily,
     topRules,
+    highlights: {
+      bestRule: topRules[0] || null,
+      topDayReplies: topDayEntry ? { date: topDayEntry.date, count: topDayEntry.replied } : null,
+      topChannel: topChannelEntry ? { channel: topChannelEntry[0], count: topChannelEntry[1] } : null,
+    },
+    hourly,
+    recentActivity,
+    audience: {
+      totalComments: totalEvents,
+      uniqueUsers,
+      avgPerUser,
+      topCommenters,
+      superfans,
+      topKeywords,
+    },
   };
 }
 
@@ -1205,11 +1343,25 @@ export class SqliteAutomationStore implements AutomationStore {
   }): Promise<AnalyticsSummary> {
     const days = options.days ?? 14;
     const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
-    const events: Array<{ channel: MessageChannel; status: string; matchedRuleName: string | null; createdAt: number }> = [];
+    const events: Array<{
+      channel: MessageChannel;
+      status: string;
+      matchedRuleName: string | null;
+      createdAt: number;
+      senderKey?: string;
+      senderLabel?: string;
+      incomingText?: string;
+      replyText?: string | null;
+      errorMessage?: string | null;
+    }> = [];
 
-    const igRows = (this.db.prepare('SELECT account_id, channel, status, matched_rule_name, created_at FROM message_logs WHERE created_at >= ?').all(cutoff) as Array<{
+    const igRows = (this.db.prepare('SELECT account_id, channel, sender_igsid, incoming_text, reply_text, error_message, status, matched_rule_name, created_at FROM message_logs WHERE created_at >= ?').all(cutoff) as Array<{
       account_id: string;
       channel: string | null;
+      sender_igsid: string;
+      incoming_text: string;
+      reply_text: string | null;
+      error_message: string | null;
       status: string;
       matched_rule_name: string | null;
       created_at: number;
@@ -1217,18 +1369,43 @@ export class SqliteAutomationStore implements AutomationStore {
 
     for (const r of igRows) {
       const ch: MessageChannel = r.channel === 'ig_comment' || r.channel === 'ig_mention' ? r.channel : 'ig_dm';
-      events.push({ channel: ch, status: r.status, matchedRuleName: r.matched_rule_name, createdAt: Number(r.created_at) });
+      const masked = r.sender_igsid ? `User ··${r.sender_igsid.slice(-4)}` : 'User';
+      events.push({
+        channel: ch,
+        status: r.status,
+        matchedRuleName: r.matched_rule_name,
+        createdAt: Number(r.created_at),
+        senderKey: r.sender_igsid,
+        senderLabel: masked,
+        incomingText: r.incoming_text,
+        replyText: r.reply_text,
+        errorMessage: r.error_message,
+      });
     }
 
-    const ytRows = (this.db.prepare('SELECT channel_id, status, matched_rule_name, created_at FROM youtube_logs WHERE created_at >= ?').all(cutoff) as Array<{
+    const ytRows = (this.db.prepare('SELECT channel_id, author_name, incoming_text, reply_text, error_message, status, matched_rule_name, created_at FROM youtube_logs WHERE created_at >= ?').all(cutoff) as Array<{
       channel_id: string;
+      author_name: string;
+      incoming_text: string;
+      reply_text: string | null;
+      error_message: string | null;
       status: string;
       matched_rule_name: string | null;
       created_at: number;
     }>).filter((r) => options.youtubeChannelIds === null || options.youtubeChannelIds.includes(r.channel_id));
 
     for (const r of ytRows) {
-      events.push({ channel: 'yt_comment', status: r.status, matchedRuleName: r.matched_rule_name, createdAt: Number(r.created_at) });
+      events.push({
+        channel: 'yt_comment',
+        status: r.status,
+        matchedRuleName: r.matched_rule_name,
+        createdAt: Number(r.created_at),
+        senderKey: r.author_name,
+        senderLabel: r.author_name,
+        incomingText: r.incoming_text,
+        replyText: r.reply_text,
+        errorMessage: r.error_message,
+      });
     }
 
     return buildAnalyticsFromEvents(events, days);
@@ -1760,25 +1937,75 @@ export class PostgresAutomationStore implements AutomationStore {
   }): Promise<AnalyticsSummary> {
     const days = options.days ?? 14;
     const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
-    const events: Array<{ channel: MessageChannel; status: string; matchedRuleName: string | null; createdAt: number }> = [];
+    const events: Array<{
+      channel: MessageChannel;
+      status: string;
+      matchedRuleName: string | null;
+      createdAt: number;
+      senderKey?: string;
+      senderLabel?: string;
+      incomingText?: string;
+      replyText?: string | null;
+      errorMessage?: string | null;
+    }> = [];
 
-    const igRes = await this.pool.query<{ account_id: string; channel: string | null; status: string; matched_rule_name: string | null; created_at: string | number }>(
-      'select account_id, channel, status, matched_rule_name, created_at from public.message_logs where created_at >= $1',
+    const igRes = await this.pool.query<{
+      account_id: string;
+      channel: string | null;
+      sender_igsid: string;
+      incoming_text: string;
+      reply_text: string | null;
+      error_message: string | null;
+      status: string;
+      matched_rule_name: string | null;
+      created_at: string | number;
+    }>(
+      'select account_id, channel, sender_igsid, incoming_text, reply_text, error_message, status, matched_rule_name, created_at from public.message_logs where created_at >= $1',
       [cutoff]
     );
     for (const r of igRes.rows) {
       if (options.accountIds !== null && !options.accountIds.includes(r.account_id)) continue;
       const ch: MessageChannel = r.channel === 'ig_comment' || r.channel === 'ig_mention' ? r.channel : 'ig_dm';
-      events.push({ channel: ch, status: r.status, matchedRuleName: r.matched_rule_name, createdAt: Number(r.created_at) });
+      const masked = r.sender_igsid ? `User ··${r.sender_igsid.slice(-4)}` : 'User';
+      events.push({
+        channel: ch,
+        status: r.status,
+        matchedRuleName: r.matched_rule_name,
+        createdAt: Number(r.created_at),
+        senderKey: r.sender_igsid,
+        senderLabel: masked,
+        incomingText: r.incoming_text,
+        replyText: r.reply_text,
+        errorMessage: r.error_message,
+      });
     }
 
-    const ytRes = await this.pool.query<{ channel_id: string; status: string; matched_rule_name: string | null; created_at: string | number }>(
-      'select channel_id, status, matched_rule_name, created_at from public.youtube_logs where created_at >= $1',
+    const ytRes = await this.pool.query<{
+      channel_id: string;
+      author_name: string;
+      incoming_text: string;
+      reply_text: string | null;
+      error_message: string | null;
+      status: string;
+      matched_rule_name: string | null;
+      created_at: string | number;
+    }>(
+      'select channel_id, author_name, incoming_text, reply_text, error_message, status, matched_rule_name, created_at from public.youtube_logs where created_at >= $1',
       [cutoff]
     );
     for (const r of ytRes.rows) {
       if (options.youtubeChannelIds !== null && !options.youtubeChannelIds.includes(r.channel_id)) continue;
-      events.push({ channel: 'yt_comment', status: r.status, matchedRuleName: r.matched_rule_name, createdAt: Number(r.created_at) });
+      events.push({
+        channel: 'yt_comment',
+        status: r.status,
+        matchedRuleName: r.matched_rule_name,
+        createdAt: Number(r.created_at),
+        senderKey: r.author_name,
+        senderLabel: r.author_name,
+        incomingText: r.incoming_text,
+        replyText: r.reply_text,
+        errorMessage: r.error_message,
+      });
     }
 
     return buildAnalyticsFromEvents(events, days);

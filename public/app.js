@@ -7,6 +7,7 @@ const VIEW_TITLES = {
   simulator: 'Test DM',
   logs: 'Logs',
   analytics: 'Analytics',
+  audience: 'Audience Insights',
   youtube: 'YouTube',
   ytcontent: 'My Content',
   settings: 'Settings',
@@ -401,6 +402,9 @@ function switchView(view) {
   }
   if (view === 'analytics' && state.authenticated) {
     void loadAnalytics(state.analyticsDays || 14);
+  }
+  if (view === 'audience' && state.authenticated) {
+    void loadAudienceInsights(state.analyticsDays || 14);
   }
   if (view === 'youtube' && state.authenticated) {
     void loadYouTube();
@@ -885,6 +889,8 @@ async function loadDashboard(silent = false) {
       void loadContentView(false);
     } else if (state.activeView === 'analytics') {
       void loadAnalytics(state.analyticsDays || 14);
+    } else if (state.activeView === 'audience') {
+      void loadAudienceInsights(state.analyticsDays || 14);
     }
   } catch (err) {
     state.authenticated = false;
@@ -1576,10 +1582,256 @@ async function loadAnalytics(days = 14) {
         )
         .join('');
     }
+
+    // Highlights strip
+    const hl = data.highlights || {};
+    const hlRule = document.getElementById('anHlRule');
+    const hlRuleSub = document.getElementById('anHlRuleSub');
+    if (hlRule && hlRuleSub) {
+      if (hl.bestRule) {
+        hlRule.textContent = hl.bestRule.name;
+        hlRuleSub.textContent = `${hl.bestRule.count} replies · ${CHANNEL_LABELS[hl.bestRule.channel] || hl.bestRule.channel}`;
+      } else {
+        hlRule.textContent = 'No data yet';
+        hlRuleSub.textContent = `Last ${data.days} days`;
+      }
+    }
+    const hlDay = document.getElementById('anHlDay');
+    const hlDaySub = document.getElementById('anHlDaySub');
+    if (hlDay && hlDaySub) {
+      if (hl.topDayReplies) {
+        hlDay.textContent = fmtShortDate(hl.topDayReplies.date);
+        hlDaySub.textContent = `${hl.topDayReplies.count} automated replies`;
+      } else {
+        hlDay.textContent = 'No data yet';
+        hlDaySub.textContent = `Last ${data.days} days`;
+      }
+    }
+    const hlCh = document.getElementById('anHlChannel');
+    const hlChSub = document.getElementById('anHlChannelSub');
+    if (hlCh && hlChSub) {
+      if (hl.topChannel) {
+        hlCh.textContent = CHANNEL_LABELS[hl.topChannel.channel] || hl.topChannel.channel;
+        hlChSub.textContent = `${hl.topChannel.count} replies sent`;
+      } else {
+        hlCh.textContent = 'No data yet';
+        hlChSub.textContent = `Last ${data.days} days`;
+      }
+    }
+
+    // Hourly Activity bar chart
+    const hourlyEl = document.getElementById('analyticsHourlyChart');
+    const hourlyTotEl = document.getElementById('anHourlyTotal');
+    const hourly = Array.isArray(data.hourly) ? data.hourly : [];
+    const hMax = Math.max(1, ...hourly.map((h) => h.total));
+    const hSum = hourly.reduce((acc, h) => acc + h.replied, 0);
+    if (hourlyTotEl) hourlyTotEl.textContent = `${hSum} replied`;
+    if (hourlyEl) {
+      hourlyEl.innerHTML = hourly.length
+        ? hourly
+            .map((h) => {
+              const pct = h.total > 0 ? Math.max(6, Math.round((h.total / hMax) * 100)) : 2;
+              const label = `${String(h.hour).padStart(2, '0')}:00`;
+              const showLbl = h.hour % 6 === 0 || h.hour === 23;
+              return `<div class="an-hr-col" title="${label} UTC: ${h.replied} replied / ${h.total} total">
+                <div class="an-hr-bar ${h.total > 0 ? 'has-data' : ''}" style="height:${pct}%"></div>
+                <span class="an-date ${showLbl ? '' : 'is-hidden'}">${String(h.hour).padStart(2, '0')}h</span>
+              </div>`;
+            })
+            .join('')
+        : `<div class="muted">No hourly data yet.</div>`;
+    }
+
+    // Recent Activity tab
+    const actEl = document.getElementById('anRecentActivityList');
+    const recent = Array.isArray(data.recentActivity) ? data.recentActivity : [];
+    if (actEl) {
+      if (recent.length === 0) {
+        actEl.innerHTML = `<div class="empty-state">No activity yet. Once your automations receive messages, they&rsquo;ll show up here.</div>`;
+      } else {
+        actEl.innerHTML = recent
+          .map(
+            (ev) => `<div class="log-card" style="padding:10px 12px;">
+              <div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                <div class="row" style="gap:8px;">
+                  <span class="badge ${ev.status === 'replied' ? 'good' : ev.status === 'error' ? 'bad' : 'warn'}">${esc(statusMeta(ev.status).label)}</span>
+                  <span class="badge">${esc(CHANNEL_LABELS[ev.channel] || ev.channel)}</span>
+                  <span class="muted" style="font-size:0.78rem;">${esc(ev.senderLabel)}</span>
+                </div>
+                <span class="muted" style="font-size:0.74rem;">${esc(formatRelativeTime(ev.createdAt))}</span>
+              </div>
+              <div style="font-size:0.84rem;font-weight:600;margin-top:4px;">${esc(ev.incomingText || '(no text)')}</div>
+              ${ev.replyText ? `<div class="log-reply-line">${esc(ev.replyText)}</div>` : ''}
+              ${ev.errorMessage ? `<div style="font-size:0.78rem;color:var(--bad-text);">${esc(ev.errorMessage)}</div>` : ''}
+            </div>`
+          )
+          .join('');
+      }
+    }
+
+    // Content Performance table (Instagram cached media)
+    const cpWrap = document.getElementById('anContentPerfWrap');
+    if (cpWrap && state.selectedAccountId) {
+      const mediaEntry = state.igMediaCache[state.selectedAccountId];
+      const items = mediaEntry?.media || [];
+      if (items.length === 0) {
+        cpWrap.innerHTML = `<div class="empty-state">Open <strong>My Content</strong> once to load your recent Instagram posts &amp; Reels here.</div>`;
+      } else {
+        cpWrap.innerHTML = `<table class="cf-table">
+          <thead><tr><th>Content</th><th>Comments</th><th>Rule Active</th><th>Trigger Rate</th></tr></thead>
+          <tbody>${items
+            .slice(0, 8)
+            .map((m) => {
+              const cap = (m.caption || '').trim() || `Post ${m.id.slice(-6)}`;
+              const thumb = m.thumbnailUrl || m.mediaUrl || '';
+              const cmts = Number(m.commentsCount || 0);
+              const isAuto = state.rules.some((r) => r.isActive && (r.targetMediaId === m.id || !r.targetMediaId));
+              return `<tr>
+                <td><div class="row" style="gap:10px;flex-wrap:nowrap;">
+                  ${thumb ? `<img src="${esc(thumb)}" alt="" style="width:36px;height:44px;border-radius:7px;object-fit:cover;flex-shrink:0;" referrerpolicy="no-referrer" />` : ''}
+                  <span style="font-size:0.82rem;font-weight:600;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(cap)}</span>
+                </div></td>
+                <td class="mono">${cmts}</td>
+                <td><span class="badge ${isAuto ? 'good' : ''}">${isAuto ? 'Automated' : 'Not set'}</span></td>
+                <td class="mono">${isAuto && cmts > 0 ? 'Active' : '—'}</td>
+              </tr>`;
+            })
+            .join('')}</tbody>
+        </table>`;
+      }
+    }
   } catch (err) {
     toast(err.message, 'bad');
   }
 }
+
+/* Audience Insights (/advanced-analytics style) */
+state.audienceFilter = 'all';
+let lastAudienceData = null;
+
+function renderAudienceView(data) {
+  if (!data) return;
+  const aud = data.audience || { totalComments: 0, uniqueUsers: 0, avgPerUser: 0, topCommenters: [], superfans: [], topKeywords: [] };
+  const filter = state.audienceFilter || 'all';
+  const matchCh = (ch) => filter === 'all' || ch === filter;
+
+  const filteredTop = (aud.topCommenters || []).filter((u) => matchCh(u.channel));
+  const filteredSuper = (aud.superfans || []).filter((u) => matchCh(u.channel));
+  const filterCount = (key) => (key === 'all' ? aud.totalComments : (data.byChannel?.[key] || 0));
+
+  document.getElementById('audFilterAllCount').textContent = String(filterCount('all'));
+  document.getElementById('audFilterDmCount').textContent = String(filterCount('ig_dm'));
+  document.getElementById('audFilterIgCmtCount').textContent = String(filterCount('ig_comment'));
+  document.getElementById('audFilterYtCount').textContent = String(filterCount('yt_comment'));
+
+  const total = filter === 'all' ? aud.totalComments : filteredTop.reduce((s, u) => s + u.count, 0);
+  const uniq = filter === 'all' ? aud.uniqueUsers : filteredTop.length;
+  const avg = uniq > 0 ? (total / uniq).toFixed(1) : '0';
+
+  document.getElementById('audTotal').textContent = String(total);
+  document.getElementById('audUnique').textContent = String(uniq);
+  document.getElementById('audAvg').textContent = String(avg);
+
+  const topBox = document.getElementById('audTopCommenters');
+  if (filteredTop.length === 0) {
+    topBox.innerHTML = `<div class="empty-state">No commenters or senders found in this period yet.</div>`;
+  } else {
+    topBox.innerHTML = filteredTop
+      .map((u, idx) => {
+        const init = (u.label || 'U').replace(/^[@User\s·]+/, '').slice(0, 2).toUpperCase() || 'U';
+        return `<div class="aud-user-row">
+          <div class="row" style="gap:10px;min-width:0;">
+            <span class="aud-rank">${idx + 1}</span>
+            <span class="aud-av">${esc(init)}</span>
+            <div style="min-width:0;">
+              <div class="row" style="gap:6px;">
+                <strong style="font-size:0.86rem;">${esc(u.label)}</strong>
+                <span class="badge ${u.channel === 'yt_comment' ? 'yt-badge' : 'accent'}">${esc(CHANNEL_LABELS[u.channel] || u.channel)}</span>
+              </div>
+              <div class="muted" style="font-size:0.75rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:340px;">${esc(u.lastMessage || 'No preview')}</div>
+            </div>
+          </div>
+          <div style="text-align:right;flex-shrink:0;">
+            <strong class="mono" style="font-size:0.88rem;">${u.count}</strong>
+            <div class="muted" style="font-size:0.7rem;">${u.repliedCount} replied</div>
+          </div>
+        </div>`;
+      })
+      .join('');
+  }
+
+  const sfBox = document.getElementById('audSuperfans');
+  if (filteredSuper.length === 0) {
+    sfBox.innerHTML = `<div class="empty-state">No superfans detected yet. People who interact 3+ times or across multiple days appear here.</div>`;
+  } else {
+    sfBox.innerHTML = filteredSuper
+      .map(
+        (u) => `<div class="aud-user-row">
+          <div class="row" style="gap:10px;">
+            <span class="badge good">Superfan</span>
+            <strong style="font-size:0.86rem;">${esc(u.label)}</strong>
+            <span class="badge">${esc(CHANNEL_LABELS[u.channel] || u.channel)}</span>
+          </div>
+          <div class="muted" style="font-size:0.76rem;"><strong class="mono">${u.count}</strong> msgs &middot; ${u.daysActive} day${u.daysActive === 1 ? '' : 's'}</div>
+        </div>`
+      )
+      .join('');
+  }
+
+  const kwBox = document.getElementById('audTopKeywords');
+  const kws = aud.topKeywords || [];
+  kwBox.innerHTML = kws.length
+    ? kws.map((k) => `<span class="kw-chip mono">${esc(k.word)} <strong>${k.count}</strong></span>`).join('')
+    : `<span class="muted" style="font-size:0.8rem;">Keywords people message most will appear here automatically.</span>`;
+}
+
+async function loadAudienceInsights(days = 14) {
+  state.analyticsDays = days;
+  try {
+    const data = await api(`/api/analytics?days=${encodeURIComponent(days)}`);
+    lastAudienceData = data;
+    renderAudienceView(data);
+  } catch (err) {
+    toast(err.message, 'bad');
+  }
+}
+
+document.getElementById('sbAnalyticsToggle')?.addEventListener('click', (e) => {
+  const btn = e.currentTarget;
+  const sub = document.getElementById('sbAnalyticsSub');
+  const next = btn.getAttribute('aria-expanded') !== 'true';
+  btn.setAttribute('aria-expanded', String(next));
+  sub?.classList.toggle('hidden', !next);
+});
+
+document.querySelectorAll('#analyticsSubTabs [data-an-tab]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const tab = btn.dataset.anTab;
+    document.querySelectorAll('#analyticsSubTabs [data-an-tab]').forEach((b) => b.classList.toggle('active', b === btn));
+    document.getElementById('anTabPerformance')?.classList.toggle('hidden', tab !== 'performance');
+    document.getElementById('anTabActivity')?.classList.toggle('hidden', tab !== 'activity');
+  });
+});
+
+document.getElementById('anJumpLogsBtn')?.addEventListener('click', () => switchView('logs'));
+
+document.querySelectorAll('#audienceRangeTabs [data-aud-days]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#audienceRangeTabs [data-aud-days]').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    void loadAudienceInsights(Number(btn.dataset.audDays));
+  });
+});
+document.getElementById('refreshAudienceBtn')?.addEventListener('click', () => {
+  void loadAudienceInsights(state.analyticsDays || 14);
+});
+document.querySelectorAll('[data-aud-filter]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    state.audienceFilter = btn.dataset.audFilter;
+    document.querySelectorAll('[data-aud-filter]').forEach((b) => b.classList.toggle('active', b === btn));
+    renderAudienceView(lastAudienceData);
+  });
+});
 
 document.querySelectorAll('#analyticsRangeTabs .tab-btn').forEach((btn) => {
   btn.addEventListener('click', () => {

@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=41" />
+  <link rel="stylesheet" href="/styles.css?v=42" />
 </head>
 <body>
   <div class="bg-canvas" aria-hidden="true">
@@ -212,10 +212,23 @@
           </div>
         </div>
 
-        <button type="button" class="cf-sb-link" data-view="analytics">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
-          <span>Analytics</span>
-        </button>
+        <div class="cf-sb-group">
+          <button type="button" class="cf-sb-link" id="sbAnalyticsToggle" aria-expanded="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20v-11"/></svg>
+            <span>Analytics</span>
+            <svg class="cf-sb-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div class="cf-sb-sub cf-sb-sub-icons" id="sbAnalyticsSub">
+            <button type="button" class="cf-sb-sublink" data-view="analytics">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 20V12"/><path d="M12 20V4"/><path d="M19 20v-8"/></svg>
+              <span>Overview</span>
+            </button>
+            <button type="button" class="cf-sb-sublink" data-view="audience">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+              <span>Audience Insights</span>
+            </button>
+          </div>
+        </div>
         <button type="button" class="cf-sb-link" data-view="settings" data-only="ig">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           <span>Settings</span>
@@ -822,61 +835,217 @@
           </div>
         </section>
 
-        <!-- VIEW: ANALYTICS -->
+        <!-- VIEW: ANALYTICS OVERVIEW (CreatorFlow /insights style) -->
         <section id="view-analytics" class="view-panel hidden stack" style="gap:18px;">
-          <div class="row" style="justify-content:space-between;">
-            <div class="tabs" id="analyticsRangeTabs">
-              <button type="button" class="tab-btn" data-days="7">7 days</button>
-              <button type="button" class="tab-btn active" data-days="14">14 days</button>
-              <button type="button" class="tab-btn" data-days="30">30 days</button>
+          <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:12px;">
+            <div class="stack" style="gap:2px;">
+              <div class="muted" style="font-size:0.84rem;">Replies sent, top automations, hourly trends, and content performance.</div>
             </div>
-            <button id="refreshAnalyticsBtn" type="button" class="btn-sm">Refresh</button>
-          </div>
-
-          <div class="kpi-grid">
-            <article class="bento-card kpi-card">
-              <div class="kpi-head"><span>Total Events</span></div>
-              <div class="kpi-val" id="anTotal">--</div>
-              <div class="kpi-foot">Across all channels</div>
-            </article>
-            <article class="bento-card kpi-card">
-              <div class="kpi-head"><span>Replies Sent</span></div>
-              <div class="kpi-val" id="anReplied">--</div>
-              <div class="kpi-foot">Automated responses</div>
-            </article>
-            <article class="bento-card kpi-card">
-              <div class="kpi-head"><span>Match Rate</span></div>
-              <div class="kpi-val" id="anMatchRate">--</div>
-              <div class="kpi-foot">Events matched a rule</div>
-            </article>
-            <article class="bento-card kpi-card">
-              <div class="kpi-head"><span>Errors</span></div>
-              <div class="kpi-val" id="anErrors">--</div>
-              <div class="kpi-foot">Failed deliveries</div>
-            </article>
-          </div>
-
-          <article class="bento-card stack" style="gap:14px;">
-            <div class="row" style="justify-content:space-between;">
-              <h2 style="margin:0;font-size:0.98rem;">Daily Activity</h2>
-              <div class="row" style="gap:12px;font-size:0.75rem;">
-                <span class="row" style="gap:5px;"><span class="legend-dot" style="background:#5b7cff;"></span>Replied</span>
-                <span class="row" style="gap:5px;"><span class="legend-dot" style="background:rgba(148,163,184,0.45);"></span>Skipped</span>
-                <span class="row" style="gap:5px;"><span class="legend-dot" style="background:#ef4444;"></span>Error</span>
+            <div class="row" style="gap:8px;flex-wrap:wrap;">
+              <div class="tabs" id="analyticsRangeTabs">
+                <button type="button" class="tab-btn" data-days="7">7 days</button>
+                <button type="button" class="tab-btn active" data-days="14">14 days</button>
+                <button type="button" class="tab-btn" data-days="30">30 days</button>
               </div>
+              <button id="refreshAnalyticsBtn" type="button" class="btn-sm">Refresh</button>
             </div>
-            <div id="analyticsChart" class="an-chart"></div>
-          </article>
+          </div>
 
-          <div class="overview-grid">
-            <article class="bento-card stack" style="gap:12px;">
-              <h2 style="margin:0;font-size:0.98rem;">By Channel</h2>
-              <div id="analyticsChannels" class="stack" style="gap:10px;"></div>
+          <div class="tabs" id="analyticsSubTabs" style="width:fit-content;">
+            <button type="button" class="tab-btn active" data-an-tab="performance">Performance</button>
+            <button type="button" class="tab-btn" data-an-tab="activity">Activity Log</button>
+          </div>
+
+          <div id="anTabPerformance" class="stack" style="gap:16px;">
+            <!-- Highlights 3-card strip -->
+            <div class="an-highlights-grid">
+              <article class="bento-card an-hl-card">
+                <div class="an-hl-label"><span class="legend-dot" style="background:#5b7cff;"></span>BEST AUTOMATION</div>
+                <div class="an-hl-val" id="anHlRule">No data yet</div>
+                <div class="muted" id="anHlRuleSub" style="font-size:0.75rem;">Triggers in this period</div>
+              </article>
+              <article class="bento-card an-hl-card">
+                <div class="an-hl-label"><span class="legend-dot" style="background:#148f7a;"></span>TOP DAY FOR REPLIES</div>
+                <div class="an-hl-val" id="anHlDay">No data yet</div>
+                <div class="muted" id="anHlDaySub" style="font-size:0.75rem;">Highest automated volume</div>
+              </article>
+              <article class="bento-card an-hl-card">
+                <div class="an-hl-label"><span class="legend-dot" style="background:#f59e0b;"></span>TOP CHANNEL</div>
+                <div class="an-hl-val" id="anHlChannel">No data yet</div>
+                <div class="muted" id="anHlChannelSub" style="font-size:0.75rem;">Most active source</div>
+              </article>
+            </div>
+
+            <!-- Key Metrics -->
+            <div class="kpi-grid">
+              <article class="bento-card kpi-card">
+                <div class="kpi-head"><span>Replies Sent</span></div>
+                <div class="kpi-val" id="anReplied">--</div>
+                <div class="kpi-foot">Automated responses</div>
+              </article>
+              <article class="bento-card kpi-card">
+                <div class="kpi-head"><span>Total Events</span></div>
+                <div class="kpi-val" id="anTotal">--</div>
+                <div class="kpi-foot">Across all channels</div>
+              </article>
+              <article class="bento-card kpi-card">
+                <div class="kpi-head"><span>Match Rate</span></div>
+                <div class="kpi-val" id="anMatchRate">--</div>
+                <div class="kpi-foot">Events matched a rule</div>
+              </article>
+              <article class="bento-card kpi-card">
+                <div class="kpi-head"><span>Errors</span></div>
+                <div class="kpi-val" id="anErrors">--</div>
+                <div class="kpi-foot">Failed deliveries</div>
+              </article>
+            </div>
+
+            <!-- Daily Activity Chart -->
+            <article class="bento-card stack" style="gap:14px;">
+              <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px;">
+                <h2 style="margin:0;font-size:0.98rem;">Daily Activity</h2>
+                <div class="row" style="gap:12px;font-size:0.75rem;">
+                  <span class="row" style="gap:5px;"><span class="legend-dot" style="background:#5b7cff;"></span>Replied</span>
+                  <span class="row" style="gap:5px;"><span class="legend-dot" style="background:rgba(148,163,184,0.45);"></span>Skipped</span>
+                  <span class="row" style="gap:5px;"><span class="legend-dot" style="background:#ef4444;"></span>Error</span>
+                </div>
+              </div>
+              <div id="analyticsChart" class="an-chart"></div>
             </article>
+
+            <!-- Engagement Trends: Hourly + By Channel -->
+            <div class="overview-grid">
+              <article class="bento-card stack" style="gap:12px;">
+                <div class="row" style="justify-content:space-between;">
+                  <h2 style="margin:0;font-size:0.98rem;">Hourly Activity (UTC)</h2>
+                  <span class="muted" style="font-size:0.74rem;" id="anHourlyTotal">0 replies</span>
+                </div>
+                <div id="analyticsHourlyChart" class="an-hourly-chart"></div>
+              </article>
+              <article class="bento-card stack" style="gap:12px;">
+                <h2 style="margin:0;font-size:0.98rem;">By Channel</h2>
+                <div id="analyticsChannels" class="stack" style="gap:10px;"></div>
+              </article>
+            </div>
+
+            <!-- Top Triggered Rules -->
             <article class="bento-card stack" style="gap:12px;">
-              <h2 style="margin:0;font-size:0.98rem;">Top Triggered Rules</h2>
+              <h2 style="margin:0;font-size:0.98rem;">Automation Performance</h2>
               <div id="analyticsTopRules" class="stack" style="gap:8px;"></div>
             </article>
+
+            <!-- Content Performance (Instagram Posts & Reels) -->
+            <article class="bento-card stack" style="gap:12px;" data-only="ig">
+              <div>
+                <h2 style="margin:0;font-size:0.98rem;">Content Performance</h2>
+                <div class="muted" style="font-size:0.78rem;">Your recent Instagram posts &amp; Reels with comment counts.</div>
+              </div>
+              <div id="anContentPerfWrap" class="cf-table-wrap">
+                <div class="empty-state">No content loaded yet.</div>
+              </div>
+            </article>
+          </div>
+
+          <div id="anTabActivity" class="stack hidden" style="gap:16px;">
+            <article class="bento-card an-troubleshoot">
+              <strong style="font-size:0.88rem;">Why a reply might be skipped or fail</strong>
+              <div class="muted" style="font-size:0.8rem;line-height:1.5;">Common reasons include Meta&rsquo;s 24-hour reply window, rate limits, Follow Gate waiting for a follow, or a keyword not matching any active rule.</div>
+            </article>
+            <article class="bento-card stack" style="gap:12px;">
+              <div class="row" style="justify-content:space-between;">
+                <h2 style="margin:0;font-size:0.98rem;">Recent Automation Activity</h2>
+                <button type="button" class="btn-ghost btn-sm" id="anJumpLogsBtn">Open full Logs &rarr;</button>
+              </div>
+              <div id="anRecentActivityList" class="stack" style="gap:8px;"></div>
+            </article>
+          </div>
+        </section>
+
+        <!-- VIEW: AUDIENCE INSIGHTS (CreatorFlow /advanced-analytics style) -->
+        <section id="view-audience" class="view-panel hidden stack" style="gap:18px;">
+          <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:12px;">
+            <div class="muted" style="font-size:0.84rem;">Discover your top commenters, repeat superfans, and most-asked keywords.</div>
+            <div class="row" style="gap:8px;flex-wrap:wrap;">
+              <div class="tabs" id="audienceRangeTabs">
+                <button type="button" class="tab-btn" data-aud-days="7">7 days</button>
+                <button type="button" class="tab-btn active" data-aud-days="14">14 days</button>
+                <button type="button" class="tab-btn" data-aud-days="30">30 days</button>
+              </div>
+              <button id="refreshAudienceBtn" type="button" class="btn-sm">Refresh</button>
+            </div>
+          </div>
+
+          <div class="aud-layout">
+            <aside class="bento-card stack" style="gap:10px;align-self:start;">
+              <strong style="font-size:0.9rem;">View Stats For</strong>
+              <button type="button" class="aud-filter-btn active" data-aud-filter="all">
+                <span>All Channels</span>
+                <span class="nav-count" id="audFilterAllCount">0</span>
+              </button>
+              <button type="button" class="aud-filter-btn" data-aud-filter="ig_dm">
+                <span>Instagram DMs</span>
+                <span class="nav-count" id="audFilterDmCount">0</span>
+              </button>
+              <button type="button" class="aud-filter-btn" data-aud-filter="ig_comment">
+                <span>Instagram Comments</span>
+                <span class="nav-count" id="audFilterIgCmtCount">0</span>
+              </button>
+              <button type="button" class="aud-filter-btn" data-aud-filter="yt_comment">
+                <span>YouTube Comments</span>
+                <span class="nav-count" id="audFilterYtCount">0</span>
+              </button>
+            </aside>
+
+            <div class="stack" style="gap:16px;min-width:0;">
+              <div class="aud-kpi-grid">
+                <article class="bento-card kpi-card">
+                  <div class="kpi-head"><span>Total Interactions</span></div>
+                  <div class="kpi-val" id="audTotal">--</div>
+                  <div class="kpi-foot">From selected channels</div>
+                </article>
+                <article class="bento-card kpi-card">
+                  <div class="kpi-head"><span>Unique Users</span></div>
+                  <div class="kpi-val" id="audUnique">--</div>
+                  <div class="kpi-foot">Individual people</div>
+                </article>
+                <article class="bento-card kpi-card">
+                  <div class="kpi-head"><span>Avg / User</span></div>
+                  <div class="kpi-val" id="audAvg">--</div>
+                  <div class="kpi-foot">Engagement depth</div>
+                </article>
+              </div>
+
+              <article class="bento-card stack" style="gap:12px;">
+                <div class="row" style="gap:8px;">
+                  <span class="tpl-icon is-amber" style="width:30px;height:30px;" aria-hidden="true">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+                  </span>
+                  <div>
+                    <strong style="font-size:0.95rem;display:block;">Top Commenters &amp; Senders</strong>
+                    <span class="muted" style="font-size:0.76rem;">People who engage most with your content</span>
+                  </div>
+                </div>
+                <div id="audTopCommenters" class="stack" style="gap:8px;"></div>
+              </article>
+
+              <article class="bento-card stack" style="gap:12px;">
+                <div class="row" style="gap:8px;">
+                  <span class="tpl-icon is-pink" style="width:30px;height:30px;" aria-hidden="true">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+                  </span>
+                  <div>
+                    <strong style="font-size:0.95rem;display:block;">Superfans</strong>
+                    <span class="muted" style="font-size:0.76rem;">Users who engaged 3+ times or across multiple days</span>
+                  </div>
+                </div>
+                <div id="audSuperfans" class="stack" style="gap:8px;"></div>
+              </article>
+
+              <article class="bento-card stack" style="gap:12px;">
+                <strong style="font-size:0.95rem;">Most-Asked Keywords</strong>
+                <div id="audTopKeywords" class="chip-row"></div>
+              </article>
+            </div>
           </div>
         </section>
 
@@ -1213,7 +1382,7 @@
 
   <script src="/bg-canvas.js?v=14"></script>
   <script src="/custom-select.js?v=1"></script>
-  <script src="/app.js?v=41"></script>
+  <script src="/app.js?v=42"></script>
   <script src="/no-copy.js?v=1"></script>
 </body>
 </html>
