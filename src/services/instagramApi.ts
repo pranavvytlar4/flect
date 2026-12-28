@@ -64,6 +64,14 @@ export interface SendPrivateReplyParams {
   authMode?: AuthMode;
 }
 
+export interface InstagramPublicSummary {
+  username: string;
+  name: string | null;
+  profilePictureUrl: string | null;
+  followersCount: number | null;
+  mediaCount: number | null;
+}
+
 export interface InstagramMediaItem {
   id: string;
   caption: string;
@@ -72,8 +80,6 @@ export interface InstagramMediaItem {
   thumbnailUrl: string | null;
   permalink: string | null;
   timestamp: string | null;
-  likeCount: number | null;
-  commentsCount: number | null;
 }
 
 export class InstagramApiError extends Error {
@@ -531,6 +537,77 @@ export class InstagramApiClient {
     };
   }
 
+  async getPublicProfileSummary(params: {
+    igUserId: string;
+    targetUsername: string;
+    ownUsername?: string;
+    accessToken: string;
+    authMode?: AuthMode;
+  }): Promise<InstagramPublicSummary | null> {
+    const cleanTarget = params.targetUsername.trim().replace(/^@+/, '').toLowerCase();
+    if (!/^[a-zA-Z0-9._]{1,30}$/.test(cleanTarget)) return null;
+    const mode = params.authMode ?? this.authMode;
+    const host = this.graphHost(mode);
+
+    const isSelf =
+      Boolean(params.ownUsername) && params.ownUsername!.trim().toLowerCase() === cleanTarget;
+
+    if (isSelf) {
+      const qs = new URLSearchParams({
+        fields: 'username,name,profile_picture_url,followers_count,media_count',
+        access_token: params.accessToken,
+      });
+      const data = await this.requestJson<{
+        username?: string;
+        name?: string;
+        profile_picture_url?: string;
+        followers_count?: number;
+        media_count?: number;
+      }>(`${host}/${this.graphApiVersion}/${encodeURIComponent(params.igUserId)}?${qs.toString()}`, {
+        method: 'GET',
+      });
+      if (!data.username) return null;
+      return {
+        username: data.username,
+        name: typeof data.name === 'string' && data.name.trim() ? data.name.trim() : null,
+        profilePictureUrl:
+          typeof data.profile_picture_url === 'string' ? data.profile_picture_url : null,
+        followersCount: typeof data.followers_count === 'number' ? data.followers_count : null,
+        mediaCount: typeof data.media_count === 'number' ? data.media_count : null,
+      };
+    }
+
+    if (mode !== 'unified') {
+      return null;
+    }
+
+    const qs = new URLSearchParams({
+      fields: `business_discovery.username(${cleanTarget}){username,name,profile_picture_url,followers_count,media_count}`,
+      access_token: params.accessToken,
+    });
+    const data = await this.requestJson<{
+      business_discovery?: {
+        username?: string;
+        name?: string;
+        profile_picture_url?: string;
+        followers_count?: number;
+        media_count?: number;
+      };
+    }>(`https://graph.facebook.com/${this.graphApiVersion}/${encodeURIComponent(params.igUserId)}?${qs.toString()}`, {
+      method: 'GET',
+    });
+    const bd = data.business_discovery;
+    if (!bd?.username) return null;
+    return {
+      username: bd.username,
+      name: typeof bd.name === 'string' && bd.name.trim() ? bd.name.trim() : null,
+      profilePictureUrl:
+        typeof bd.profile_picture_url === 'string' ? bd.profile_picture_url : null,
+      followersCount: typeof bd.followers_count === 'number' ? bd.followers_count : null,
+      mediaCount: typeof bd.media_count === 'number' ? bd.media_count : null,
+    };
+  }
+
   async listRecentMedia(params: {
     igUserId: string;
     accessToken: string;
@@ -539,7 +616,7 @@ export class InstagramApiClient {
   }): Promise<InstagramMediaItem[]> {
     const safeLimit = Math.min(Math.max(params.limit ?? 18, 1), 30);
     const qs = new URLSearchParams({
-      fields: 'id,caption,media_type,media_product_type,thumbnail_url,media_url,permalink,timestamp,like_count,comments_count',
+      fields: 'id,caption,media_type,media_product_type,thumbnail_url,media_url,permalink,timestamp',
       limit: String(safeLimit),
       access_token: params.accessToken,
     });
@@ -554,8 +631,6 @@ export class InstagramApiClient {
         media_url?: string;
         permalink?: string;
         timestamp?: string;
-        like_count?: number;
-        comments_count?: number;
       }>;
     }>(
       `${host}/${this.graphApiVersion}/${encodeURIComponent(params.igUserId)}/media?${qs.toString()}`,
@@ -573,52 +648,9 @@ export class InstagramApiClient {
         thumbnailUrl: item.thumbnail_url || item.media_url || null,
         permalink: item.permalink ?? null,
         timestamp: item.timestamp ?? null,
-        likeCount: typeof item.like_count === 'number' ? item.like_count : null,
-        commentsCount: typeof item.comments_count === 'number' ? item.comments_count : null,
       });
     }
     return out;
-  }
-
-  async listActiveStories(params: {
-    igUserId: string;
-    accessToken: string;
-    authMode?: AuthMode;
-  }): Promise<InstagramMediaItem[]> {
-    const qs = new URLSearchParams({
-      fields: 'id,caption,media_type,media_product_type,thumbnail_url,media_url,permalink,timestamp',
-      access_token: params.accessToken,
-    });
-    const host = this.graphHost(params.authMode ?? this.authMode);
-    const data = await this.requestJson<{
-      data?: Array<{
-        id?: string;
-        caption?: string;
-        media_type?: string;
-        media_product_type?: string;
-        thumbnail_url?: string;
-        media_url?: string;
-        permalink?: string;
-        timestamp?: string;
-      }>;
-    }>(
-      `${host}/${this.graphApiVersion}/${encodeURIComponent(params.igUserId)}/stories?${qs.toString()}`,
-      { method: 'GET' }
-    );
-
-    return (data.data ?? [])
-      .filter((item): item is typeof item & { id: string } => Boolean(item.id))
-      .map((item) => ({
-        id: String(item.id),
-        caption: item.caption ?? '',
-        mediaType: item.media_type ?? 'IMAGE',
-        productType: item.media_product_type ?? 'STORY',
-        thumbnailUrl: item.thumbnail_url || item.media_url || null,
-        permalink: item.permalink ?? null,
-        timestamp: item.timestamp ?? null,
-        likeCount: null,
-        commentsCount: null,
-      }));
   }
 
   private async requestJson<T>(url: string, init: RequestInit): Promise<T> {

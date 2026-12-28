@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=18" />
+  <link rel="stylesheet" href="/styles.css?v=20" />
   <style>
     .connect-shell {
       position: relative;
@@ -42,12 +42,12 @@
     .connect-center {
       width: 100%;
       max-width: 470px;
-      margin: 36px auto;
+      margin: 34px auto;
       display: flex;
       flex-direction: column;
       align-items: center;
       text-align: center;
-      gap: 20px;
+      gap: 18px;
     }
     .connect-title {
       margin: 0;
@@ -119,6 +119,57 @@
       color: var(--muted);
       font-weight: 500;
     }
+    .connect-suggested {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .connect-suggested.hidden { display: none; }
+    .connect-suggested-label {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+    .connect-suggested-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+    .connect-sug-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 10px 5px 6px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color 0.14s ease, background 0.14s ease;
+    }
+    .connect-sug-chip:hover {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .connect-sug-av {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      object-fit: cover;
+      background: var(--accent-soft);
+      color: var(--accent);
+      display: grid;
+      place-items: center;
+      font-size: 0.62rem;
+      font-weight: 800;
+      flex-shrink: 0;
+      overflow: hidden;
+    }
     .connect-preview {
       border-radius: 14px;
       border: 1.5px solid rgba(34, 197, 94, 0.55);
@@ -129,11 +180,9 @@
       display: flex;
       flex-direction: column;
       gap: 10px;
-      transition: opacity 0.2s ease, transform 0.2s ease;
     }
-    .connect-preview.is-hidden {
-      display: none;
-    }
+    .connect-preview.is-hidden { display: none; }
+    .connect-preview.is-loading { border-color: var(--border-strong); }
     .connect-found-row {
       display: inline-flex;
       align-items: center;
@@ -142,14 +191,15 @@
       font-weight: 700;
       color: var(--good-text);
     }
+    .connect-preview.is-loading .connect-found-row { color: var(--muted); }
     .connect-acct-row {
       display: flex;
       align-items: center;
       gap: 12px;
     }
     .connect-avatar {
-      width: 44px;
-      height: 44px;
+      width: 48px;
+      height: 48px;
       border-radius: 12px;
       background: var(--accent-soft);
       border: 1px solid var(--accent-border);
@@ -157,20 +207,33 @@
       display: grid;
       place-items: center;
       font-weight: 800;
-      font-size: 0.95rem;
+      font-size: 1rem;
       flex-shrink: 0;
+      overflow: hidden;
       text-transform: uppercase;
     }
+    .connect-avatar img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
     .connect-acct-name {
-      font-size: 0.96rem;
+      font-size: 0.98rem;
       font-weight: 800;
       color: var(--text);
       line-height: 1.25;
     }
+    .connect-acct-handle {
+      font-size: 0.8rem;
+      color: var(--text-soft);
+      font-weight: 600;
+    }
     .connect-acct-meta {
-      font-size: 0.78rem;
+      font-size: 0.76rem;
       color: var(--muted);
       line-height: 1.35;
+      margin-top: 1px;
     }
     .connect-cta {
       width: 100%;
@@ -194,9 +257,6 @@
       filter: brightness(1.05);
       transform: translateY(-1px);
     }
-    .connect-cta:active {
-      transform: translateY(0);
-    }
     .connect-help-panel {
       width: 100%;
       border-radius: 12px;
@@ -208,9 +268,7 @@
       color: var(--text-soft);
       text-align: left;
     }
-    .connect-help-panel.hidden {
-      display: none;
-    }
+    .connect-help-panel.hidden { display: none; }
     .connect-footer {
       width: 100%;
       max-width: 720px;
@@ -282,7 +340,7 @@
       <div id="helpPanel" class="connect-help-panel hidden">
         1. Open Instagram on this browser and make sure you&rsquo;re signed in to your <strong>Creator</strong> or <strong>Business</strong> account.<br />
         2. Personal accounts must switch to Professional in Instagram &rarr; Settings &rarr; Account type.<br />
-        3. On the next screen, keep profile, comments, and messages toggled <strong>ON</strong> and click <strong>Allow</strong>.
+        3. On the next screen, keep your Instagram account selected and approve messaging &amp; comment access.
       </div>
 
       <form class="connect-form" id="connectForm" action="/auth/instagram/connect" method="get">
@@ -294,16 +352,22 @@
           </div>
         </div>
 
+        <div id="suggestedBox" class="connect-suggested hidden">
+          <span class="connect-suggested-label">Suggested accounts</span>
+          <div id="suggestedList" class="connect-suggested-list"></div>
+        </div>
+
         <div id="previewCard" class="connect-preview is-hidden">
           <div class="connect-found-row">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
-            <span>Ready to connect</span>
+            <span id="previewStatus">Account found</span>
           </div>
           <div class="connect-acct-row">
             <div class="connect-avatar" id="previewAvatar">IG</div>
             <div>
               <div class="connect-acct-name" id="previewName">@yourhandle</div>
-              <div class="connect-acct-meta">Creator or Business &middot; Official Instagram Login</div>
+              <div class="connect-acct-handle" id="previewHandle"></div>
+              <div class="connect-acct-meta" id="previewMeta">Creator or Business &middot; Official Meta Login</div>
             </div>
           </div>
         </div>
@@ -331,28 +395,168 @@
     (function () {
       var input = document.getElementById('igHandleInput');
       var preview = document.getElementById('previewCard');
-      var avatar = document.getElementById('previewAvatar');
-      var name = document.getElementById('previewName');
+      var statusEl = document.getElementById('previewStatus');
+      var avatarEl = document.getElementById('previewAvatar');
+      var nameEl = document.getElementById('previewName');
+      var handleEl = document.getElementById('previewHandle');
+      var metaEl = document.getElementById('previewMeta');
       var ctaLabel = document.getElementById('connectCtaLabel');
+      var sugBox = document.getElementById('suggestedBox');
+      var sugList = document.getElementById('suggestedList');
+      var form = document.getElementById('connectForm');
       var helpLink = document.getElementById('toggleHelpLink');
       var helpPanel = document.getElementById('helpPanel');
       var themeBtn = document.getElementById('themeToggleBtn');
 
+      var RECENT_KEY = 'flect_recent_handles';
+      var lookupTimer = null;
+      var lookupSeq = 0;
+
+      function fmtCount(n) {
+        if (typeof n !== 'number' || !isFinite(n)) return null;
+        if (n >= 1000000) return (n / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
+        if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K';
+        return String(n);
+      }
+
+      function getRecent() {
+        try {
+          var arr = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
+          return Array.isArray(arr) ? arr.filter(Boolean).slice(0, 4) : [];
+        } catch (e) {
+          return [];
+        }
+      }
+
+      function saveRecent(handle) {
+        if (!handle) return;
+        var next = [handle].concat(getRecent().filter(function (h) { return h.toLowerCase() !== handle.toLowerCase(); })).slice(0, 4);
+        try { localStorage.setItem(RECENT_KEY, JSON.stringify(next)); } catch (e) {}
+      }
+
+      function setAvatar(el, handle, url) {
+        el.innerHTML = '';
+        if (url) {
+          var img = document.createElement('img');
+          img.src = url;
+          img.alt = '@' + handle;
+          img.referrerPolicy = 'no-referrer';
+          img.onerror = function () {
+            el.textContent = handle.slice(0, 2).toUpperCase();
+          };
+          el.appendChild(img);
+        } else {
+          el.textContent = handle.slice(0, 2).toUpperCase();
+        }
+      }
+
+      function renderFallback(clean, isLoading) {
+        preview.classList.remove('is-hidden');
+        preview.classList.toggle('is-loading', Boolean(isLoading));
+        statusEl.textContent = isLoading ? 'Looking up account...' : 'Ready to connect';
+        setAvatar(avatarEl, clean, null);
+        nameEl.textContent = '@' + clean;
+        handleEl.textContent = '';
+        metaEl.textContent = 'Creator or Business · Official Meta Login';
+      }
+
+      function renderFound(profile) {
+        preview.classList.remove('is-hidden', 'is-loading');
+        statusEl.textContent = 'Account found';
+        setAvatar(avatarEl, profile.username, profile.profilePictureUrl);
+        nameEl.textContent = profile.name || ('@' + profile.username);
+        handleEl.textContent = profile.name ? ('@' + profile.username) : '';
+        var parts = [];
+        var f = fmtCount(profile.followersCount);
+        var m = fmtCount(profile.mediaCount);
+        if (f !== null) parts.push(f + ' followers');
+        if (m !== null) parts.push(m + ' posts');
+        metaEl.textContent = parts.length ? parts.join(' · ') : 'Creator or Business · Official Meta Login';
+      }
+
+      function runLookup(clean) {
+        var mySeq = ++lookupSeq;
+        renderFallback(clean, true);
+        fetch('/api/public/ig-lookup?username=' + encodeURIComponent(clean))
+          .then(function (r) { return r.json(); })
+          .then(function (data) {
+            if (mySeq !== lookupSeq) return;
+            if (data && data.found && data.profile) {
+              renderFound(data.profile);
+            } else {
+              renderFallback(clean, false);
+            }
+          })
+          .catch(function () {
+            if (mySeq !== lookupSeq) return;
+            renderFallback(clean, false);
+          });
+      }
+
       function updatePreview() {
         var clean = (input.value || '').replace(/^@+/, '').replace(/[^a-zA-Z0-9._]/g, '');
         if (clean !== input.value) input.value = clean;
+        clearTimeout(lookupTimer);
         if (!clean) {
+          lookupSeq++;
           preview.classList.add('is-hidden');
           ctaLabel.textContent = 'Sign in with Instagram';
           return;
         }
-        preview.classList.remove('is-hidden');
-        avatar.textContent = clean.slice(0, 2).toUpperCase();
-        name.textContent = '@' + clean;
         ctaLabel.textContent = 'Sign in as @' + clean;
+        renderFallback(clean, true);
+        lookupTimer = setTimeout(function () {
+          runLookup(clean);
+        }, 320);
+      }
+
+      function renderSuggested(sessionAccounts) {
+        var items = [];
+        var seen = {};
+        (sessionAccounts || []).forEach(function (a) {
+          if (!a || !a.username) return;
+          var key = a.username.toLowerCase();
+          if (seen[key]) return;
+          seen[key] = true;
+          items.push({ username: a.username, profilePictureUrl: a.profilePictureUrl || null });
+        });
+        getRecent().forEach(function (h) {
+          var key = h.toLowerCase();
+          if (seen[key]) return;
+          seen[key] = true;
+          items.push({ username: h, profilePictureUrl: null });
+        });
+
+        if (items.length === 0) {
+          sugBox.classList.add('hidden');
+          return;
+        }
+        sugBox.classList.remove('hidden');
+        sugList.innerHTML = '';
+        items.slice(0, 5).forEach(function (it) {
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'connect-sug-chip';
+          var av = document.createElement('span');
+          av.className = 'connect-sug-av';
+          setAvatar(av, it.username, it.profilePictureUrl);
+          var txt = document.createElement('span');
+          txt.textContent = '@' + it.username;
+          btn.appendChild(av);
+          btn.appendChild(txt);
+          btn.addEventListener('click', function () {
+            input.value = it.username;
+            updatePreview();
+          });
+          sugList.appendChild(btn);
+        });
       }
 
       input.addEventListener('input', updatePreview);
+      form.addEventListener('submit', function () {
+        var clean = (input.value || '').trim().replace(/^@+/, '');
+        if (clean) saveRecent(clean);
+      });
 
       helpLink.addEventListener('click', function (e) {
         e.preventDefault();
@@ -365,6 +569,15 @@
         document.documentElement.setAttribute('data-theme', next);
         try { localStorage.setItem('ig_theme', next); } catch (e) {}
       });
+
+      // Load caller's own session suggestions (with real profile pics) + browser recents
+      renderSuggested([]);
+      fetch('/api/public/ig-suggested', { credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          renderSuggested(d && d.accounts ? d.accounts : []);
+        })
+        .catch(function () {});
 
       try {
         var qp = new URLSearchParams(window.location.search).get('username');

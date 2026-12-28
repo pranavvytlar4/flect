@@ -1243,4 +1243,88 @@ describe('multi-tenant OAuth, webhooks, and admin API integration', () => {
     assert.equal(grouped.shorts[0].url, 'https://www.youtube.com/shorts/SHT_2222222');
     assert.equal(grouped.lives.length, 0);
   });
+
+  it('returns public Instagram profile previews via official Graph API and protects session suggestions', async () => {
+    const config = makeTestConfig({ authMode: 'unified', metaConfigId: 'cfg_1' });
+    const fakeFetch: typeof fetch = async (input) => {
+      const url = decodeURIComponent(String(input));
+      if (url.includes('business_discovery.username(othercreator)')) {
+        return new Response(
+          JSON.stringify({
+            business_discovery: {
+              username: 'othercreator',
+              name: 'Other Creator',
+              profile_picture_url: 'https://cdn.example.com/pic.jpg',
+              followers_count: 1200,
+              media_count: 42,
+            },
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.includes('fields=username,name,profile_picture_url')) {
+        return new Response(
+          JSON.stringify({
+            username: 'pranavvaitla',
+            name: 'Pranav',
+            profile_picture_url: 'https://cdn.example.com/pranav.jpg',
+            followers_count: 104,
+            media_count: 7,
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 404 });
+    };
+
+    const { app, store, encryptionKey } = createApp({ config, fetchImpl: fakeFetch });
+    await store.init();
+    const server = app.listen(0);
+    await new Promise<void>((resolve) => server.once('listening', resolve));
+    const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+    try {
+      await store.upsertAccount({
+        igUserId: 'ig_pub_1',
+        username: 'pranavvaitla',
+        authMode: 'unified',
+        accessTokenEnc: encryptToken('tok_pub', encryptionKey),
+        tokenExpiresAt: 0,
+      });
+
+      const badRes = await fetch(`${baseUrl}/api/public/ig-lookup?username=bad%20name!`);
+      assert.equal(badRes.status, 400);
+
+      const selfRes = await fetch(`${baseUrl}/api/public/ig-lookup?username=pranavvaitla`);
+      assert.equal(selfRes.status, 200);
+      const selfData = (await selfRes.json()) as {
+        found: boolean;
+        profile: { name: string; profilePictureUrl: string; followersCount: number; mediaCount: number };
+      };
+      assert.equal(selfData.found, true);
+      assert.equal(selfData.profile.name, 'Pranav');
+      assert.equal(selfData.profile.profilePictureUrl, 'https://cdn.example.com/pranav.jpg');
+      assert.equal(selfData.profile.followersCount, 104);
+      assert.equal(selfData.profile.mediaCount, 7);
+
+      const bdRes = await fetch(`${baseUrl}/api/public/ig-lookup?username=othercreator`);
+      assert.equal(bdRes.status, 200);
+      const bdData = (await bdRes.json()) as {
+        found: boolean;
+        profile: { username: string; followersCount: number };
+      };
+      assert.equal(bdData.found, true);
+      assert.equal(bdData.profile.username, 'othercreator');
+      assert.equal(bdData.profile.followersCount, 1200);
+
+      // Unauthenticated suggestion endpoint must never expose tenant accounts
+      const sugRes = await fetch(`${baseUrl}/api/public/ig-suggested`);
+      assert.equal(sugRes.status, 200);
+      const sugData = (await sugRes.json()) as { accounts: unknown[] };
+      assert.equal(sugData.accounts.length, 0);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await store.close();
+    }
+  });
 });
