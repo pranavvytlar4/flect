@@ -1476,7 +1476,7 @@ async function loadYouTube(prefetched = null) {
               </div>`
             )
             .join('')
-        : `<div class="empty-state">No YouTube rules yet. Add one below!</div>`;
+        : `<div class="empty-state">No YouTube rules yet. Click <strong>+ New Rule</strong> to create your first auto-reply.</div>`;
 
       const logsHtml = detail.logs.length
         ? detail.logs
@@ -1527,6 +1527,7 @@ async function loadYouTube(prefetched = null) {
             </div>
           </div>
           <div class="row" style="gap:10px;">
+            <button type="button" class="btn btn-shimmer btn-sm" data-yt-open-builder="${esc(ch.id)}">+ New Rule</button>
             <label class="switch" title="Pause or resume YouTube replies">
               <input type="checkbox" data-yt-toggle-ch="${esc(ch.id)}" ${ch.isActive ? 'checked' : ''} />
               <span class="switch-track"><span class="switch-thumb"></span></span>
@@ -1535,10 +1536,13 @@ async function loadYouTube(prefetched = null) {
           </div>
         </div>
 
-        <form class="rule-card form-stack yt-builder-card" data-yt-add-rule="${esc(ch.id)}">
-          <div class="settings-section-head">
-            <strong style="font-size:0.98rem;">Create Comment Reply Rule</strong>
-            <span class="muted" style="font-size:0.8rem;">Set a keyword and FLECT replies automatically when viewers comment it.</span>
+        <form class="rule-card form-stack yt-builder-card hidden" data-yt-add-rule="${esc(ch.id)}">
+          <div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px;">
+            <div class="settings-section-head">
+              <strong style="font-size:0.98rem;">Create Comment Reply Rule</strong>
+              <span class="muted" style="font-size:0.8rem;">Set a keyword and FLECT replies automatically when viewers comment it.</span>
+            </div>
+            <button type="button" class="btn-ghost btn-sm" data-yt-close-builder="${esc(ch.id)}" aria-label="Close">&times; Close</button>
           </div>
 
           <div class="yt-step-block">
@@ -1631,6 +1635,23 @@ async function loadYouTube(prefetched = null) {
       });
     });
 
+    contentEl.querySelectorAll('[data-yt-open-builder]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const form = contentEl.querySelector(`[data-yt-add-rule="${CSS.escape(btn.dataset.ytOpenBuilder)}"]`);
+        if (!form) return;
+        form.classList.remove('hidden');
+        form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        form.querySelector('[name="name"]')?.focus();
+      });
+    });
+
+    contentEl.querySelectorAll('[data-yt-close-builder]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const form = contentEl.querySelector(`[data-yt-add-rule="${CSS.escape(btn.dataset.ytCloseBuilder)}"]`);
+        form?.classList.add('hidden');
+      });
+    });
+
     contentEl.querySelectorAll('[data-yt-add-rule]').forEach((form) => {
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -1661,6 +1682,7 @@ async function loadYouTube(prefetched = null) {
         const kw = btn.dataset.ytTargetKw;
         const form = contentEl.querySelector(`[data-yt-add-rule="${CSS.escape(chId)}"]`);
         if (!form) return;
+        form.classList.remove('hidden');
         form.querySelector('[name="targetVideoId"]').value = `https://www.youtube.com/shorts/${vid}`;
         form.querySelector('[name="keywords"]').value = kw;
         form.querySelector('[name="name"]').value = `Short ${vid.slice(0, 6)}`;
@@ -1906,7 +1928,8 @@ document.getElementById('openTriggerPickerBtn')?.addEventListener('click', () =>
     setTimeout(() => {
       const form = document.querySelector('[data-yt-add-rule]');
       if (form) {
-        form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        form.classList.remove('hidden');
+        form.scrollIntoView({ behavior: 'smooth', block: 'start' });
         form.querySelector('[name="name"]')?.focus();
       } else {
         window.location.href = '/connect-youtube';
@@ -1950,6 +1973,8 @@ document.querySelectorAll('[data-yt-jump-cat]').forEach((btn) => {
     const cat = btn.dataset.ytJumpCat;
     switchView('youtube');
     setTimeout(() => {
+      const form = document.querySelector('[data-yt-add-rule]');
+      if (form) form.classList.remove('hidden');
       const catBtn = document.querySelector(`[data-yt-filter-tabs] [data-yt-cat="${cat}"]`);
       if (catBtn) {
         catBtn.click();
