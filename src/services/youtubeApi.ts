@@ -1,0 +1,238 @@
+export interface YouTubeApiClientOptions {
+  clientId: string;
+  clientSecret: string;
+  redirectUri: string;
+  fetchImpl?: typeof fetch;
+}
+
+export interface YouTubeTokenResult {
+  accessToken: string;
+  refreshToken: string | null;
+  expiresInSeconds: number;
+}
+
+export interface YouTubeChannelProfile {
+  channelId: string;
+  title: string;
+  handle: string | null;
+}
+
+export interface YouTubeCommentItem {
+  commentId: string;
+  videoId: string | null;
+  authorName: string;
+  authorChannelId: string | null;
+  text: string;
+  publishedAtMs: number;
+}
+
+export class YouTubeApiError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'YouTubeApiError';
+    this.status = status;
+  }
+}
+
+export class YouTubeApiClient {
+  private readonly clientId: string;
+  private readonly clientSecret: string;
+  private readonly redirectUri: string;
+  private readonly fetchImpl: typeof fetch;
+
+  constructor(options: YouTubeApiClientOptions) {
+    this.clientId = options.clientId;
+    this.clientSecret = options.clientSecret;
+    this.redirectUri = options.redirectUri;
+    this.fetchImpl = options.fetchImpl ?? fetch;
+  }
+
+  buildAuthorizationUrl(state: string): string {
+    const params = new URLSearchParams({
+      client_id: this.clientId,
+      redirect_uri: this.redirectUri,
+      response_type: 'code',
+      scope: 'https://www.googleapis.com/auth/youtube.force-ssl',
+      access_type: 'offline',
+      prompt: 'consent',
+      state,
+    });
+    return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+  }
+
+  async exchangeCodeForTokens(code: string): Promise<YouTubeTokenResult> {
+    const body = new URLSearchParams({
+      code,
+      client_id: this.clientId,
+      client_secret: this.clientSecret,
+      redirect_uri: this.redirectUri,
+      grant_type: 'authorization_code',
+    });
+    const data = await this.requestJson<{
+      access_token?: string;
+      refresh_token?: string;
+      expires_in?: number;
+    }>('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body.toString(),
+    });
+    if (!data.access_token) {
+      throw new YouTubeApiError('Missing access_token in Google OAuth response.', 502);
+    }
+    return {
+      accessToken: data.access_token,
+      refreshToken: data.refresh_token ?? null,
+      expiresInSeconds: typeof data.expires_in === 'number' ? data.expires_in : 3600,
+    };
+  }
+
+  async refreshAccessToken(refreshToken: string): Promise<YouTubeTokenResult> {
+    const body = new URLSearchParams({
+      refresh_token: refreshToken,
+      client_id: this.clientId,
+      client_secret: this.clientSecret,
+      grant_type: 'refresh_token',
+    });
+    const data = await this.requestJson<{
+      access_token?: string;
+      expires_in?: number;
+    }>('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body.toString(),
+    });
+    if (!data.access_token) {
+      throw new YouTubeApiError('Missing access_token in Google token refresh response.', 502);
+    }
+    return {
+      accessToken: data.access_token,
+      refreshToken,
+      expiresInSeconds: typeof data.expires_in === 'number' ? data.expires_in : 3600,
+    };
+  }
+
+  async getMyChannel(accessToken: string): Promise<YouTubeChannelProfile> {
+    const data = await this.requestJson<{
+      items?: Array<{
+        id?: string;
+        snippet?: { title?: string; customUrl?: string };
+      }>;
+    }>('https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true', {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    const ch = data.items?.[0];
+    if (!ch?.id) {
+      throw new YouTubeApiError('No YouTube channel found for this Google account.', 400);
+    }
+    return {
+      channelId: ch.id,
+      title: ch.snippet?.title || ch.id,
+      handle: ch.snippet?.customUrl ?? null,
+    };
+  }
+
+  async listRecentComments(
+    accessToken: string,
+    channelId: string,
+    maxResults = 25
+  ): Promise<YouTubeCommentItem[]> {
+    const params = new URLSearchParams({
+      part: 'snippet',
+      allThreadsRelatedToChannelId: channelId,
+      maxResults: String(Math.min(Math.max(maxResults, 1), 50)),
+      order: 'time',
+      textFormat: 'plainText',
+    });
+    const data = await this.requestJson<{
+      items?: Array<{
+        snippet?: {
+          videoId?: string;
+          topLevelComment?: {
+            id?: string;
+            snippet?: {
+              textDisplay?: string;
+              textOriginal?: string;
+              authorDisplayName?: string;
+              authorChannelId?: { value?: string };
+              publishedAt?: string;
+            };
+          };
+        };
+      }>;
+    }>(`https://www.googleapis.com/youtube/v3/commentThreads?${params.toString()}`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+
+    const out: YouTubeCommentItem[] = [];
+    for (const item of data.items ?? []) {
+      const top = item.snippet?.topLevelComment;
+      const snip = top?.snippet;
+      if (!top?.id || !snip) continue;
+      const text = snip.textOriginal || snip.textDisplay || '';
+      const publishedAtMs = snip.publishedAt ? Date.parse(snip.publishedAt) : Date.now();
+      out.push({
+        commentId: top.id,
+        videoId: item.snippet?.videoId ?? null,
+        authorName: snip.authorDisplayName || 'Viewer',
+        authorChannelId: snip.authorChannelId?.value ?? null,
+        text,
+        publishedAtMs: Number.isFinite(publishedAtMs) ? publishedAtMs : Date.now(),
+      });
+    }
+    return out;
+  }
+
+  async replyToComment(
+    accessToken: string,
+    parentCommentId: string,
+    textOriginal: string
+  ): Promise<{ id: string }> {
+    const data = await this.requestJson<{ id?: string }>(
+      'https://www.googleapis.com/youtube/v3/comments?part=snippet',
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          snippet: {
+            parentId: parentCommentId,
+            textOriginal,
+          },
+        }),
+      }
+    );
+    return { id: data.id ?? '' };
+  }
+
+  private async requestJson<T>(url: string, init: RequestInit): Promise<T> {
+    const res = await this.fetchImpl(url, init);
+    const raw = await res.text();
+    let parsed: Record<string, unknown> = {};
+    if (raw) {
+      try {
+        parsed = JSON.parse(raw) as Record<string, unknown>;
+      } catch {
+        throw new YouTubeApiError(`YouTube API HTTP ${res.status}: ${raw.slice(0, 240)}`, res.status);
+      }
+    }
+    if (!res.ok) {
+      const errObj =
+        typeof parsed.error === 'object' && parsed.error !== null
+          ? (parsed.error as Record<string, unknown>)
+          : parsed;
+      const msg =
+        (typeof errObj.message === 'string' && errObj.message) ||
+        (typeof parsed.error_description === 'string' && parsed.error_description) ||
+        `YouTube API error (HTTP ${res.status})`;
+      throw new YouTubeApiError(msg, res.status);
+    }
+    return parsed as T;
+  }
+}

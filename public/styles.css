@@ -1434,6 +1434,122 @@ select option {
 
 .hidden { display: none !important; }
 
+/* Channel Toggle Pills & Analytics Charts */
+.ch-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--input-bg);
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
+}
+
+.ch-pill input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ch-pill:has(input:checked) {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.legend-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.an-chart {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(14px, 1fr);
+  gap: 8px;
+  align-items: end;
+  height: 176px;
+  padding: 12px 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.an-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  height: 100%;
+}
+
+.an-bar-stack {
+  width: 100%;
+  max-width: 28px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.an-seg {
+  width: 100%;
+  border-radius: 4px;
+  min-height: 0;
+  transition: opacity 0.15s ease;
+}
+
+.an-seg.replied { background: #cde738; }
+.an-seg.skipped { background: rgba(148, 163, 184, 0.4); }
+.an-seg.error { background: #ef4444; }
+.an-col:hover .an-seg { opacity: 0.82; }
+
+.an-date {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.62rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.ch-bar-row {
+  display: grid;
+  gap: 5px;
+}
+
+.ch-bar-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.ch-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #cde738, #148f7a);
+  transition: width 0.35s ease;
+}
+
+.yt-badge {
+  background: rgba(239, 68, 68, 0.12);
+  color: #f87171;
+  border-color: rgba(239, 68, 68, 0.28);
+}
+
+[data-theme="light"] .yt-badge {
+  color: #b91c1c;
+}
+
 /* Landing Home Page Styles */
 .landing-shell {
   position: relative;

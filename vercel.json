@@ -3,6 +3,17 @@
   "framework": null,
   "buildCommand": "npm run build",
   "outputDirectory": "public",
+  "functions": {
+    "api/youtube-poll.ts": {
+      "experimentalTriggers": [{ "type": "schedule/v1beta" }]
+    }
+  },
+  "schedules": {
+    "youtube-comment-poll": {
+      "schedule": "*/15 * * * *",
+      "function": "api/youtube-poll"
+    }
+  },
   "rewrites": [
     { "source": "/dashboard", "destination": "/dashboard.html" },
     { "source": "/health", "destination": "/api/index" },

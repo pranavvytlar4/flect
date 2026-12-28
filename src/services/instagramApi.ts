@@ -48,6 +48,22 @@ export interface SendMessageResult {
   messageId: string;
 }
 
+export interface ReplyToCommentParams {
+  commentId: string;
+  message: string;
+  accessToken: string;
+  authMode?: AuthMode;
+}
+
+export interface SendPrivateReplyParams {
+  igUserId: string;
+  commentId: string;
+  text: string;
+  quickReplies?: QuickReplyOption[];
+  accessToken: string;
+  authMode?: AuthMode;
+}
+
 export class InstagramApiError extends Error {
   readonly status: number;
   readonly code?: number;
@@ -421,6 +437,60 @@ export class InstagramApiClient {
 
     return {
       recipientId: data.recipient_id ?? params.recipientIgsid,
+      messageId: data.message_id ?? '',
+    };
+  }
+
+  async replyToComment(params: ReplyToCommentParams): Promise<{ id: string }> {
+    const host = this.graphHost(params.authMode ?? this.authMode);
+    const data = await this.requestJson<{ id?: string }>(
+      `${host}/${this.graphApiVersion}/${encodeURIComponent(params.commentId)}/replies`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${params.accessToken}`,
+        },
+        body: JSON.stringify({ message: params.message }),
+      }
+    );
+    return { id: data.id ?? '' };
+  }
+
+  async sendPrivateReplyToComment(params: SendPrivateReplyParams): Promise<SendMessageResult> {
+    const messageBody: Record<string, unknown> = {
+      text: params.text,
+    };
+
+    if (params.quickReplies && params.quickReplies.length > 0) {
+      messageBody.quick_replies = params.quickReplies.slice(0, 13).map((qr) => ({
+        content_type: 'text',
+        title: qr.title.slice(0, 20),
+        payload: qr.payload.slice(0, 1000),
+      }));
+    }
+
+    const host = this.graphHost(params.authMode ?? this.authMode);
+    const data = await this.requestJson<{
+      recipient_id?: string;
+      message_id?: string;
+    }>(
+      `${host}/${this.graphApiVersion}/${encodeURIComponent(params.igUserId)}/messages`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${params.accessToken}`,
+        },
+        body: JSON.stringify({
+          recipient: { comment_id: params.commentId },
+          message: messageBody,
+        }),
+      }
+    );
+
+    return {
+      recipientId: data.recipient_id ?? '',
       messageId: data.message_id ?? '',
     };
   }

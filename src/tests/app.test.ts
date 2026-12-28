@@ -29,6 +29,9 @@ function makeTestConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     adminApiKey: 'test-admin-key',
     tokenEncryptionKey: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
     oauthStateSecret: 'test-oauth-state-secret',
+    googleClientId: '',
+    googleClientSecret: '',
+    googleRedirectUri: 'http://localhost:3000/auth/youtube/callback',
     databaseUrl: '',
     databasePath: ':memory:',
     ...overrides,
@@ -79,6 +82,8 @@ describe('rule engine', () => {
     matchType: 'contains',
     keywords: ['help'],
     replyText: 'Hi from @{{username}} ({{keyword}})',
+    publicReplyText: null,
+    channels: ['dm'],
     quickReplies: [],
     priority: 10,
     caseSensitive: false,
@@ -714,5 +719,213 @@ describe('multi-tenant OAuth, webhooks, and admin API integration', () => {
     });
     assert.equal(logoutRes.status, 200);
     assert.ok((logoutRes.headers.get('set-cookie') || '').includes('Max-Age=0'));
+  });
+
+  it('handles Instagram comments (public + DM), story mentions, YouTube polling, and unified analytics', async () => {
+    const publicReplies: Array<{ url: string; body: Record<string, unknown> }> = [];
+    const privateReplies: Array<{ url: string; body: Record<string, unknown> }> = [];
+    const ytReplies: Array<{ url: string; body: Record<string, unknown> }> = [];
+
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      const bodyStr = init?.body ? String(init.body) : '';
+      const parsedBody = bodyStr ? (JSON.parse(bodyStr) as Record<string, unknown>) : {};
+
+      if (url.includes('/cmt_100/replies')) {
+        publicReplies.push({ url, body: parsedBody });
+        return new Response(JSON.stringify({ id: 'reply_pub_1' }), { status: 200 });
+      }
+      if (url.includes('/messages')) {
+        privateReplies.push({ url, body: parsedBody });
+        return new Response(JSON.stringify({ recipient_id: 'ig_user', message_id: 'mid_out_1' }), { status: 200 });
+      }
+      if (url.includes('youtube/v3/commentThreads')) {
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                snippet: {
+                  videoId: 'vid_1',
+                  topLevelComment: {
+                    id: 'yt_cmt_1',
+                    snippet: {
+                      textOriginal: 'Can you share the link please?',
+                      authorDisplayName: 'Alex',
+                      authorChannelId: { value: 'UC_VIEWER' },
+                      publishedAt: new Date().toISOString(),
+                    },
+                  },
+                },
+              },
+              {
+                snippet: {
+                  videoId: 'vid_1',
+                  topLevelComment: {
+                    id: 'yt_cmt_own',
+                    snippet: {
+                      textOriginal: 'Thanks for watching! link below',
+                      authorDisplayName: 'MyChannel',
+                      authorChannelId: { value: 'UC_MINE' },
+                      publishedAt: new Date().toISOString(),
+                    },
+                  },
+                },
+              },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.includes('youtube/v3/comments')) {
+        ytReplies.push({ url, body: parsedBody });
+        return new Response(JSON.stringify({ id: 'yt_reply_1' }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ error: `Unexpected ${url}` }), { status: 500 });
+    };
+
+    const { baseUrl, ctx, config } = await startTestServer(mockFetch, {
+      authMode: 'unified',
+      metaConfigId: 'cfg-mc',
+      googleClientId: 'g-id',
+      googleClientSecret: 'g-sec',
+    });
+
+    const { account } = await ctx.store.upsertAccount({
+      igUserId: '178414555555',
+      username: 'flect_brand',
+      authMode: 'unified',
+      accessTokenEnc: 'plain:ig-tok',
+      tokenExpiresAt: 0,
+    });
+
+    // Create Comment -> DM rule and Story Mention rule
+    await ctx.store.createRule({
+      accountId: account.id,
+      name: 'Comment Link',
+      matchType: 'contains',
+      keywords: ['link'],
+      channels: ['comment'],
+      publicReplyText: 'Sent you a DM {{username}}!',
+      replyText: 'Here is the link {{username}}!',
+      priority: 10,
+      isActive: true,
+    });
+    await ctx.store.createRule({
+      accountId: account.id,
+      name: 'Story Shoutout',
+      matchType: 'contains',
+      keywords: ['story_mention'],
+      channels: ['mention'],
+      replyText: 'Thanks for tagging us!',
+      priority: 10,
+      isActive: true,
+    });
+
+    // 1. IG Comment webhook (public reply + private DM)
+    const commentBody = JSON.stringify({
+      object: 'instagram',
+      entry: [
+        {
+          id: '178414555555',
+          changes: [
+            {
+              field: 'comments',
+              value: {
+                id: 'cmt_100',
+                text: 'link please!',
+                from: { id: 'viewer_1', username: 'sam' },
+              },
+            },
+          ],
+        },
+      ],
+    });
+    const cmtRes = await fetch(`${baseUrl}/webhook/instagram`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Hub-Signature-256': signWebhookBody(commentBody, config.instagramAppSecret),
+      },
+      body: commentBody,
+    });
+    assert.equal(cmtRes.status, 200);
+    assert.equal(publicReplies.length, 1);
+    assert.equal(publicReplies[0].body.message, 'Sent you a DM sam!');
+    assert.equal(privateReplies.length, 1);
+    assert.deepEqual(privateReplies[0].body.recipient, { comment_id: 'cmt_100' });
+
+    // 2. IG Story Mention webhook
+    const mentionBody = JSON.stringify({
+      object: 'instagram',
+      entry: [
+        {
+          id: '178414555555',
+          messaging: [
+            {
+              sender: { id: 'viewer_2' },
+              timestamp: Date.now(),
+              message: {
+                mid: 'mid_mention_1',
+                attachments: [{ type: 'story_mention', payload: { url: 'https://cdn.example/s.jpg' } }],
+              },
+            },
+          ],
+        },
+      ],
+    });
+    const mntRes = await fetch(`${baseUrl}/webhook/instagram`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Hub-Signature-256': signWebhookBody(mentionBody, config.instagramAppSecret),
+      },
+      body: mentionBody,
+    });
+    assert.equal(mntRes.status, 200);
+    assert.equal(privateReplies.length, 2);
+
+    // 3. YouTube channel + manual poll
+    const { channel } = await ctx.store.upsertYouTubeChannel({
+      channelId: 'UC_MINE',
+      title: 'FLECT Channel',
+      handle: '@flect',
+      accessTokenEnc: 'plain:yt-tok',
+      refreshTokenEnc: 'plain:yt-ref',
+      tokenExpiresAt: Date.now() + 3600_000,
+    });
+    await ctx.store.seedDefaultYouTubeRulesIfEmpty(channel.id);
+
+    const pollRes = await fetch(`${baseUrl}/api/youtube/channels/${channel.id}/poll`, {
+      method: 'POST',
+      headers: { 'x-api-key': config.adminApiKey },
+    });
+    assert.equal(pollRes.status, 200);
+    const pollJson = (await pollRes.json()) as { result: { replied: number; skippedOwn: number } };
+    assert.equal(pollJson.result.replied, 1);
+    assert.equal(pollJson.result.skippedOwn, 1);
+    assert.equal(ytReplies.length, 1);
+
+    // Second poll deduplicates
+    const pollRes2 = await fetch(`${baseUrl}/api/youtube/channels/${channel.id}/poll`, {
+      method: 'POST',
+      headers: { 'x-api-key': config.adminApiKey },
+    });
+    const pollJson2 = (await pollRes2.json()) as { result: { replied: number; skippedDuplicate: number } };
+    assert.equal(pollJson2.result.replied, 0);
+    assert.equal(pollJson2.result.skippedDuplicate, 1);
+
+    // 4. Unified analytics aggregates IG comments, IG mentions, and YouTube comments
+    const anRes = await fetch(`${baseUrl}/api/analytics?days=14`, {
+      headers: { 'x-api-key': config.adminApiKey },
+    });
+    assert.equal(anRes.status, 200);
+    const an = (await anRes.json()) as {
+      totals: { replied: number };
+      byChannel: { ig_comment: number; ig_mention: number; yt_comment: number };
+    };
+    assert.equal(an.totals.replied, 3);
+    assert.equal(an.byChannel.ig_comment, 1);
+    assert.equal(an.byChannel.ig_mention, 1);
+    assert.equal(an.byChannel.yt_comment, 1);
   });
 });

@@ -12,7 +12,7 @@ import { toPublicAccount, type AutomationStore } from '../db';
 import type { InstagramApiClient } from '../services/instagramApi';
 import { matchRule, validateRuleInput } from '../services/ruleEngine';
 import { getValidAccountToken } from '../services/tokenRefresher';
-import type { QuickReplyOption, RuleMatchType } from '../types';
+import type { QuickReplyOption, RuleChannel, RuleMatchType } from '../types';
 
 interface AuthContext {
   role: 'admin' | 'user';
@@ -24,6 +24,13 @@ interface AuthenticatedRequest extends Request {
 }
 
 const VALID_MATCH_TYPES = new Set<RuleMatchType>(['exact', 'contains', 'starts_with', 'regex']);
+const VALID_RULE_CHANNELS = new Set<RuleChannel>(['dm', 'comment', 'mention']);
+
+function parseChannels(raw: unknown): RuleChannel[] {
+  if (!Array.isArray(raw)) return ['dm'];
+  const valid = raw.map((c) => String(c) as RuleChannel).filter((c) => VALID_RULE_CHANNELS.has(c));
+  return valid.length > 0 ? Array.from(new Set(valid)) : ['dm'];
+}
 
 function parseKeywords(raw: unknown): string[] {
   if (Array.isArray(raw)) {
@@ -72,10 +79,11 @@ export function createApiRouter(deps: {
 
   function clearSessionCookie(res: Response): void {
     const isHttps = config.publicBaseUrl.startsWith('https://');
-    res.setHeader(
-      'Set-Cookie',
-      `ig_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${isHttps ? '; Secure' : ''}`
-    );
+    const sec = isHttps ? '; Secure' : '';
+    res.setHeader('Set-Cookie', [
+      `ig_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${sec}`,
+      `yt_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${sec}`,
+    ]);
   }
 
   router.post('/auth/logout', (_req: Request, res: Response) => {
@@ -110,8 +118,14 @@ export function createApiRouter(deps: {
 
     const cookies = parseCookies(req.headers.cookie);
     const session = verifySessionToken(cookies.ig_session ?? '', config.oauthStateSecret);
+    const ytSession = verifySessionToken(cookies.yt_session ?? '', config.oauthStateSecret);
     if (session && session.accountIds.length > 0) {
       req.auth = { role: 'user', allowedAccountIds: new Set(session.accountIds) };
+      next();
+      return;
+    }
+    if (ytSession && ytSession.accountIds.length > 0) {
+      req.auth = { role: 'user', allowedAccountIds: new Set() };
       next();
       return;
     }
@@ -153,6 +167,7 @@ export function createApiRouter(deps: {
       role: req.auth?.role ?? 'user',
       authMode: config.authMode,
       oauthConfigured,
+      youtubeConfigured: Boolean(config.googleClientId && config.googleClientSecret),
       webhookConfigured: Boolean(config.instagramAppSecret && config.webhookVerifyToken),
       encryptionEnabled: encryptionKey !== null,
       graphApiVersion: config.graphApiVersion,
@@ -160,6 +175,25 @@ export function createApiRouter(deps: {
       webhookUrl: `${config.publicBaseUrl}/webhook/instagram`,
       accountCount: visibleAccounts.length,
     });
+  }));
+
+  router.get('/analytics', asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
+    const daysRaw = Number.parseInt(String(req.query.days ?? '14'), 10);
+    const days = Number.isFinite(daysRaw) ? Math.min(Math.max(daysRaw, 1), 90) : 14;
+    const cookies = parseCookies(req.headers.cookie);
+    const ytSession = verifySessionToken(cookies.yt_session ?? '', config.oauthStateSecret);
+
+    const accountIds =
+      req.auth?.role === 'admin'
+        ? null
+        : Array.from(req.auth?.allowedAccountIds ?? []);
+    const youtubeChannelIds =
+      req.auth?.role === 'admin'
+        ? null
+        : ytSession?.accountIds ?? [];
+
+    const summary = await store.getAnalytics({ accountIds, youtubeChannelIds, days });
+    res.json(summary);
   }));
 
   router.get('/accounts', asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
@@ -349,12 +383,20 @@ export function createApiRouter(deps: {
         ? Math.floor(Number(body.priority))
         : 100;
 
+    const publicReplyText =
+      typeof body.publicReplyText === 'string' && body.publicReplyText.trim()
+        ? body.publicReplyText.trim()
+        : null;
+    const channels = parseChannels(body.channels);
+
     const rule = await store.createRule({
       accountId: account.id,
       name,
       matchType,
       keywords,
       replyText,
+      publicReplyText,
+      channels,
       quickReplies: parseQuickReplies(body.quickReplies),
       priority,
       caseSensitive: body.caseSensitive === true,
@@ -397,6 +439,13 @@ export function createApiRouter(deps: {
       matchType,
       keywords,
       replyText,
+      publicReplyText:
+        body.publicReplyText !== undefined
+          ? (typeof body.publicReplyText === 'string' && body.publicReplyText.trim()
+              ? body.publicReplyText.trim()
+              : null)
+          : undefined,
+      channels: body.channels !== undefined ? parseChannels(body.channels) : undefined,
       quickReplies:
         body.quickReplies !== undefined ? parseQuickReplies(body.quickReplies) : undefined,
       priority:
@@ -433,14 +482,19 @@ export function createApiRouter(deps: {
       return;
     }
 
+    const rawChannel = typeof req.body?.channel === 'string' ? req.body.channel : 'dm';
+    const channel: RuleChannel = VALID_RULE_CHANNELS.has(rawChannel as RuleChannel)
+      ? (rawChannel as RuleChannel)
+      : 'dm';
     const rules = await store.listRules(account.id);
-    const match = matchRule(text, rules, account);
+    const match = matchRule(text, rules, account, { channel });
     res.json({
       matched: match !== null,
       kind: match?.kind ?? null,
       matchedKeyword: match?.matchedKeyword ?? null,
       rule: match?.rule ?? null,
       replyText: match?.replyText ?? null,
+      publicReplyText: match?.publicReplyText ?? null,
       quickReplies: match?.quickReplies ?? [],
     });
   }));

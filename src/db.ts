@@ -4,14 +4,21 @@ import path from 'node:path';
 import { Pool } from 'pg';
 import type {
   AccountRecord,
+  AnalyticsSummary,
   AuthMode,
+  MessageChannel,
   MessageLogRecord,
   MessageLogStatus,
   PublicAccount,
+  PublicYouTubeChannel,
   QuickReplyOption,
+  RuleChannel,
   RuleMatchType,
   RuleRecord,
   SenderState,
+  YouTubeChannelRecord,
+  YouTubeLogRecord,
+  YouTubeRuleRecord,
 } from './types';
 
 export interface UpsertAccountInput {
@@ -30,6 +37,8 @@ export interface CreateRuleInput {
   matchType: RuleMatchType;
   keywords: string[];
   replyText: string;
+  publicReplyText?: string | null;
+  channels?: RuleChannel[];
   quickReplies?: QuickReplyOption[];
   priority?: number;
   caseSensitive?: boolean;
@@ -41,6 +50,8 @@ export interface UpdateRuleInput {
   matchType?: RuleMatchType;
   keywords?: string[];
   replyText?: string;
+  publicReplyText?: string | null;
+  channels?: RuleChannel[];
   quickReplies?: QuickReplyOption[];
   priority?: number;
   caseSensitive?: boolean;
@@ -56,8 +67,52 @@ export interface UpdateAccountSettingsInput {
 
 export interface AddMessageLogInput {
   accountId: string;
+  channel?: MessageChannel;
   senderIgsid: string;
   incomingMid?: string | null;
+  incomingText: string;
+  matchedRuleId?: string | null;
+  matchedRuleName?: string | null;
+  replyText?: string | null;
+  status: MessageLogStatus;
+  errorMessage?: string | null;
+}
+
+export interface UpsertYouTubeChannelInput {
+  channelId: string;
+  title: string;
+  handle?: string | null;
+  accessTokenEnc: string;
+  refreshTokenEnc?: string | null;
+  tokenExpiresAt: number;
+}
+
+export interface CreateYouTubeRuleInput {
+  channelId: string;
+  name: string;
+  matchType: RuleMatchType;
+  keywords: string[];
+  replyText: string;
+  priority?: number;
+  caseSensitive?: boolean;
+  isActive?: boolean;
+}
+
+export interface UpdateYouTubeRuleInput {
+  name?: string;
+  matchType?: RuleMatchType;
+  keywords?: string[];
+  replyText?: string;
+  priority?: number;
+  caseSensitive?: boolean;
+  isActive?: boolean;
+}
+
+export interface AddYouTubeLogInput {
+  channelId: string;
+  commentId: string;
+  videoId?: string | null;
+  authorName: string;
   incomingText: string;
   matchedRuleId?: string | null;
   matchedRuleName?: string | null;
@@ -95,6 +150,30 @@ export interface AutomationStore {
   ): Promise<void>;
   addMessageLog(input: AddMessageLogInput): Promise<MessageLogRecord>;
   listMessageLogs(accountId: string, limit?: number): Promise<MessageLogRecord[]>;
+
+  // YouTube
+  upsertYouTubeChannel(input: UpsertYouTubeChannelInput): Promise<{ channel: YouTubeChannelRecord; isNew: boolean }>;
+  listYouTubeChannels(): Promise<YouTubeChannelRecord[]>;
+  getYouTubeChannelById(id: string): Promise<YouTubeChannelRecord | null>;
+  updateYouTubeChannelActive(id: string, isActive: boolean): Promise<YouTubeChannelRecord | null>;
+  updateYouTubeChannelToken(id: string, accessTokenEnc: string, tokenExpiresAt: number): Promise<void>;
+  markYouTubeChannelPolled(id: string, timestampMs: number): Promise<void>;
+  deleteYouTubeChannel(id: string): Promise<boolean>;
+  listYouTubeRules(channelId: string): Promise<YouTubeRuleRecord[]>;
+  getYouTubeRuleById(ruleId: string, channelId: string): Promise<YouTubeRuleRecord | null>;
+  createYouTubeRule(input: CreateYouTubeRuleInput): Promise<YouTubeRuleRecord>;
+  updateYouTubeRule(ruleId: string, channelId: string, input: UpdateYouTubeRuleInput): Promise<YouTubeRuleRecord | null>;
+  deleteYouTubeRule(ruleId: string, channelId: string): Promise<boolean>;
+  seedDefaultYouTubeRulesIfEmpty(channelId: string): Promise<void>;
+  addYouTubeLog(input: AddYouTubeLogInput): Promise<YouTubeLogRecord>;
+  listYouTubeLogs(channelId: string, limit?: number): Promise<YouTubeLogRecord[]>;
+
+  // Analytics
+  getAnalytics(options: {
+    accountIds: string[] | null;
+    youtubeChannelIds: string[] | null;
+    days?: number;
+  }): Promise<AnalyticsSummary>;
 }
 
 interface AccountRow {
@@ -121,6 +200,8 @@ interface RuleRow {
   match_type: string;
   keywords_json: string;
   reply_text: string;
+  public_reply_text?: string | null;
+  channels_json?: string | null;
   quick_replies_json: string | null;
   priority: number;
   case_sensitive: number;
@@ -132,6 +213,7 @@ interface RuleRow {
 interface MessageLogRow {
   id: string;
   account_id: string;
+  channel?: string | null;
   sender_igsid: string;
   incoming_mid: string | null;
   incoming_text: string;
@@ -149,6 +231,64 @@ interface SenderStateRow {
   last_user_msg_at: number | string;
   last_auto_reply_at: number | string | null;
   last_rule_id: string | null;
+}
+
+interface YouTubeChannelRow {
+  id: string;
+  channel_id: string;
+  title: string;
+  handle: string | null;
+  access_token_enc: string;
+  refresh_token_enc: string | null;
+  token_expires_at: number | string;
+  is_active: number;
+  last_polled_at: number | string | null;
+  created_at: number | string;
+  updated_at: number | string;
+}
+
+interface YouTubeRuleRow {
+  id: string;
+  channel_id: string;
+  name: string;
+  match_type: string;
+  keywords_json: string;
+  reply_text: string;
+  priority: number;
+  case_sensitive: number;
+  is_active: number;
+  created_at: number | string;
+  updated_at: number | string;
+}
+
+interface YouTubeLogRow {
+  id: string;
+  channel_id: string;
+  comment_id: string;
+  video_id: string | null;
+  author_name: string;
+  incoming_text: string;
+  matched_rule_id: string | null;
+  matched_rule_name: string | null;
+  reply_text: string | null;
+  status: string;
+  error_message: string | null;
+  created_at: number | string;
+}
+
+function safeParseJson<T>(raw: string | null | undefined, fallback: T): T {
+  if (!raw) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function normalizeChannels(raw?: RuleChannel[] | null): RuleChannel[] {
+  const valid = new Set<RuleChannel>(['dm', 'comment', 'mention']);
+  const filtered = (raw ?? []).filter((c): c is RuleChannel => valid.has(c));
+  return filtered.length > 0 ? Array.from(new Set(filtered)) : ['dm'];
 }
 
 function mapAccountRow(row: AccountRow): AccountRecord {
@@ -170,16 +310,8 @@ function mapAccountRow(row: AccountRow): AccountRecord {
   };
 }
 
-function safeParseJson<T>(raw: string | null, fallback: T): T {
-  if (!raw) return fallback;
-  try {
-    return JSON.parse(raw) as T;
-  } catch {
-    return fallback;
-  }
-}
-
 function mapRuleRow(row: RuleRow): RuleRecord {
+  const parsedChannels = safeParseJson<RuleChannel[]>(row.channels_json, ['dm']);
   return {
     id: row.id,
     accountId: row.account_id,
@@ -187,6 +319,8 @@ function mapRuleRow(row: RuleRow): RuleRecord {
     matchType: row.match_type as RuleMatchType,
     keywords: safeParseJson<string[]>(row.keywords_json, []),
     replyText: row.reply_text,
+    publicReplyText: row.public_reply_text ?? null,
+    channels: normalizeChannels(parsedChannels),
     quickReplies: safeParseJson<QuickReplyOption[]>(row.quick_replies_json, []),
     priority: Number(row.priority),
     caseSensitive: Number(row.case_sensitive) === 1,
@@ -197,11 +331,64 @@ function mapRuleRow(row: RuleRow): RuleRecord {
 }
 
 function mapMessageLogRow(row: MessageLogRow): MessageLogRecord {
+  const ch = row.channel;
+  const channel: MessageChannel =
+    ch === 'ig_comment' || ch === 'ig_mention' || ch === 'yt_comment' ? ch : 'ig_dm';
   return {
     id: row.id,
     accountId: row.account_id,
+    channel,
     senderIgsid: row.sender_igsid,
     incomingMid: row.incoming_mid,
+    incomingText: row.incoming_text,
+    matchedRuleId: row.matched_rule_id,
+    matchedRuleName: row.matched_rule_name,
+    replyText: row.reply_text,
+    status: row.status as MessageLogStatus,
+    errorMessage: row.error_message,
+    createdAt: Number(row.created_at),
+  };
+}
+
+function mapYouTubeChannelRow(row: YouTubeChannelRow): YouTubeChannelRecord {
+  return {
+    id: row.id,
+    channelId: row.channel_id,
+    title: row.title,
+    handle: row.handle,
+    accessTokenEnc: row.access_token_enc,
+    refreshTokenEnc: row.refresh_token_enc,
+    tokenExpiresAt: Number(row.token_expires_at),
+    isActive: Number(row.is_active) === 1,
+    lastPolledAt: row.last_polled_at !== null ? Number(row.last_polled_at) : null,
+    createdAt: Number(row.created_at),
+    updatedAt: Number(row.updated_at),
+  };
+}
+
+function mapYouTubeRuleRow(row: YouTubeRuleRow): YouTubeRuleRecord {
+  return {
+    id: row.id,
+    channelId: row.channel_id,
+    name: row.name,
+    matchType: row.match_type as RuleMatchType,
+    keywords: safeParseJson<string[]>(row.keywords_json, []),
+    replyText: row.reply_text,
+    priority: Number(row.priority),
+    caseSensitive: Number(row.case_sensitive) === 1,
+    isActive: Number(row.is_active) === 1,
+    createdAt: Number(row.created_at),
+    updatedAt: Number(row.updated_at),
+  };
+}
+
+function mapYouTubeLogRow(row: YouTubeLogRow): YouTubeLogRecord {
+  return {
+    id: row.id,
+    channelId: row.channel_id,
+    commentId: row.comment_id,
+    videoId: row.video_id,
+    authorName: row.author_name,
     incomingText: row.incoming_text,
     matchedRuleId: row.matched_rule_id,
     matchedRuleName: row.matched_rule_name,
@@ -241,6 +428,21 @@ export function toPublicAccount(account: AccountRecord, now = Date.now()): Publi
   };
 }
 
+export function toPublicYouTubeChannel(ch: YouTubeChannelRecord): PublicYouTubeChannel {
+  return {
+    id: ch.id,
+    channelId: ch.channelId,
+    title: ch.title,
+    handle: ch.handle,
+    tokenExpiresAt: ch.tokenExpiresAt,
+    hasRefreshToken: Boolean(ch.refreshTokenEnc),
+    isActive: ch.isActive,
+    lastPolledAt: ch.lastPolledAt,
+    createdAt: ch.createdAt,
+    updatedAt: ch.updatedAt,
+  };
+}
+
 function buildDefaultWelcomeRule(accountId: string): CreateRuleInput {
   return {
     accountId,
@@ -249,6 +451,7 @@ function buildDefaultWelcomeRule(accountId: string): CreateRuleInput {
     keywords: ['hi', 'hello', 'hey', 'help', 'menu', 'start'],
     replyText:
       'Hi! Thanks for messaging @{{username}}. Tap an option below or type "pricing" or "support" to get quick info.',
+    channels: ['dm'],
     quickReplies: [
       { title: 'Pricing', payload: 'pricing' },
       { title: 'Support', payload: 'support' },
@@ -266,9 +469,72 @@ function buildDefaultPricingRule(accountId: string): CreateRuleInput {
     matchType: 'contains',
     keywords: ['price', 'pricing', 'cost', 'plans'],
     replyText: 'You can customize this auto-reply with your pricing or booking link!',
+    publicReplyText: 'Just sent you a DM with the details!',
+    channels: ['dm', 'comment'],
     priority: 20,
     caseSensitive: false,
     isActive: false,
+  };
+}
+
+function buildAnalyticsFromEvents(
+  events: Array<{
+    channel: MessageChannel;
+    status: string;
+    matchedRuleName: string | null;
+    createdAt: number;
+  }>,
+  days: number
+): AnalyticsSummary {
+  const safeDays = Math.min(Math.max(days, 1), 90);
+  const now = new Date();
+  const dailyMap = new Map<string, { date: string; replied: number; skipped: number; errors: number }>();
+  for (let i = safeDays - 1; i >= 0; i -= 1) {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i));
+    const key = d.toISOString().slice(0, 10);
+    dailyMap.set(key, { date: key, replied: 0, skipped: 0, errors: 0 });
+  }
+
+  let replied = 0;
+  let skipped = 0;
+  let errors = 0;
+  const byChannel = { ig_dm: 0, ig_comment: 0, ig_mention: 0, yt_comment: 0 };
+  const ruleCounts = new Map<string, { name: string; channel: MessageChannel; count: number }>();
+
+  for (const ev of events) {
+    const dateKey = new Date(ev.createdAt).toISOString().slice(0, 10);
+    const bucket = dailyMap.get(dateKey);
+
+    if (ev.status === 'replied') {
+      replied += 1;
+      byChannel[ev.channel] += 1;
+      if (bucket) bucket.replied += 1;
+      const rName = ev.matchedRuleName || 'Default Fallback Reply';
+      const rk = `${ev.channel}::${rName}`;
+      const prev = ruleCounts.get(rk);
+      if (prev) prev.count += 1;
+      else ruleCounts.set(rk, { name: rName, channel: ev.channel, count: 1 });
+    } else if (ev.status === 'error') {
+      errors += 1;
+      if (bucket) bucket.errors += 1;
+    } else {
+      skipped += 1;
+      if (bucket) bucket.skipped += 1;
+    }
+  }
+
+  const totalEvents = replied + skipped + errors;
+  const matchRate = totalEvents > 0 ? Math.round((replied / totalEvents) * 100) : 0;
+  const topRules = Array.from(ruleCounts.values())
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 6);
+
+  return {
+    days: safeDays,
+    totals: { totalEvents, replied, skipped, errors, matchRate },
+    byChannel,
+    daily: Array.from(dailyMap.values()),
+    topRules,
   };
 }
 
@@ -291,7 +557,6 @@ export class SqliteAutomationStore implements AutomationStore {
     if (databasePath !== ':memory:') {
       fs.mkdirSync(path.dirname(path.resolve(databasePath)), { recursive: true });
     }
-    // Lazy-load node:sqlite so Vercel/Postgres deployments never require it.
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { DatabaseSync } = require('node:sqlite') as {
       DatabaseSync: new (path: string) => SqliteDatabase;
@@ -304,9 +569,7 @@ export class SqliteAutomationStore implements AutomationStore {
     this.migrate();
   }
 
-  async init(): Promise<void> {
-    // Migration runs synchronously in constructor for SQLite.
-  }
+  async init(): Promise<void> {}
 
   private migrate(): void {
     this.db.exec(`
@@ -326,7 +589,6 @@ export class SqliteAutomationStore implements AutomationStore {
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
       );
-
       CREATE INDEX IF NOT EXISTS idx_accounts_app_scoped_id ON accounts(app_scoped_id);
 
       CREATE TABLE IF NOT EXISTS rules (
@@ -336,6 +598,8 @@ export class SqliteAutomationStore implements AutomationStore {
         match_type TEXT NOT NULL,
         keywords_json TEXT NOT NULL,
         reply_text TEXT NOT NULL,
+        public_reply_text TEXT,
+        channels_json TEXT NOT NULL DEFAULT '["dm"]',
         quick_replies_json TEXT,
         priority INTEGER NOT NULL DEFAULT 100,
         case_sensitive INTEGER NOT NULL DEFAULT 0,
@@ -344,7 +608,6 @@ export class SqliteAutomationStore implements AutomationStore {
         updated_at INTEGER NOT NULL,
         FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
       );
-
       CREATE INDEX IF NOT EXISTS idx_rules_account_priority ON rules(account_id, priority, created_at);
 
       CREATE TABLE IF NOT EXISTS processed_events (
@@ -352,7 +615,6 @@ export class SqliteAutomationStore implements AutomationStore {
         account_id TEXT NOT NULL,
         created_at INTEGER NOT NULL
       );
-
       CREATE INDEX IF NOT EXISTS idx_processed_events_created_at ON processed_events(created_at);
 
       CREATE TABLE IF NOT EXISTS sender_cooldowns (
@@ -368,6 +630,7 @@ export class SqliteAutomationStore implements AutomationStore {
       CREATE TABLE IF NOT EXISTS message_logs (
         id TEXT PRIMARY KEY,
         account_id TEXT NOT NULL,
+        channel TEXT NOT NULL DEFAULT 'ig_dm',
         sender_igsid TEXT NOT NULL,
         incoming_mid TEXT,
         incoming_text TEXT NOT NULL,
@@ -379,13 +642,70 @@ export class SqliteAutomationStore implements AutomationStore {
         created_at INTEGER NOT NULL,
         FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
       );
-
       CREATE INDEX IF NOT EXISTS idx_message_logs_account_created ON message_logs(account_id, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS youtube_channels (
+        id TEXT PRIMARY KEY,
+        channel_id TEXT NOT NULL UNIQUE,
+        title TEXT NOT NULL,
+        handle TEXT,
+        access_token_enc TEXT NOT NULL,
+        refresh_token_enc TEXT,
+        token_expires_at INTEGER NOT NULL,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        last_polled_at INTEGER,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS youtube_rules (
+        id TEXT PRIMARY KEY,
+        channel_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        match_type TEXT NOT NULL,
+        keywords_json TEXT NOT NULL,
+        reply_text TEXT NOT NULL,
+        priority INTEGER NOT NULL DEFAULT 100,
+        case_sensitive INTEGER NOT NULL DEFAULT 0,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        FOREIGN KEY (channel_id) REFERENCES youtube_channels(id) ON DELETE CASCADE
+      );
+      CREATE INDEX IF NOT EXISTS idx_youtube_rules_channel_priority ON youtube_rules(channel_id, priority, created_at);
+
+      CREATE TABLE IF NOT EXISTS youtube_logs (
+        id TEXT PRIMARY KEY,
+        channel_id TEXT NOT NULL,
+        comment_id TEXT NOT NULL,
+        video_id TEXT,
+        author_name TEXT NOT NULL,
+        incoming_text TEXT NOT NULL,
+        matched_rule_id TEXT,
+        matched_rule_name TEXT,
+        reply_text TEXT,
+        status TEXT NOT NULL,
+        error_message TEXT,
+        created_at INTEGER NOT NULL,
+        FOREIGN KEY (channel_id) REFERENCES youtube_channels(id) ON DELETE CASCADE
+      );
+      CREATE INDEX IF NOT EXISTS idx_youtube_logs_channel_created ON youtube_logs(channel_id, created_at DESC);
     `);
 
-    const cols = this.db.prepare("PRAGMA table_info('accounts')").all() as Array<{ name: string }>;
-    if (!cols.some((col) => col.name === 'auth_mode')) {
+    const accCols = this.db.prepare("PRAGMA table_info('accounts')").all() as Array<{ name: string }>;
+    if (!accCols.some((c) => c.name === 'auth_mode')) {
       this.db.exec("ALTER TABLE accounts ADD COLUMN auth_mode TEXT NOT NULL DEFAULT 'instagram_login'");
+    }
+    const ruleCols = this.db.prepare("PRAGMA table_info('rules')").all() as Array<{ name: string }>;
+    if (!ruleCols.some((c) => c.name === 'public_reply_text')) {
+      this.db.exec('ALTER TABLE rules ADD COLUMN public_reply_text TEXT');
+    }
+    if (!ruleCols.some((c) => c.name === 'channels_json')) {
+      this.db.exec("ALTER TABLE rules ADD COLUMN channels_json TEXT NOT NULL DEFAULT '[\"dm\"]'");
+    }
+    const logCols = this.db.prepare("PRAGMA table_info('message_logs')").all() as Array<{ name: string }>;
+    if (!logCols.some((c) => c.name === 'channel')) {
+      this.db.exec("ALTER TABLE message_logs ADD COLUMN channel TEXT NOT NULL DEFAULT 'ig_dm'");
     }
   }
 
@@ -444,21 +764,15 @@ export class SqliteAutomationStore implements AutomationStore {
         now,
         now
       );
-
     return { account: (await this.getAccountById(id))!, isNew: true };
   }
 
   async listAccounts(): Promise<AccountRecord[]> {
-    const rows = this.db
-      .prepare('SELECT * FROM accounts ORDER BY created_at DESC')
-      .all() as AccountRow[];
-    return rows.map(mapAccountRow);
+    return (this.db.prepare('SELECT * FROM accounts ORDER BY created_at DESC').all() as AccountRow[]).map(mapAccountRow);
   }
 
   async getAccountById(id: string): Promise<AccountRecord | null> {
-    const row = this.db
-      .prepare('SELECT * FROM accounts WHERE id = ?')
-      .get(id) as AccountRow | undefined;
+    const row = this.db.prepare('SELECT * FROM accounts WHERE id = ?').get(id) as AccountRow | undefined;
     return row ? mapAccountRow(row) : null;
   }
 
@@ -469,80 +783,55 @@ export class SqliteAutomationStore implements AutomationStore {
     return row ? mapAccountRow(row) : null;
   }
 
-  async updateAccountSettings(
-    id: string,
-    input: UpdateAccountSettingsInput
-  ): Promise<AccountRecord | null> {
+  async updateAccountSettings(id: string, input: UpdateAccountSettingsInput): Promise<AccountRecord | null> {
     const existing = await this.getAccountById(id);
     if (!existing) return null;
-
-    const now = Date.now();
     this.db
       .prepare(
-        `UPDATE accounts
-         SET is_active = ?,
-             default_reply_enabled = ?,
-             default_reply_text = ?,
-             cooldown_seconds = ?,
-             updated_at = ?
-         WHERE id = ?`
+        `UPDATE accounts SET is_active = ?, default_reply_enabled = ?, default_reply_text = ?, cooldown_seconds = ?, updated_at = ? WHERE id = ?`
       )
       .run(
         input.isActive !== undefined ? (input.isActive ? 1 : 0) : existing.isActive ? 1 : 0,
         input.defaultReplyEnabled !== undefined
-          ? input.defaultReplyEnabled
-            ? 1
-            : 0
-          : existing.defaultReplyEnabled
-            ? 1
-            : 0,
+          ? input.defaultReplyEnabled ? 1 : 0
+          : existing.defaultReplyEnabled ? 1 : 0,
         input.defaultReplyText ?? existing.defaultReplyText,
         input.cooldownSeconds ?? existing.cooldownSeconds,
-        now,
+        Date.now(),
         id
       );
-
     return this.getAccountById(id);
   }
 
   async updateAccountToken(id: string, accessTokenEnc: string, tokenExpiresAt: number): Promise<void> {
     this.db
-      .prepare(
-        `UPDATE accounts SET access_token_enc = ?, token_expires_at = ?, updated_at = ? WHERE id = ?`
-      )
+      .prepare('UPDATE accounts SET access_token_enc = ?, token_expires_at = ?, updated_at = ? WHERE id = ?')
       .run(accessTokenEnc, tokenExpiresAt, Date.now(), id);
   }
 
   async deleteAccount(id: string): Promise<boolean> {
-    const res = this.db.prepare('DELETE FROM accounts WHERE id = ?').run(id);
-    return Number(res.changes) > 0;
+    return Number(this.db.prepare('DELETE FROM accounts WHERE id = ?').run(id).changes) > 0;
   }
 
   async listExpiringAccounts(withinMs: number, now = Date.now()): Promise<AccountRecord[]> {
-    const cutoff = now + withinMs;
     const rows = this.db
-      .prepare(
-        'SELECT * FROM accounts WHERE is_active = 1 AND token_expires_at > ? AND token_expires_at <= ?'
-      )
-      .all(now, cutoff) as AccountRow[];
+      .prepare('SELECT * FROM accounts WHERE is_active = 1 AND token_expires_at > ? AND token_expires_at <= ?')
+      .all(now, now + withinMs) as AccountRow[];
     return rows.map(mapAccountRow);
   }
 
   async listRules(accountId: string): Promise<RuleRecord[]> {
-    const rows = this.db
-      .prepare('SELECT * FROM rules WHERE account_id = ? ORDER BY priority ASC, created_at ASC')
-      .all(accountId) as RuleRow[];
-    return rows.map(mapRuleRow);
+    return (
+      this.db
+        .prepare('SELECT * FROM rules WHERE account_id = ? ORDER BY priority ASC, created_at ASC')
+        .all(accountId) as RuleRow[]
+    ).map(mapRuleRow);
   }
 
   async getRuleById(ruleId: string, accountId?: string): Promise<RuleRecord | null> {
     const row = accountId
-      ? (this.db
-          .prepare('SELECT * FROM rules WHERE id = ? AND account_id = ?')
-          .get(ruleId, accountId) as RuleRow | undefined)
-      : (this.db
-          .prepare('SELECT * FROM rules WHERE id = ?')
-          .get(ruleId) as RuleRow | undefined);
+      ? (this.db.prepare('SELECT * FROM rules WHERE id = ? AND account_id = ?').get(ruleId, accountId) as RuleRow | undefined)
+      : (this.db.prepare('SELECT * FROM rules WHERE id = ?').get(ruleId) as RuleRow | undefined);
     return row ? mapRuleRow(row) : null;
   }
 
@@ -553,8 +842,8 @@ export class SqliteAutomationStore implements AutomationStore {
       .prepare(
         `INSERT INTO rules (
            id, account_id, name, match_type, keywords_json, reply_text,
-           quick_replies_json, priority, case_sensitive, is_active, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           public_reply_text, channels_json, quick_replies_json, priority, case_sensitive, is_active, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         id,
@@ -563,6 +852,8 @@ export class SqliteAutomationStore implements AutomationStore {
         input.matchType,
         JSON.stringify(input.keywords),
         input.replyText,
+        input.publicReplyText ?? null,
+        JSON.stringify(normalizeChannels(input.channels)),
         JSON.stringify(input.quickReplies ?? []),
         input.priority ?? 100,
         input.caseSensitive ? 1 : 0,
@@ -573,27 +864,15 @@ export class SqliteAutomationStore implements AutomationStore {
     return (await this.getRuleById(id))!;
   }
 
-  async updateRule(
-    ruleId: string,
-    accountId: string,
-    input: UpdateRuleInput
-  ): Promise<RuleRecord | null> {
+  async updateRule(ruleId: string, accountId: string, input: UpdateRuleInput): Promise<RuleRecord | null> {
     const existing = await this.getRuleById(ruleId, accountId);
     if (!existing) return null;
-
-    const now = Date.now();
     this.db
       .prepare(
         `UPDATE rules
-         SET name = ?,
-             match_type = ?,
-             keywords_json = ?,
-             reply_text = ?,
-             quick_replies_json = ?,
-             priority = ?,
-             case_sensitive = ?,
-             is_active = ?,
-             updated_at = ?
+         SET name = ?, match_type = ?, keywords_json = ?, reply_text = ?,
+             public_reply_text = ?, channels_json = ?, quick_replies_json = ?,
+             priority = ?, case_sensitive = ?, is_active = ?, updated_at = ?
          WHERE id = ? AND account_id = ?`
       )
       .run(
@@ -601,60 +880,38 @@ export class SqliteAutomationStore implements AutomationStore {
         input.matchType ?? existing.matchType,
         JSON.stringify(input.keywords ?? existing.keywords),
         input.replyText ?? existing.replyText,
+        input.publicReplyText !== undefined ? input.publicReplyText : existing.publicReplyText,
+        JSON.stringify(normalizeChannels(input.channels ?? existing.channels)),
         JSON.stringify(input.quickReplies ?? existing.quickReplies),
         input.priority ?? existing.priority,
-        input.caseSensitive !== undefined
-          ? input.caseSensitive
-            ? 1
-            : 0
-          : existing.caseSensitive
-            ? 1
-            : 0,
-        input.isActive !== undefined
-          ? input.isActive
-            ? 1
-            : 0
-          : existing.isActive
-            ? 1
-            : 0,
-        now,
+        input.caseSensitive !== undefined ? (input.caseSensitive ? 1 : 0) : existing.caseSensitive ? 1 : 0,
+        input.isActive !== undefined ? (input.isActive ? 1 : 0) : existing.isActive ? 1 : 0,
+        Date.now(),
         ruleId,
         accountId
       );
-
     return this.getRuleById(ruleId, accountId);
   }
 
   async deleteRule(ruleId: string, accountId: string): Promise<boolean> {
-    const res = this.db
-      .prepare('DELETE FROM rules WHERE id = ? AND account_id = ?')
-      .run(ruleId, accountId);
-    return Number(res.changes) > 0;
+    return Number(this.db.prepare('DELETE FROM rules WHERE id = ? AND account_id = ?').run(ruleId, accountId).changes) > 0;
   }
 
   async seedDefaultRulesIfEmpty(accountId: string): Promise<void> {
-    const existing = await this.listRules(accountId);
-    if (existing.length > 0) return;
+    if ((await this.listRules(accountId)).length > 0) return;
     await this.createRule(buildDefaultWelcomeRule(accountId));
     await this.createRule(buildDefaultPricingRule(accountId));
   }
 
   async markEventProcessedIfNew(eventKey: string, accountId: string): Promise<boolean> {
     const res = this.db
-      .prepare(
-        `INSERT OR IGNORE INTO processed_events (event_key, account_id, created_at)
-         VALUES (?, ?, ?)`
-      )
+      .prepare('INSERT OR IGNORE INTO processed_events (event_key, account_id, created_at) VALUES (?, ?, ?)')
       .run(eventKey, accountId, Date.now());
     return Number(res.changes) > 0;
   }
 
   async pruneOldProcessedEvents(olderThanMs: number): Promise<number> {
-    const cutoff = Date.now() - olderThanMs;
-    const res = this.db
-      .prepare('DELETE FROM processed_events WHERE created_at < ?')
-      .run(cutoff);
-    return Number(res.changes);
+    return Number(this.db.prepare('DELETE FROM processed_events WHERE created_at < ?').run(Date.now() - olderThanMs).changes);
   }
 
   async getSenderState(accountId: string, senderIgsid: string): Promise<SenderState | null> {
@@ -682,20 +939,13 @@ export class SqliteAutomationStore implements AutomationStore {
       .run(accountId, senderIgsid, timestampMs);
   }
 
-  async recordAutoReply(
-    accountId: string,
-    senderIgsid: string,
-    timestampMs: number,
-    ruleId: string | null
-  ): Promise<void> {
+  async recordAutoReply(accountId: string, senderIgsid: string, timestampMs: number, ruleId: string | null): Promise<void> {
     this.db
       .prepare(
-        `INSERT INTO sender_cooldowns (
-           account_id, sender_igsid, last_user_msg_at, last_auto_reply_at, last_rule_id
-         ) VALUES (?, ?, ?, ?, ?)
+        `INSERT INTO sender_cooldowns (account_id, sender_igsid, last_user_msg_at, last_auto_reply_at, last_rule_id)
+         VALUES (?, ?, ?, ?, ?)
          ON CONFLICT(account_id, sender_igsid)
-         DO UPDATE SET last_auto_reply_at = excluded.last_auto_reply_at,
-                       last_rule_id = excluded.last_rule_id`
+         DO UPDATE SET last_auto_reply_at = excluded.last_auto_reply_at, last_rule_id = excluded.last_rule_id`
       )
       .run(accountId, senderIgsid, timestampMs, timestampMs, ruleId);
   }
@@ -706,13 +956,14 @@ export class SqliteAutomationStore implements AutomationStore {
     this.db
       .prepare(
         `INSERT INTO message_logs (
-           id, account_id, sender_igsid, incoming_mid, incoming_text,
+           id, account_id, channel, sender_igsid, incoming_mid, incoming_text,
            matched_rule_id, matched_rule_name, reply_text, status, error_message, created_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         id,
         input.accountId,
+        input.channel ?? 'ig_dm',
         input.senderIgsid,
         input.incomingMid ?? null,
         input.incomingText,
@@ -723,19 +974,196 @@ export class SqliteAutomationStore implements AutomationStore {
         input.errorMessage ?? null,
         now
       );
-
-    const row = this.db
-      .prepare('SELECT * FROM message_logs WHERE id = ?')
-      .get(id) as MessageLogRow;
-    return mapMessageLogRow(row);
+    return mapMessageLogRow(this.db.prepare('SELECT * FROM message_logs WHERE id = ?').get(id) as MessageLogRow);
   }
 
   async listMessageLogs(accountId: string, limit = 50): Promise<MessageLogRecord[]> {
     const safeLimit = Math.min(Math.max(limit, 1), 200);
-    const rows = this.db
-      .prepare('SELECT * FROM message_logs WHERE account_id = ? ORDER BY created_at DESC LIMIT ?')
-      .all(accountId, safeLimit) as MessageLogRow[];
-    return rows.map(mapMessageLogRow);
+    return (
+      this.db
+        .prepare('SELECT * FROM message_logs WHERE account_id = ? ORDER BY created_at DESC LIMIT ?')
+        .all(accountId, safeLimit) as MessageLogRow[]
+    ).map(mapMessageLogRow);
+  }
+
+  // YouTube (SQLite)
+  async upsertYouTubeChannel(input: UpsertYouTubeChannelInput): Promise<{ channel: YouTubeChannelRecord; isNew: boolean }> {
+    const now = Date.now();
+    const existing = this.db
+      .prepare('SELECT * FROM youtube_channels WHERE channel_id = ? LIMIT 1')
+      .get(input.channelId) as YouTubeChannelRow | undefined;
+    if (existing) {
+      this.db
+        .prepare(
+          `UPDATE youtube_channels
+           SET title = ?, handle = COALESCE(?, handle), access_token_enc = ?,
+               refresh_token_enc = COALESCE(?, refresh_token_enc), token_expires_at = ?, updated_at = ?
+           WHERE id = ?`
+        )
+        .run(
+          input.title,
+          input.handle ?? null,
+          input.accessTokenEnc,
+          input.refreshTokenEnc ?? null,
+          input.tokenExpiresAt,
+          now,
+          existing.id
+        );
+      return { channel: (await this.getYouTubeChannelById(existing.id))!, isNew: false };
+    }
+    const id = crypto.randomUUID();
+    this.db
+      .prepare(
+        `INSERT INTO youtube_channels (id, channel_id, title, handle, access_token_enc, refresh_token_enc, token_expires_at, is_active, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`
+      )
+      .run(id, input.channelId, input.title, input.handle ?? null, input.accessTokenEnc, input.refreshTokenEnc ?? null, input.tokenExpiresAt, now, now);
+    return { channel: (await this.getYouTubeChannelById(id))!, isNew: true };
+  }
+
+  async listYouTubeChannels(): Promise<YouTubeChannelRecord[]> {
+    return (this.db.prepare('SELECT * FROM youtube_channels ORDER BY created_at DESC').all() as YouTubeChannelRow[]).map(mapYouTubeChannelRow);
+  }
+
+  async getYouTubeChannelById(id: string): Promise<YouTubeChannelRecord | null> {
+    const row = this.db.prepare('SELECT * FROM youtube_channels WHERE id = ?').get(id) as YouTubeChannelRow | undefined;
+    return row ? mapYouTubeChannelRow(row) : null;
+  }
+
+  async updateYouTubeChannelActive(id: string, isActive: boolean): Promise<YouTubeChannelRecord | null> {
+    const existing = await this.getYouTubeChannelById(id);
+    if (!existing) return null;
+    this.db.prepare('UPDATE youtube_channels SET is_active = ?, updated_at = ? WHERE id = ?').run(isActive ? 1 : 0, Date.now(), id);
+    return this.getYouTubeChannelById(id);
+  }
+
+  async updateYouTubeChannelToken(id: string, accessTokenEnc: string, tokenExpiresAt: number): Promise<void> {
+    this.db.prepare('UPDATE youtube_channels SET access_token_enc = ?, token_expires_at = ?, updated_at = ? WHERE id = ?').run(accessTokenEnc, tokenExpiresAt, Date.now(), id);
+  }
+
+  async markYouTubeChannelPolled(id: string, timestampMs: number): Promise<void> {
+    this.db.prepare('UPDATE youtube_channels SET last_polled_at = ?, updated_at = ? WHERE id = ?').run(timestampMs, Date.now(), id);
+  }
+
+  async deleteYouTubeChannel(id: string): Promise<boolean> {
+    return Number(this.db.prepare('DELETE FROM youtube_channels WHERE id = ?').run(id).changes) > 0;
+  }
+
+  async listYouTubeRules(channelId: string): Promise<YouTubeRuleRecord[]> {
+    return (
+      this.db.prepare('SELECT * FROM youtube_rules WHERE channel_id = ? ORDER BY priority ASC, created_at ASC').all(channelId) as YouTubeRuleRow[]
+    ).map(mapYouTubeRuleRow);
+  }
+
+  async getYouTubeRuleById(ruleId: string, channelId: string): Promise<YouTubeRuleRecord | null> {
+    const row = this.db.prepare('SELECT * FROM youtube_rules WHERE id = ? AND channel_id = ?').get(ruleId, channelId) as YouTubeRuleRow | undefined;
+    return row ? mapYouTubeRuleRow(row) : null;
+  }
+
+  async createYouTubeRule(input: CreateYouTubeRuleInput): Promise<YouTubeRuleRecord> {
+    const id = crypto.randomUUID();
+    const now = Date.now();
+    this.db
+      .prepare(
+        `INSERT INTO youtube_rules (id, channel_id, name, match_type, keywords_json, reply_text, priority, case_sensitive, is_active, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(id, input.channelId, input.name, input.matchType, JSON.stringify(input.keywords), input.replyText, input.priority ?? 100, input.caseSensitive ? 1 : 0, input.isActive !== false ? 1 : 0, now, now);
+    return (await this.getYouTubeRuleById(id, input.channelId))!;
+  }
+
+  async updateYouTubeRule(ruleId: string, channelId: string, input: UpdateYouTubeRuleInput): Promise<YouTubeRuleRecord | null> {
+    const existing = await this.getYouTubeRuleById(ruleId, channelId);
+    if (!existing) return null;
+    this.db
+      .prepare(
+        `UPDATE youtube_rules SET name = ?, match_type = ?, keywords_json = ?, reply_text = ?, priority = ?, case_sensitive = ?, is_active = ?, updated_at = ? WHERE id = ? AND channel_id = ?`
+      )
+      .run(
+        input.name ?? existing.name,
+        input.matchType ?? existing.matchType,
+        JSON.stringify(input.keywords ?? existing.keywords),
+        input.replyText ?? existing.replyText,
+        input.priority ?? existing.priority,
+        input.caseSensitive !== undefined ? (input.caseSensitive ? 1 : 0) : existing.caseSensitive ? 1 : 0,
+        input.isActive !== undefined ? (input.isActive ? 1 : 0) : existing.isActive ? 1 : 0,
+        Date.now(),
+        ruleId,
+        channelId
+      );
+    return this.getYouTubeRuleById(ruleId, channelId);
+  }
+
+  async deleteYouTubeRule(ruleId: string, channelId: string): Promise<boolean> {
+    return Number(this.db.prepare('DELETE FROM youtube_rules WHERE id = ? AND channel_id = ?').run(ruleId, channelId).changes) > 0;
+  }
+
+  async seedDefaultYouTubeRulesIfEmpty(channelId: string): Promise<void> {
+    if ((await this.listYouTubeRules(channelId)).length > 0) return;
+    await this.createYouTubeRule({
+      channelId,
+      name: 'Thanks & Link Reply',
+      matchType: 'contains',
+      keywords: ['link', 'tutorial', 'info'],
+      replyText: 'Thanks for watching {{username}}! Check the pinned comment or video description for the link.',
+      priority: 10,
+      isActive: true,
+    });
+  }
+
+  async addYouTubeLog(input: AddYouTubeLogInput): Promise<YouTubeLogRecord> {
+    const id = crypto.randomUUID();
+    const now = Date.now();
+    this.db
+      .prepare(
+        `INSERT INTO youtube_logs (id, channel_id, comment_id, video_id, author_name, incoming_text, matched_rule_id, matched_rule_name, reply_text, status, error_message, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(id, input.channelId, input.commentId, input.videoId ?? null, input.authorName, input.incomingText, input.matchedRuleId ?? null, input.matchedRuleName ?? null, input.replyText ?? null, input.status, input.errorMessage ?? null, now);
+    return mapYouTubeLogRow(this.db.prepare('SELECT * FROM youtube_logs WHERE id = ?').get(id) as YouTubeLogRow);
+  }
+
+  async listYouTubeLogs(channelId: string, limit = 50): Promise<YouTubeLogRecord[]> {
+    const safeLimit = Math.min(Math.max(limit, 1), 200);
+    return (
+      this.db.prepare('SELECT * FROM youtube_logs WHERE channel_id = ? ORDER BY created_at DESC LIMIT ?').all(channelId, safeLimit) as YouTubeLogRow[]
+    ).map(mapYouTubeLogRow);
+  }
+
+  async getAnalytics(options: {
+    accountIds: string[] | null;
+    youtubeChannelIds: string[] | null;
+    days?: number;
+  }): Promise<AnalyticsSummary> {
+    const days = options.days ?? 14;
+    const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
+    const events: Array<{ channel: MessageChannel; status: string; matchedRuleName: string | null; createdAt: number }> = [];
+
+    const igRows = (this.db.prepare('SELECT account_id, channel, status, matched_rule_name, created_at FROM message_logs WHERE created_at >= ?').all(cutoff) as Array<{
+      account_id: string;
+      channel: string | null;
+      status: string;
+      matched_rule_name: string | null;
+      created_at: number;
+    }>).filter((r) => options.accountIds === null || options.accountIds.includes(r.account_id));
+
+    for (const r of igRows) {
+      const ch: MessageChannel = r.channel === 'ig_comment' || r.channel === 'ig_mention' ? r.channel : 'ig_dm';
+      events.push({ channel: ch, status: r.status, matchedRuleName: r.matched_rule_name, createdAt: Number(r.created_at) });
+    }
+
+    const ytRows = (this.db.prepare('SELECT channel_id, status, matched_rule_name, created_at FROM youtube_logs WHERE created_at >= ?').all(cutoff) as Array<{
+      channel_id: string;
+      status: string;
+      matched_rule_name: string | null;
+      created_at: number;
+    }>).filter((r) => options.youtubeChannelIds === null || options.youtubeChannelIds.includes(r.channel_id));
+
+    for (const r of ytRows) {
+      events.push({ channel: 'yt_comment', status: r.status, matchedRuleName: r.matched_rule_name, createdAt: Number(r.created_at) });
+    }
+
+    return buildAnalyticsFromEvents(events, days);
   }
 }
 
@@ -744,9 +1172,7 @@ export class PostgresAutomationStore implements AutomationStore {
   private initPromise: Promise<void> | null = null;
 
   constructor(databaseUrl: string) {
-    const isLocal =
-      databaseUrl.includes('localhost') ||
-      databaseUrl.includes('127.0.0.1');
+    const isLocal = databaseUrl.includes('localhost') || databaseUrl.includes('127.0.0.1');
     this.pool = new Pool({
       connectionString: databaseUrl,
       max: 5,
@@ -780,9 +1206,7 @@ export class PostgresAutomationStore implements AutomationStore {
         created_at bigint not null,
         updated_at bigint not null
       );
-
-      create index if not exists idx_accounts_app_scoped_id
-        on public.accounts (app_scoped_id);
+      create index if not exists idx_accounts_app_scoped_id on public.accounts (app_scoped_id);
 
       create table if not exists public.rules (
         id text primary key,
@@ -791,6 +1215,8 @@ export class PostgresAutomationStore implements AutomationStore {
         match_type text not null,
         keywords_json text not null,
         reply_text text not null,
+        public_reply_text text,
+        channels_json text not null default '["dm"]',
         quick_replies_json text,
         priority integer not null default 100,
         case_sensitive integer not null default 0,
@@ -798,18 +1224,14 @@ export class PostgresAutomationStore implements AutomationStore {
         created_at bigint not null,
         updated_at bigint not null
       );
-
-      create index if not exists idx_rules_account_priority
-        on public.rules (account_id, priority, created_at);
+      create index if not exists idx_rules_account_priority on public.rules (account_id, priority, created_at);
 
       create table if not exists public.processed_events (
         event_key text primary key,
         account_id text not null,
         created_at bigint not null
       );
-
-      create index if not exists idx_processed_events_created_at
-        on public.processed_events (created_at);
+      create index if not exists idx_processed_events_created_at on public.processed_events (created_at);
 
       create table if not exists public.sender_cooldowns (
         account_id text not null references public.accounts(id) on delete cascade,
@@ -823,6 +1245,7 @@ export class PostgresAutomationStore implements AutomationStore {
       create table if not exists public.message_logs (
         id text primary key,
         account_id text not null references public.accounts(id) on delete cascade,
+        channel text not null default 'ig_dm',
         sender_igsid text not null,
         incoming_mid text,
         incoming_text text not null,
@@ -833,15 +1256,65 @@ export class PostgresAutomationStore implements AutomationStore {
         error_message text,
         created_at bigint not null
       );
+      create index if not exists idx_message_logs_account_created on public.message_logs (account_id, created_at desc);
 
-      create index if not exists idx_message_logs_account_created
-        on public.message_logs (account_id, created_at desc);
+      create table if not exists public.youtube_channels (
+        id text primary key,
+        channel_id text not null unique,
+        title text not null,
+        handle text,
+        access_token_enc text not null,
+        refresh_token_enc text,
+        token_expires_at bigint not null,
+        is_active integer not null default 1,
+        last_polled_at bigint,
+        created_at bigint not null,
+        updated_at bigint not null
+      );
+
+      create table if not exists public.youtube_rules (
+        id text primary key,
+        channel_id text not null references public.youtube_channels(id) on delete cascade,
+        name text not null,
+        match_type text not null,
+        keywords_json text not null,
+        reply_text text not null,
+        priority integer not null default 100,
+        case_sensitive integer not null default 0,
+        is_active integer not null default 1,
+        created_at bigint not null,
+        updated_at bigint not null
+      );
+      create index if not exists idx_youtube_rules_channel_priority on public.youtube_rules (channel_id, priority, created_at);
+
+      create table if not exists public.youtube_logs (
+        id text primary key,
+        channel_id text not null references public.youtube_channels(id) on delete cascade,
+        comment_id text not null,
+        video_id text,
+        author_name text not null,
+        incoming_text text not null,
+        matched_rule_id text,
+        matched_rule_name text,
+        reply_text text,
+        status text not null,
+        error_message text,
+        created_at bigint not null
+      );
+      create index if not exists idx_youtube_logs_channel_created on public.youtube_logs (channel_id, created_at desc);
+
+      alter table public.rules add column if not exists public_reply_text text;
+      alter table public.rules add column if not exists channels_json text not null default '["dm"]';
+      alter table public.message_logs add column if not exists channel text not null default 'ig_dm';
 
       alter table public.accounts enable row level security;
       alter table public.rules enable row level security;
       alter table public.processed_events enable row level security;
       alter table public.sender_cooldowns enable row level security;
       alter table public.message_logs enable row level security;
+      alter table public.youtube_channels enable row level security;
+      alter table public.youtube_rules enable row level security;
+      alter table public.youtube_logs enable row level security;
     `);
   }
 
@@ -856,98 +1329,44 @@ export class PostgresAutomationStore implements AutomationStore {
     if (existing) {
       await this.pool.query(
         `update public.accounts
-         set app_scoped_id = coalesce($1, app_scoped_id),
-             username = $2,
-             account_type = coalesce($3, account_type),
-             auth_mode = $4,
-             access_token_enc = $5,
-             token_expires_at = $6,
-             updated_at = $7
+         set app_scoped_id = coalesce($1, app_scoped_id), username = $2, account_type = coalesce($3, account_type),
+             auth_mode = $4, access_token_enc = $5, token_expires_at = $6, updated_at = $7
          where id = $8`,
-        [
-          input.appScopedId ?? null,
-          input.username,
-          input.accountType ?? null,
-          authMode,
-          input.accessTokenEnc,
-          input.tokenExpiresAt,
-          now,
-          existing.id,
-        ]
+        [input.appScopedId ?? null, input.username, input.accountType ?? null, authMode, input.accessTokenEnc, input.tokenExpiresAt, now, existing.id]
       );
       return { account: (await this.getAccountById(existing.id))!, isNew: false };
     }
-
     const id = crypto.randomUUID();
     await this.pool.query(
-      `insert into public.accounts (
-         id, ig_user_id, app_scoped_id, username, account_type, auth_mode,
-         access_token_enc, token_expires_at, is_active,
-         default_reply_enabled, cooldown_seconds, created_at, updated_at
-       ) values ($1, $2, $3, $4, $5, $6, $7, $8, 1, 0, 10, $9, $10)`,
-      [
-        id,
-        input.igUserId,
-        input.appScopedId ?? null,
-        input.username,
-        input.accountType ?? null,
-        authMode,
-        input.accessTokenEnc,
-        input.tokenExpiresAt,
-        now,
-        now,
-      ]
+      `insert into public.accounts (id, ig_user_id, app_scoped_id, username, account_type, auth_mode, access_token_enc, token_expires_at, is_active, default_reply_enabled, cooldown_seconds, created_at, updated_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, 1, 0, 10, $9, $10)`,
+      [id, input.igUserId, input.appScopedId ?? null, input.username, input.accountType ?? null, authMode, input.accessTokenEnc, input.tokenExpiresAt, now, now]
     );
     return { account: (await this.getAccountById(id))!, isNew: true };
   }
 
   async listAccounts(): Promise<AccountRecord[]> {
-    const res = await this.pool.query<AccountRow>(
-      'select * from public.accounts order by created_at desc'
-    );
-    return res.rows.map(mapAccountRow);
+    return (await this.pool.query<AccountRow>('select * from public.accounts order by created_at desc')).rows.map(mapAccountRow);
   }
 
   async getAccountById(id: string): Promise<AccountRecord | null> {
-    const res = await this.pool.query<AccountRow>(
-      'select * from public.accounts where id = $1',
-      [id]
-    );
+    const res = await this.pool.query<AccountRow>('select * from public.accounts where id = $1', [id]);
     return res.rows[0] ? mapAccountRow(res.rows[0]) : null;
   }
 
   async getAccountByIgId(igId: string): Promise<AccountRecord | null> {
-    const res = await this.pool.query<AccountRow>(
-      'select * from public.accounts where ig_user_id = $1 or app_scoped_id = $2 limit 1',
-      [igId, igId]
-    );
+    const res = await this.pool.query<AccountRow>('select * from public.accounts where ig_user_id = $1 or app_scoped_id = $2 limit 1', [igId, igId]);
     return res.rows[0] ? mapAccountRow(res.rows[0]) : null;
   }
 
-  async updateAccountSettings(
-    id: string,
-    input: UpdateAccountSettingsInput
-  ): Promise<AccountRecord | null> {
+  async updateAccountSettings(id: string, input: UpdateAccountSettingsInput): Promise<AccountRecord | null> {
     const existing = await this.getAccountById(id);
     if (!existing) return null;
-
     await this.pool.query(
-      `update public.accounts
-       set is_active = $1,
-           default_reply_enabled = $2,
-           default_reply_text = $3,
-           cooldown_seconds = $4,
-           updated_at = $5
-       where id = $6`,
+      `update public.accounts set is_active = $1, default_reply_enabled = $2, default_reply_text = $3, cooldown_seconds = $4, updated_at = $5 where id = $6`,
       [
         input.isActive !== undefined ? (input.isActive ? 1 : 0) : existing.isActive ? 1 : 0,
-        input.defaultReplyEnabled !== undefined
-          ? input.defaultReplyEnabled
-            ? 1
-            : 0
-          : existing.defaultReplyEnabled
-            ? 1
-            : 0,
+        input.defaultReplyEnabled !== undefined ? (input.defaultReplyEnabled ? 1 : 0) : existing.defaultReplyEnabled ? 1 : 0,
         input.defaultReplyText ?? existing.defaultReplyText,
         input.cooldownSeconds ?? existing.cooldownSeconds,
         Date.now(),
@@ -958,44 +1377,27 @@ export class PostgresAutomationStore implements AutomationStore {
   }
 
   async updateAccountToken(id: string, accessTokenEnc: string, tokenExpiresAt: number): Promise<void> {
-    await this.pool.query(
-      'update public.accounts set access_token_enc = $1, token_expires_at = $2, updated_at = $3 where id = $4',
-      [accessTokenEnc, tokenExpiresAt, Date.now(), id]
-    );
+    await this.pool.query('update public.accounts set access_token_enc = $1, token_expires_at = $2, updated_at = $3 where id = $4', [accessTokenEnc, tokenExpiresAt, Date.now(), id]);
   }
 
   async deleteAccount(id: string): Promise<boolean> {
-    const res = await this.pool.query('delete from public.accounts where id = $1', [id]);
-    return (res.rowCount ?? 0) > 0;
+    return ((await this.pool.query('delete from public.accounts where id = $1', [id])).rowCount ?? 0) > 0;
   }
 
   async listExpiringAccounts(withinMs: number, now = Date.now()): Promise<AccountRecord[]> {
-    const cutoff = now + withinMs;
-    const res = await this.pool.query<AccountRow>(
-      'select * from public.accounts where is_active = 1 and token_expires_at > $1 and token_expires_at <= $2',
-      [now, cutoff]
-    );
+    const res = await this.pool.query<AccountRow>('select * from public.accounts where is_active = 1 and token_expires_at > $1 and token_expires_at <= $2', [now, now + withinMs]);
     return res.rows.map(mapAccountRow);
   }
 
   async listRules(accountId: string): Promise<RuleRecord[]> {
-    const res = await this.pool.query<RuleRow>(
-      'select * from public.rules where account_id = $1 order by priority asc, created_at asc',
-      [accountId]
-    );
+    const res = await this.pool.query<RuleRow>('select * from public.rules where account_id = $1 order by priority asc, created_at asc', [accountId]);
     return res.rows.map(mapRuleRow);
   }
 
   async getRuleById(ruleId: string, accountId?: string): Promise<RuleRecord | null> {
     const res = accountId
-      ? await this.pool.query<RuleRow>(
-          'select * from public.rules where id = $1 and account_id = $2',
-          [ruleId, accountId]
-        )
-      : await this.pool.query<RuleRow>(
-          'select * from public.rules where id = $1',
-          [ruleId]
-        );
+      ? await this.pool.query<RuleRow>('select * from public.rules where id = $1 and account_id = $2', [ruleId, accountId])
+      : await this.pool.query<RuleRow>('select * from public.rules where id = $1', [ruleId]);
     return res.rows[0] ? mapRuleRow(res.rows[0]) : null;
   }
 
@@ -1003,10 +1405,8 @@ export class PostgresAutomationStore implements AutomationStore {
     const now = Date.now();
     const id = crypto.randomUUID();
     await this.pool.query(
-      `insert into public.rules (
-         id, account_id, name, match_type, keywords_json, reply_text,
-         quick_replies_json, priority, case_sensitive, is_active, created_at, updated_at
-       ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+      `insert into public.rules (id, account_id, name, match_type, keywords_json, reply_text, public_reply_text, channels_json, quick_replies_json, priority, case_sensitive, is_active, created_at, updated_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
       [
         id,
         input.accountId,
@@ -1014,6 +1414,8 @@ export class PostgresAutomationStore implements AutomationStore {
         input.matchType,
         JSON.stringify(input.keywords),
         input.replyText,
+        input.publicReplyText ?? null,
+        JSON.stringify(normalizeChannels(input.channels)),
         JSON.stringify(input.quickReplies ?? []),
         input.priority ?? 100,
         input.caseSensitive ? 1 : 0,
@@ -1025,47 +1427,25 @@ export class PostgresAutomationStore implements AutomationStore {
     return (await this.getRuleById(id))!;
   }
 
-  async updateRule(
-    ruleId: string,
-    accountId: string,
-    input: UpdateRuleInput
-  ): Promise<RuleRecord | null> {
+  async updateRule(ruleId: string, accountId: string, input: UpdateRuleInput): Promise<RuleRecord | null> {
     const existing = await this.getRuleById(ruleId, accountId);
     if (!existing) return null;
-
     await this.pool.query(
       `update public.rules
-       set name = $1,
-           match_type = $2,
-           keywords_json = $3,
-           reply_text = $4,
-           quick_replies_json = $5,
-           priority = $6,
-           case_sensitive = $7,
-           is_active = $8,
-           updated_at = $9
-       where id = $10 and account_id = $11`,
+       set name = $1, match_type = $2, keywords_json = $3, reply_text = $4, public_reply_text = $5,
+           channels_json = $6, quick_replies_json = $7, priority = $8, case_sensitive = $9, is_active = $10, updated_at = $11
+       where id = $12 and account_id = $13`,
       [
         input.name ?? existing.name,
         input.matchType ?? existing.matchType,
         JSON.stringify(input.keywords ?? existing.keywords),
         input.replyText ?? existing.replyText,
+        input.publicReplyText !== undefined ? input.publicReplyText : existing.publicReplyText,
+        JSON.stringify(normalizeChannels(input.channels ?? existing.channels)),
         JSON.stringify(input.quickReplies ?? existing.quickReplies),
         input.priority ?? existing.priority,
-        input.caseSensitive !== undefined
-          ? input.caseSensitive
-            ? 1
-            : 0
-          : existing.caseSensitive
-            ? 1
-            : 0,
-        input.isActive !== undefined
-          ? input.isActive
-            ? 1
-            : 0
-          : existing.isActive
-            ? 1
-            : 0,
+        input.caseSensitive !== undefined ? (input.caseSensitive ? 1 : 0) : existing.caseSensitive ? 1 : 0,
+        input.isActive !== undefined ? (input.isActive ? 1 : 0) : existing.isActive ? 1 : 0,
         Date.now(),
         ruleId,
         accountId,
@@ -1075,44 +1455,29 @@ export class PostgresAutomationStore implements AutomationStore {
   }
 
   async deleteRule(ruleId: string, accountId: string): Promise<boolean> {
-    const res = await this.pool.query(
-      'delete from public.rules where id = $1 and account_id = $2',
-      [ruleId, accountId]
-    );
-    return (res.rowCount ?? 0) > 0;
+    return ((await this.pool.query('delete from public.rules where id = $1 and account_id = $2', [ruleId, accountId])).rowCount ?? 0) > 0;
   }
 
   async seedDefaultRulesIfEmpty(accountId: string): Promise<void> {
-    const existing = await this.listRules(accountId);
-    if (existing.length > 0) return;
+    if ((await this.listRules(accountId)).length > 0) return;
     await this.createRule(buildDefaultWelcomeRule(accountId));
     await this.createRule(buildDefaultPricingRule(accountId));
   }
 
   async markEventProcessedIfNew(eventKey: string, accountId: string): Promise<boolean> {
     const res = await this.pool.query(
-      `insert into public.processed_events (event_key, account_id, created_at)
-       values ($1, $2, $3)
-       on conflict (event_key) do nothing`,
+      'insert into public.processed_events (event_key, account_id, created_at) values ($1, $2, $3) on conflict (event_key) do nothing',
       [eventKey, accountId, Date.now()]
     );
     return (res.rowCount ?? 0) > 0;
   }
 
   async pruneOldProcessedEvents(olderThanMs: number): Promise<number> {
-    const cutoff = Date.now() - olderThanMs;
-    const res = await this.pool.query(
-      'delete from public.processed_events where created_at < $1',
-      [cutoff]
-    );
-    return res.rowCount ?? 0;
+    return (await this.pool.query('delete from public.processed_events where created_at < $1', [Date.now() - olderThanMs])).rowCount ?? 0;
   }
 
   async getSenderState(accountId: string, senderIgsid: string): Promise<SenderState | null> {
-    const res = await this.pool.query<SenderStateRow>(
-      'select * from public.sender_cooldowns where account_id = $1 and sender_igsid = $2',
-      [accountId, senderIgsid]
-    );
+    const res = await this.pool.query<SenderStateRow>('select * from public.sender_cooldowns where account_id = $1 and sender_igsid = $2', [accountId, senderIgsid]);
     const row = res.rows[0];
     if (!row) return null;
     return {
@@ -1134,67 +1499,193 @@ export class PostgresAutomationStore implements AutomationStore {
     );
   }
 
-  async recordAutoReply(
-    accountId: string,
-    senderIgsid: string,
-    timestampMs: number,
-    ruleId: string | null
-  ): Promise<void> {
+  async recordAutoReply(accountId: string, senderIgsid: string, timestampMs: number, ruleId: string | null): Promise<void> {
     await this.pool.query(
-      `insert into public.sender_cooldowns (
-         account_id, sender_igsid, last_user_msg_at, last_auto_reply_at, last_rule_id
-       ) values ($1, $2, $3, $4, $5)
+      `insert into public.sender_cooldowns (account_id, sender_igsid, last_user_msg_at, last_auto_reply_at, last_rule_id)
+       values ($1, $2, $3, $4, $5)
        on conflict (account_id, sender_igsid)
-       do update set last_auto_reply_at = excluded.last_auto_reply_at,
-                     last_rule_id = excluded.last_rule_id`,
+       do update set last_auto_reply_at = excluded.last_auto_reply_at, last_rule_id = excluded.last_rule_id`,
       [accountId, senderIgsid, timestampMs, timestampMs, ruleId]
     );
   }
 
   async addMessageLog(input: AddMessageLogInput): Promise<MessageLogRecord> {
     const id = crypto.randomUUID();
-    const now = Date.now();
     const res = await this.pool.query<MessageLogRow>(
-      `insert into public.message_logs (
-         id, account_id, sender_igsid, incoming_mid, incoming_text,
-         matched_rule_id, matched_rule_name, reply_text, status, error_message, created_at
-       ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-       returning *`,
-      [
-        id,
-        input.accountId,
-        input.senderIgsid,
-        input.incomingMid ?? null,
-        input.incomingText,
-        input.matchedRuleId ?? null,
-        input.matchedRuleName ?? null,
-        input.replyText ?? null,
-        input.status,
-        input.errorMessage ?? null,
-        now,
-      ]
+      `insert into public.message_logs (id, account_id, channel, sender_igsid, incoming_mid, incoming_text, matched_rule_id, matched_rule_name, reply_text, status, error_message, created_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) returning *`,
+      [id, input.accountId, input.channel ?? 'ig_dm', input.senderIgsid, input.incomingMid ?? null, input.incomingText, input.matchedRuleId ?? null, input.matchedRuleName ?? null, input.replyText ?? null, input.status, input.errorMessage ?? null, Date.now()]
     );
     return mapMessageLogRow(res.rows[0]);
   }
 
   async listMessageLogs(accountId: string, limit = 50): Promise<MessageLogRecord[]> {
     const safeLimit = Math.min(Math.max(limit, 1), 200);
-    const res = await this.pool.query<MessageLogRow>(
-      'select * from public.message_logs where account_id = $1 order by created_at desc limit $2',
-      [accountId, safeLimit]
-    );
+    const res = await this.pool.query<MessageLogRow>('select * from public.message_logs where account_id = $1 order by created_at desc limit $2', [accountId, safeLimit]);
     return res.rows.map(mapMessageLogRow);
+  }
+
+  // YouTube (Postgres)
+  async upsertYouTubeChannel(input: UpsertYouTubeChannelInput): Promise<{ channel: YouTubeChannelRecord; isNew: boolean }> {
+    const now = Date.now();
+    const existing = await this.pool.query<YouTubeChannelRow>('select * from public.youtube_channels where channel_id = $1 limit 1', [input.channelId]);
+    if (existing.rows[0]) {
+      await this.pool.query(
+        `update public.youtube_channels
+         set title = $1, handle = coalesce($2, handle), access_token_enc = $3,
+             refresh_token_enc = coalesce($4, refresh_token_enc), token_expires_at = $5, updated_at = $6
+         where id = $7`,
+        [input.title, input.handle ?? null, input.accessTokenEnc, input.refreshTokenEnc ?? null, input.tokenExpiresAt, now, existing.rows[0].id]
+      );
+      return { channel: (await this.getYouTubeChannelById(existing.rows[0].id))!, isNew: false };
+    }
+    const id = crypto.randomUUID();
+    await this.pool.query(
+      `insert into public.youtube_channels (id, channel_id, title, handle, access_token_enc, refresh_token_enc, token_expires_at, is_active, created_at, updated_at)
+       values ($1, $2, $3, $4, $5, $6, $7, 1, $8, $9)`,
+      [id, input.channelId, input.title, input.handle ?? null, input.accessTokenEnc, input.refreshTokenEnc ?? null, input.tokenExpiresAt, now, now]
+    );
+    return { channel: (await this.getYouTubeChannelById(id))!, isNew: true };
+  }
+
+  async listYouTubeChannels(): Promise<YouTubeChannelRecord[]> {
+    return (await this.pool.query<YouTubeChannelRow>('select * from public.youtube_channels order by created_at desc')).rows.map(mapYouTubeChannelRow);
+  }
+
+  async getYouTubeChannelById(id: string): Promise<YouTubeChannelRecord | null> {
+    const res = await this.pool.query<YouTubeChannelRow>('select * from public.youtube_channels where id = $1', [id]);
+    return res.rows[0] ? mapYouTubeChannelRow(res.rows[0]) : null;
+  }
+
+  async updateYouTubeChannelActive(id: string, isActive: boolean): Promise<YouTubeChannelRecord | null> {
+    const existing = await this.getYouTubeChannelById(id);
+    if (!existing) return null;
+    await this.pool.query('update public.youtube_channels set is_active = $1, updated_at = $2 where id = $3', [isActive ? 1 : 0, Date.now(), id]);
+    return this.getYouTubeChannelById(id);
+  }
+
+  async updateYouTubeChannelToken(id: string, accessTokenEnc: string, tokenExpiresAt: number): Promise<void> {
+    await this.pool.query('update public.youtube_channels set access_token_enc = $1, token_expires_at = $2, updated_at = $3 where id = $4', [accessTokenEnc, tokenExpiresAt, Date.now(), id]);
+  }
+
+  async markYouTubeChannelPolled(id: string, timestampMs: number): Promise<void> {
+    await this.pool.query('update public.youtube_channels set last_polled_at = $1, updated_at = $2 where id = $3', [timestampMs, Date.now(), id]);
+  }
+
+  async deleteYouTubeChannel(id: string): Promise<boolean> {
+    return ((await this.pool.query('delete from public.youtube_channels where id = $1', [id])).rowCount ?? 0) > 0;
+  }
+
+  async listYouTubeRules(channelId: string): Promise<YouTubeRuleRecord[]> {
+    return (await this.pool.query<YouTubeRuleRow>('select * from public.youtube_rules where channel_id = $1 order by priority asc, created_at asc', [channelId])).rows.map(mapYouTubeRuleRow);
+  }
+
+  async getYouTubeRuleById(ruleId: string, channelId: string): Promise<YouTubeRuleRecord | null> {
+    const res = await this.pool.query<YouTubeRuleRow>('select * from public.youtube_rules where id = $1 and channel_id = $2', [ruleId, channelId]);
+    return res.rows[0] ? mapYouTubeRuleRow(res.rows[0]) : null;
+  }
+
+  async createYouTubeRule(input: CreateYouTubeRuleInput): Promise<YouTubeRuleRecord> {
+    const id = crypto.randomUUID();
+    const now = Date.now();
+    await this.pool.query(
+      `insert into public.youtube_rules (id, channel_id, name, match_type, keywords_json, reply_text, priority, case_sensitive, is_active, created_at, updated_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+      [id, input.channelId, input.name, input.matchType, JSON.stringify(input.keywords), input.replyText, input.priority ?? 100, input.caseSensitive ? 1 : 0, input.isActive !== false ? 1 : 0, now, now]
+    );
+    return (await this.getYouTubeRuleById(id, input.channelId))!;
+  }
+
+  async updateYouTubeRule(ruleId: string, channelId: string, input: UpdateYouTubeRuleInput): Promise<YouTubeRuleRecord | null> {
+    const existing = await this.getYouTubeRuleById(ruleId, channelId);
+    if (!existing) return null;
+    await this.pool.query(
+      `update public.youtube_rules set name = $1, match_type = $2, keywords_json = $3, reply_text = $4, priority = $5, case_sensitive = $6, is_active = $7, updated_at = $8 where id = $9 and channel_id = $10`,
+      [
+        input.name ?? existing.name,
+        input.matchType ?? existing.matchType,
+        JSON.stringify(input.keywords ?? existing.keywords),
+        input.replyText ?? existing.replyText,
+        input.priority ?? existing.priority,
+        input.caseSensitive !== undefined ? (input.caseSensitive ? 1 : 0) : existing.caseSensitive ? 1 : 0,
+        input.isActive !== undefined ? (input.isActive ? 1 : 0) : existing.isActive ? 1 : 0,
+        Date.now(),
+        ruleId,
+        channelId,
+      ]
+    );
+    return this.getYouTubeRuleById(ruleId, channelId);
+  }
+
+  async deleteYouTubeRule(ruleId: string, channelId: string): Promise<boolean> {
+    return ((await this.pool.query('delete from public.youtube_rules where id = $1 and channel_id = $2', [ruleId, channelId])).rowCount ?? 0) > 0;
+  }
+
+  async seedDefaultYouTubeRulesIfEmpty(channelId: string): Promise<void> {
+    if ((await this.listYouTubeRules(channelId)).length > 0) return;
+    await this.createYouTubeRule({
+      channelId,
+      name: 'Thanks & Link Reply',
+      matchType: 'contains',
+      keywords: ['link', 'tutorial', 'info'],
+      replyText: 'Thanks for watching {{username}}! Check the pinned comment or video description for the link.',
+      priority: 10,
+      isActive: true,
+    });
+  }
+
+  async addYouTubeLog(input: AddYouTubeLogInput): Promise<YouTubeLogRecord> {
+    const id = crypto.randomUUID();
+    const res = await this.pool.query<YouTubeLogRow>(
+      `insert into public.youtube_logs (id, channel_id, comment_id, video_id, author_name, incoming_text, matched_rule_id, matched_rule_name, reply_text, status, error_message, created_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) returning *`,
+      [id, input.channelId, input.commentId, input.videoId ?? null, input.authorName, input.incomingText, input.matchedRuleId ?? null, input.matchedRuleName ?? null, input.replyText ?? null, input.status, input.errorMessage ?? null, Date.now()]
+    );
+    return mapYouTubeLogRow(res.rows[0]);
+  }
+
+  async listYouTubeLogs(channelId: string, limit = 50): Promise<YouTubeLogRecord[]> {
+    const safeLimit = Math.min(Math.max(limit, 1), 200);
+    const res = await this.pool.query<YouTubeLogRow>('select * from public.youtube_logs where channel_id = $1 order by created_at desc limit $2', [channelId, safeLimit]);
+    return res.rows.map(mapYouTubeLogRow);
+  }
+
+  async getAnalytics(options: {
+    accountIds: string[] | null;
+    youtubeChannelIds: string[] | null;
+    days?: number;
+  }): Promise<AnalyticsSummary> {
+    const days = options.days ?? 14;
+    const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
+    const events: Array<{ channel: MessageChannel; status: string; matchedRuleName: string | null; createdAt: number }> = [];
+
+    const igRes = await this.pool.query<{ account_id: string; channel: string | null; status: string; matched_rule_name: string | null; created_at: string | number }>(
+      'select account_id, channel, status, matched_rule_name, created_at from public.message_logs where created_at >= $1',
+      [cutoff]
+    );
+    for (const r of igRes.rows) {
+      if (options.accountIds !== null && !options.accountIds.includes(r.account_id)) continue;
+      const ch: MessageChannel = r.channel === 'ig_comment' || r.channel === 'ig_mention' ? r.channel : 'ig_dm';
+      events.push({ channel: ch, status: r.status, matchedRuleName: r.matched_rule_name, createdAt: Number(r.created_at) });
+    }
+
+    const ytRes = await this.pool.query<{ channel_id: string; status: string; matched_rule_name: string | null; created_at: string | number }>(
+      'select channel_id, status, matched_rule_name, created_at from public.youtube_logs where created_at >= $1',
+      [cutoff]
+    );
+    for (const r of ytRes.rows) {
+      if (options.youtubeChannelIds !== null && !options.youtubeChannelIds.includes(r.channel_id)) continue;
+      events.push({ channel: 'yt_comment', status: r.status, matchedRuleName: r.matched_rule_name, createdAt: Number(r.created_at) });
+    }
+
+    return buildAnalyticsFromEvents(events, days);
   }
 }
 
 export class MissingDatabaseUrlErrorStore implements AutomationStore {
   private readonly message =
     'DATABASE_URL is not set. Add your Supabase Postgres connection string as DATABASE_URL in Vercel → Settings → Environment Variables, then redeploy.';
-
-  private fail(): never {
-    throw new Error(this.message);
-  }
-
+  private fail(): never { throw new Error(this.message); }
   async init(): Promise<void> { this.fail(); }
   async close(): Promise<void> {}
   async upsertAccount(): Promise<{ account: AccountRecord; isNew: boolean }> { this.fail(); }
@@ -1218,6 +1709,22 @@ export class MissingDatabaseUrlErrorStore implements AutomationStore {
   async recordAutoReply(): Promise<void> { this.fail(); }
   async addMessageLog(): Promise<MessageLogRecord> { this.fail(); }
   async listMessageLogs(): Promise<MessageLogRecord[]> { this.fail(); }
+  async upsertYouTubeChannel(): Promise<{ channel: YouTubeChannelRecord; isNew: boolean }> { this.fail(); }
+  async listYouTubeChannels(): Promise<YouTubeChannelRecord[]> { this.fail(); }
+  async getYouTubeChannelById(): Promise<YouTubeChannelRecord | null> { this.fail(); }
+  async updateYouTubeChannelActive(): Promise<YouTubeChannelRecord | null> { this.fail(); }
+  async updateYouTubeChannelToken(): Promise<void> { this.fail(); }
+  async markYouTubeChannelPolled(): Promise<void> { this.fail(); }
+  async deleteYouTubeChannel(): Promise<boolean> { this.fail(); }
+  async listYouTubeRules(): Promise<YouTubeRuleRecord[]> { this.fail(); }
+  async getYouTubeRuleById(): Promise<YouTubeRuleRecord | null> { this.fail(); }
+  async createYouTubeRule(): Promise<YouTubeRuleRecord> { this.fail(); }
+  async updateYouTubeRule(): Promise<YouTubeRuleRecord | null> { this.fail(); }
+  async deleteYouTubeRule(): Promise<boolean> { this.fail(); }
+  async seedDefaultYouTubeRulesIfEmpty(): Promise<void> { this.fail(); }
+  async addYouTubeLog(): Promise<YouTubeLogRecord> { this.fail(); }
+  async listYouTubeLogs(): Promise<YouTubeLogRecord[]> { this.fail(); }
+  async getAnalytics(): Promise<AnalyticsSummary> { this.fail(); }
 }
 
 export function createStore(options: { databaseUrl?: string; databasePath?: string }): AutomationStore {

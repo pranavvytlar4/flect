@@ -20,7 +20,7 @@ function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
-function renderHtmlPage(
+export function renderHtmlPage(
   title: string,
   heading: string,
   bodyHtml: string,

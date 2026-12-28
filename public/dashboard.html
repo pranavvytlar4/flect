@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=11" />
+  <link rel="stylesheet" href="/styles.css?v=12" />
 </head>
 <body>
   <div class="bg-canvas" aria-hidden="true">
@@ -80,6 +80,14 @@
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg>
             <span>Logs</span>
             <span class="nav-count" id="navLogsCount">0</span>
+          </button>
+          <button type="button" class="nav-item" data-view="analytics">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
+            <span>Analytics</span>
+          </button>
+          <button type="button" class="nav-item" data-view="youtube">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="4"/><polygon points="10 9 15 12 10 15 10 9" fill="currentColor"/></svg>
+            <span>YouTube</span>
           </button>
           <button type="button" class="nav-item" data-view="settings">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
@@ -211,17 +219,17 @@
                 <strong style="font-size:0.86rem;">Welcome Menu</strong>
                 <span class="muted">Triggers on hi/hello + quick buttons</span>
               </button>
+              <button type="button" class="template-tile" data-template="comment_link">
+                <strong style="font-size:0.86rem;">Comment &rarr; DM Link</strong>
+                <span class="muted">Public reply + instant private DM</span>
+              </button>
+              <button type="button" class="template-tile" data-template="story_mention">
+                <strong style="font-size:0.86rem;">Story Mention Thanks</strong>
+                <span class="muted">Auto-thank users who tag you</span>
+              </button>
               <button type="button" class="template-tile" data-template="pricing">
                 <strong style="font-size:0.86rem;">Pricing &amp; Plans</strong>
                 <span class="muted">Triggers on price, cost, rates</span>
-              </button>
-              <button type="button" class="template-tile" data-template="booking">
-                <strong style="font-size:0.86rem;">Book a Call / Demo</strong>
-                <span class="muted">Triggers on book, call, demo</span>
-              </button>
-              <button type="button" class="template-tile" data-template="support">
-                <strong style="font-size:0.86rem;">Order Support</strong>
-                <span class="muted">Regex order # or help keywords</span>
               </button>
             </div>
 
@@ -303,6 +311,83 @@
             </div>
             <div id="logsList" class="stack"></div>
           </article>
+        </section>
+
+        <!-- VIEW: ANALYTICS -->
+        <section id="view-analytics" class="view-panel hidden stack" style="gap:18px;">
+          <div class="row" style="justify-content:space-between;">
+            <div class="tabs" id="analyticsRangeTabs">
+              <button type="button" class="tab-btn" data-days="7">7 days</button>
+              <button type="button" class="tab-btn active" data-days="14">14 days</button>
+              <button type="button" class="tab-btn" data-days="30">30 days</button>
+            </div>
+            <button id="refreshAnalyticsBtn" type="button" class="btn-sm">Refresh</button>
+          </div>
+
+          <div class="kpi-grid">
+            <article class="bento-card kpi-card">
+              <div class="kpi-head"><span>Total Events</span></div>
+              <div class="kpi-val" id="anTotal">--</div>
+              <div class="kpi-foot">Across all channels</div>
+            </article>
+            <article class="bento-card kpi-card">
+              <div class="kpi-head"><span>Replies Sent</span></div>
+              <div class="kpi-val" id="anReplied">--</div>
+              <div class="kpi-foot">Automated responses</div>
+            </article>
+            <article class="bento-card kpi-card">
+              <div class="kpi-head"><span>Match Rate</span></div>
+              <div class="kpi-val" id="anMatchRate">--</div>
+              <div class="kpi-foot">Events matched a rule</div>
+            </article>
+            <article class="bento-card kpi-card">
+              <div class="kpi-head"><span>Errors</span></div>
+              <div class="kpi-val" id="anErrors">--</div>
+              <div class="kpi-foot">Failed deliveries</div>
+            </article>
+          </div>
+
+          <article class="bento-card stack" style="gap:14px;">
+            <div class="row" style="justify-content:space-between;">
+              <h2 style="margin:0;font-size:0.98rem;">Daily Activity</h2>
+              <div class="row" style="gap:12px;font-size:0.75rem;">
+                <span class="row" style="gap:5px;"><span class="legend-dot" style="background:#cde738;"></span>Replied</span>
+                <span class="row" style="gap:5px;"><span class="legend-dot" style="background:rgba(148,163,184,0.45);"></span>Skipped</span>
+                <span class="row" style="gap:5px;"><span class="legend-dot" style="background:#ef4444;"></span>Error</span>
+              </div>
+            </div>
+            <div id="analyticsChart" class="an-chart"></div>
+          </article>
+
+          <div class="overview-grid">
+            <article class="bento-card stack" style="gap:12px;">
+              <h2 style="margin:0;font-size:0.98rem;">By Channel</h2>
+              <div id="analyticsChannels" class="stack" style="gap:10px;"></div>
+            </article>
+            <article class="bento-card stack" style="gap:12px;">
+              <h2 style="margin:0;font-size:0.98rem;">Top Triggered Rules</h2>
+              <div id="analyticsTopRules" class="stack" style="gap:8px;"></div>
+            </article>
+          </div>
+        </section>
+
+        <!-- VIEW: YOUTUBE -->
+        <section id="view-youtube" class="view-panel hidden stack" style="gap:18px;">
+          <article class="bento-card home-hero">
+            <div class="stack" style="gap:4px;">
+              <h2 class="home-hero-title">YouTube Comment Automation</h2>
+              <div id="ytSetupStatus" class="muted">Connect a YouTube channel to auto-reply to viewer comments via YouTube Data API v3 (checked automatically every 15 min on Vercel).</div>
+            </div>
+            <div class="row">
+              <a href="/auth/youtube/connect" class="btn btn-shimmer">+ Connect YouTube</a>
+            </div>
+          </article>
+
+          <div id="ytContent" class="stack" style="gap:16px;">
+            <article class="bento-card stack">
+              <div class="empty-state">No YouTube channel connected yet. Click <strong>+ Connect YouTube</strong> above to link your channel.</div>
+            </article>
+          </div>
         </section>
 
         <!-- VIEW: SETTINGS & API -->
@@ -400,9 +485,23 @@
           </label>
         </div>
 
+        <div class="field">
+          <span>Trigger Channels</span>
+          <div class="chip-row" id="ruleChannelsGroup">
+            <label class="ch-pill"><input type="checkbox" value="dm" checked /><span>IG DM</span></label>
+            <label class="ch-pill"><input type="checkbox" value="comment" /><span>IG Comment</span></label>
+            <label class="ch-pill"><input type="checkbox" value="mention" /><span>Story Mention</span></label>
+          </div>
+        </div>
+
+        <label class="field hidden" id="publicReplyField">
+          Public Comment Reply (optional, posted under the comment before sending the DM)
+          <input id="rulePublicReplyText" class="input" placeholder="e.g. Just sent you a DM!" />
+        </label>
+
         <label class="field">
           <div class="row" style="justify-content:space-between;">
-            <span>Reply Message</span>
+            <span>DM Reply Message</span>
             <div class="row" style="gap:6px;">
               <button type="button" class="btn-ghost btn-sm" data-insert="{{username}}">+ {{username}}</button>
               <button type="button" class="btn-ghost btn-sm" data-insert="{{keyword}}">+ {{keyword}}</button>
@@ -450,6 +549,6 @@
 
   <script src="/bg-canvas.js?v=11"></script>
   <script src="/custom-select.js?v=1"></script>
-  <script src="/app.js?v=2"></script>
+  <script src="/app.js?v=3"></script>
 </body>
 </html>

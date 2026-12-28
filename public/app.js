@@ -3,7 +3,19 @@ const VIEW_TITLES = {
   rules: 'Rules',
   simulator: 'Test DM',
   logs: 'Logs',
+  analytics: 'Analytics',
+  youtube: 'YouTube',
   settings: 'Settings',
+};
+
+const CHANNEL_LABELS = {
+  dm: 'IG DM',
+  comment: 'IG Comment',
+  mention: 'Story Mention',
+  ig_dm: 'IG DM',
+  ig_comment: 'IG Comment',
+  ig_mention: 'Story Mention',
+  yt_comment: 'YouTube',
 };
 
 const RULE_TEMPLATES = {
@@ -12,6 +24,8 @@ const RULE_TEMPLATES = {
     matchType: 'exact',
     keywords: 'hi, hello, hey, help, menu',
     priority: 10,
+    channels: ['dm'],
+    publicReplyText: '',
     replyText: 'Hi! Thanks for reaching out to @{{username}}. Tap an option below or reply with a keyword.',
     quickReplies: [
       { title: 'Pricing', payload: 'pricing' },
@@ -19,29 +33,35 @@ const RULE_TEMPLATES = {
       { title: 'Support', payload: 'support' },
     ],
   },
+  comment_link: {
+    name: 'Comment → DM Link',
+    matchType: 'contains',
+    keywords: 'link, send, details, guide, info',
+    priority: 15,
+    channels: ['comment'],
+    publicReplyText: 'Just sent you a DM with the link!',
+    replyText: 'Hey {{username}}! Here is the link you asked for: https://example.com',
+    quickReplies: [],
+  },
+  story_mention: {
+    name: 'Story Mention Thanks',
+    matchType: 'contains',
+    keywords: 'mention, story_mention',
+    priority: 18,
+    channels: ['mention'],
+    publicReplyText: '',
+    replyText: 'Thanks so much for the shoutout, {{username}}! We appreciate you.',
+    quickReplies: [],
+  },
   pricing: {
     name: 'Pricing & Plans',
     matchType: 'contains',
     keywords: 'price, pricing, cost, plans, rates',
     priority: 20,
+    channels: ['dm', 'comment'],
+    publicReplyText: 'Check your DMs for our plans!',
     replyText: 'Thanks for asking about pricing at @{{username}}! Here are our plans: https://example.com/pricing',
     quickReplies: [{ title: 'Book a Call', payload: 'book' }],
-  },
-  booking: {
-    name: 'Book a Call',
-    matchType: 'contains',
-    keywords: 'book, call, demo, schedule, appointment',
-    priority: 30,
-    replyText: 'You can pick a time that works for you here: https://cal.com/your-link',
-    quickReplies: [],
-  },
-  support: {
-    name: 'Order & Support',
-    matchType: 'regex',
-    keywords: 'support|help|order\\s*#?\\d+',
-    priority: 40,
-    replyText: 'Got your support note! Our team at @{{username}} will follow up shortly.',
-    quickReplies: [],
   },
 };
 
@@ -165,6 +185,12 @@ function switchView(view) {
   document.querySelectorAll('.view-panel').forEach((panel) => {
     panel.classList.toggle('hidden', panel.id !== `view-${view}`);
   });
+  if (view === 'analytics' && state.authenticated) {
+    void loadAnalytics(state.analyticsDays || 14);
+  }
+  if (view === 'youtube' && state.authenticated) {
+    void loadYouTube();
+  }
 }
 
 function renderAccountsSidebar() {
@@ -306,6 +332,9 @@ function renderRules() {
   el.innerHTML = filtered
     .map((r) => {
       const kws = r.keywords.map((k) => `<span class="kw-chip mono">${esc(k)}</span>`).join('');
+      const chBadges = (r.channels || ['dm'])
+        .map((ch) => `<span class="badge">${esc(CHANNEL_LABELS[ch] || ch)}</span>`)
+        .join('');
       const qrs = (r.quickReplies || [])
         .map((qr) => `<span class="qr-chip">${esc(qr.title)} → <span class="mono">${esc(qr.payload)}</span></span>`)
         .join('');
@@ -314,6 +343,7 @@ function renderRules() {
           <div class="row" style="gap:8px;">
             <strong>${esc(r.name)}</strong>
             <span class="badge accent">${esc(r.matchType)}</span>
+            ${chBadges}
             <span class="badge">priority ${r.priority}</span>
             ${r.caseSensitive ? '<span class="badge">case-sensitive</span>' : ''}
           </div>
@@ -327,6 +357,7 @@ function renderRules() {
           </div>
         </div>
         <div class="chip-row">${kws}</div>
+        ${r.publicReplyText ? `<div class="muted" style="font-size:0.8rem;"><strong>Public comment reply:</strong> ${esc(r.publicReplyText)}</div>` : ''}
         <div class="rule-reply-preview">${esc(r.replyText)}</div>
         ${qrs ? `<div class="chip-row">${qrs}</div>` : ''}
       </div>`;
@@ -534,6 +565,13 @@ function addQuickReplyRow(title = '', payload = '') {
   container.appendChild(row);
 }
 
+function syncPublicReplyVisibility() {
+  const commentChecked = Boolean(
+    document.querySelector('#ruleChannelsGroup input[value="comment"]:checked')
+  );
+  document.getElementById('publicReplyField').classList.toggle('hidden', !commentChecked);
+}
+
 function openRuleModal(existing = null, preset = null) {
   if (!state.selectedAccountId) {
     toast('Select or connect an Instagram account first.', 'bad');
@@ -551,7 +589,14 @@ function openRuleModal(existing = null, preset = null) {
       : '';
   document.getElementById('rulePriority').value = src ? String(src.priority) : '50';
   document.getElementById('ruleReplyText').value = src ? src.replyText : '';
+  document.getElementById('rulePublicReplyText').value = src?.publicReplyText || '';
   document.getElementById('ruleCaseSensitive').checked = existing ? Boolean(existing.caseSensitive) : false;
+
+  const activeChannels = new Set(src?.channels && src.channels.length > 0 ? src.channels : ['dm']);
+  document.querySelectorAll('#ruleChannelsGroup input[type="checkbox"]').forEach((cb) => {
+    cb.checked = activeChannels.has(cb.value);
+  });
+  syncPublicReplyVisibility();
 
   const qrContainer = document.getElementById('quickRepliesContainer');
   qrContainer.innerHTML = '';
@@ -618,10 +663,13 @@ const COMMANDS = [
   { label: 'Go to Auto-Reply Rules', hint: 'View', action: () => switchView('rules') },
   { label: 'Go to DM Simulator', hint: 'View', action: () => switchView('simulator') },
   { label: 'Go to Activity Logs', hint: 'View', action: () => switchView('logs') },
+  { label: 'Go to Analytics', hint: 'View', action: () => switchView('analytics') },
+  { label: 'Go to YouTube Comments', hint: 'View', action: () => switchView('youtube') },
   { label: 'Go to Settings & API', hint: 'View', action: () => switchView('settings') },
   { label: 'Create New Auto-Reply Rule', hint: 'Action', action: () => { switchView('rules'); openRuleModal(null); } },
   { label: 'Toggle Light / Dark Theme', hint: 'Theme', action: () => { const n = getTheme() === 'dark' ? 'light' : 'dark'; setTheme(n); toast(`Switched to ${n} theme.`); } },
   { label: 'Connect Instagram Account', hint: 'OAuth', action: () => { window.location.href = '/auth/instagram/connect'; } },
+  { label: 'Connect YouTube Channel', hint: 'OAuth', action: () => { window.location.href = '/auth/youtube/connect'; } },
 ];
 
 function renderCommands(filter = '') {
@@ -709,12 +757,18 @@ document.getElementById('ruleModalForm').addEventListener('submit', async (e) =>
     }))
     .filter((qr) => qr.title.length > 0);
 
+  const selectedChannels = Array.from(
+    document.querySelectorAll('#ruleChannelsGroup input[type="checkbox"]:checked')
+  ).map((cb) => cb.value);
+
   const payload = {
     name: document.getElementById('ruleName').value,
     matchType: document.getElementById('ruleMatchType').value,
     keywords: document.getElementById('ruleKeywords').value,
     priority: Number(document.getElementById('rulePriority').value),
     replyText: document.getElementById('ruleReplyText').value,
+    publicReplyText: document.getElementById('rulePublicReplyText').value,
+    channels: selectedChannels.length > 0 ? selectedChannels : ['dm'],
     caseSensitive: document.getElementById('ruleCaseSensitive').checked,
     quickReplies,
   };
@@ -819,5 +873,297 @@ document.getElementById('logoutBtn').addEventListener('click', async () => {
   renderLogs();
   toast('Signed out.');
 });
+
+document.querySelectorAll('#ruleChannelsGroup input[type="checkbox"]').forEach((cb) => {
+  cb.addEventListener('change', syncPublicReplyVisibility);
+});
+
+/* Analytics View */
+async function loadAnalytics(days = 14) {
+  state.analyticsDays = days;
+  try {
+    const data = await api(`/api/analytics?days=${encodeURIComponent(days)}`);
+    document.getElementById('anTotal').textContent = String(data.totals.totalEvents);
+    document.getElementById('anReplied').textContent = String(data.totals.replied);
+    document.getElementById('anMatchRate').textContent = `${data.totals.matchRate}%`;
+    document.getElementById('anErrors').textContent = String(data.totals.errors);
+
+    const chart = document.getElementById('analyticsChart');
+    const maxVal = Math.max(
+      1,
+      ...data.daily.map((d) => d.replied + d.skipped + d.errors)
+    );
+    chart.innerHTML = data.daily
+      .map((d) => {
+        const repPct = (d.replied / maxVal) * 100;
+        const skipPct = (d.skipped / maxVal) * 100;
+        const errPct = (d.errors / maxVal) * 100;
+        const label = d.date.slice(5);
+        const title = `${d.date}: ${d.replied} replied, ${d.skipped} skipped, ${d.errors} errors`;
+        return `<div class="an-col" title="${esc(title)}">
+          <div class="an-bar-stack">
+            ${errPct > 0 ? `<div class="an-seg error" style="height:${Math.max(4, errPct)}%"></div>` : ''}
+            ${skipPct > 0 ? `<div class="an-seg skipped" style="height:${Math.max(4, skipPct)}%"></div>` : ''}
+            ${repPct > 0 ? `<div class="an-seg replied" style="height:${Math.max(4, repPct)}%"></div>` : ''}
+          </div>
+          <span class="an-date">${esc(label)}</span>
+        </div>`;
+      })
+      .join('');
+
+    const chRows = [
+      { key: 'ig_dm', label: 'Instagram DMs' },
+      { key: 'ig_comment', label: 'Instagram Comments' },
+      { key: 'ig_mention', label: 'Story Mentions' },
+      { key: 'yt_comment', label: 'YouTube Comments' },
+    ];
+    const chMax = Math.max(1, ...chRows.map((c) => data.byChannel[c.key] || 0));
+    document.getElementById('analyticsChannels').innerHTML = chRows
+      .map((c) => {
+        const count = data.byChannel[c.key] || 0;
+        const pct = Math.round((count / chMax) * 100);
+        return `<div class="ch-bar-row">
+          <div class="row" style="justify-content:space-between;font-size:0.84rem;">
+            <span>${esc(c.label)}</span>
+            <strong class="mono">${count}</strong>
+          </div>
+          <div class="ch-bar-track"><div class="ch-bar-fill" style="width:${pct}%"></div></div>
+        </div>`;
+      })
+      .join('');
+
+    const topEl = document.getElementById('analyticsTopRules');
+    if (data.topRules.length === 0) {
+      topEl.innerHTML = `<div class="muted">No automated replies yet in this period.</div>`;
+    } else {
+      topEl.innerHTML = data.topRules
+        .map(
+          (r) => `<div class="log-card" style="padding:10px 12px;">
+            <div class="row" style="justify-content:space-between;">
+              <div class="row" style="gap:8px;">
+                <strong style="font-size:0.86rem;">${esc(r.name)}</strong>
+                <span class="badge ${r.channel === 'yt_comment' ? 'yt-badge' : 'accent'}">${esc(CHANNEL_LABELS[r.channel] || r.channel)}</span>
+              </div>
+              <strong class="mono">${r.count}</strong>
+            </div>
+          </div>`
+        )
+        .join('');
+    }
+  } catch (err) {
+    toast(err.message, 'bad');
+  }
+}
+
+document.querySelectorAll('#analyticsRangeTabs .tab-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#analyticsRangeTabs .tab-btn').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    void loadAnalytics(Number(btn.dataset.days));
+  });
+});
+document.getElementById('refreshAnalyticsBtn')?.addEventListener('click', () => {
+  void loadAnalytics(state.analyticsDays || 14);
+});
+
+/* YouTube Comment Automation View */
+async function loadYouTube() {
+  const statusEl = document.getElementById('ytSetupStatus');
+  const contentEl = document.getElementById('ytContent');
+  try {
+    const res = await api('/api/youtube/channels');
+    if (!res.configured) {
+      statusEl.innerHTML =
+        'Add <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code> in Vercel Environment Variables to enable Google OAuth for YouTube comments.';
+    } else {
+      statusEl.textContent =
+        'YouTube Data API v3 is configured. Comments are checked automatically every 15 minutes on Vercel—or click Poll Now anytime.';
+    }
+
+    if (res.channels.length === 0) {
+      contentEl.innerHTML = `<article class="bento-card"><div class="empty-state">No YouTube channel connected yet. Click <strong>+ Connect YouTube</strong> above to link your channel.</div></article>`;
+      return;
+    }
+
+    const cards = [];
+    for (const ch of res.channels) {
+      const detail = await api(`/api/youtube/channels/${encodeURIComponent(ch.id)}`);
+      const lastPolled = ch.lastPolledAt
+        ? new Date(ch.lastPolledAt).toLocaleString()
+        : 'Never polled yet';
+      const rulesHtml = detail.rules.length
+        ? detail.rules
+            .map(
+              (r) => `<div class="rule-card">
+                <div class="row" style="justify-content:space-between;">
+                  <div class="row" style="gap:8px;">
+                    <strong>${esc(r.name)}</strong>
+                    <span class="badge yt-badge">${esc(r.matchType)}</span>
+                  </div>
+                  <div class="row" style="gap:8px;">
+                    <label class="switch">
+                      <input type="checkbox" data-yt-toggle-rule="${esc(r.id)}" data-yt-ch="${esc(ch.id)}" ${r.isActive ? 'checked' : ''} />
+                      <span class="switch-track"><span class="switch-thumb"></span></span>
+                    </label>
+                    <button type="button" class="btn-danger btn-sm" data-yt-del-rule="${esc(r.id)}" data-yt-ch="${esc(ch.id)}">Delete</button>
+                  </div>
+                </div>
+                <div class="chip-row">${r.keywords.map((k) => `<span class="kw-chip mono">${esc(k)}</span>`).join('')}</div>
+                <div class="rule-reply-preview">${esc(r.replyText)}</div>
+              </div>`
+            )
+            .join('')
+        : `<div class="empty-state">No YouTube rules yet. Add one below!</div>`;
+
+      const logsHtml = detail.logs.length
+        ? detail.logs
+            .slice(0, 15)
+            .map(
+              (l) => `<div class="log-card">
+                <div class="row" style="justify-content:space-between;">
+                  <div class="row" style="gap:8px;">
+                    <span class="badge ${l.status === 'replied' ? 'good' : l.status === 'error' ? 'bad' : 'warn'}">${esc(l.status)}</span>
+                    <span class="muted">${esc(l.authorName)}</span>
+                  </div>
+                  <span class="muted">${new Date(l.createdAt).toLocaleTimeString()}</span>
+                </div>
+                <div style="font-size:0.86rem;">${esc(l.incomingText)}</div>
+                ${l.replyText ? `<div class="muted">Replied: ${esc(l.replyText)}</div>` : ''}
+                ${l.errorMessage ? `<div style="font-size:0.8rem;color:var(--bad-text);">${esc(l.errorMessage)}</div>` : ''}
+              </div>`
+            )
+            .join('')
+        : `<div class="empty-state">No YouTube comment activity yet. Click <strong>Poll Now</strong> to fetch recent comments.</div>`;
+
+      cards.push(`<article class="bento-card stack" style="gap:16px;">
+        <div class="row" style="justify-content:space-between;">
+          <div>
+            <div class="row" style="gap:8px;">
+              <strong style="font-size:1.05rem;">${esc(ch.title)}</strong>
+              <span class="badge yt-badge">YouTube</span>
+              ${ch.handle ? `<span class="muted">${esc(ch.handle)}</span>` : ''}
+            </div>
+            <div class="muted" style="margin-top:3px;">Last checked: ${esc(lastPolled)}</div>
+          </div>
+          <div class="row" style="gap:8px;">
+            <label class="switch" title="Pause or resume YouTube replies">
+              <input type="checkbox" data-yt-toggle-ch="${esc(ch.id)}" ${ch.isActive ? 'checked' : ''} />
+              <span class="switch-track"><span class="switch-thumb"></span></span>
+            </label>
+            <button type="button" class="btn-primary btn-sm" data-yt-poll="${esc(ch.id)}">Poll Now</button>
+            <button type="button" class="btn-danger btn-sm" data-yt-disconnect="${esc(ch.id)}">Disconnect</button>
+          </div>
+        </div>
+
+        <form class="rule-card form-stack" data-yt-add-rule="${esc(ch.id)}">
+          <strong style="font-size:0.88rem;">Add YouTube Comment Rule</strong>
+          <div class="form-2col">
+            <input class="input" name="name" placeholder="Rule name (e.g. Send Link)" required />
+            <input class="input" name="keywords" placeholder="Keywords (comma-separated: link, info)" required />
+          </div>
+          <div class="form-2col">
+            <select name="matchType">
+              <option value="contains">Contains keyword</option>
+              <option value="exact">Exact match</option>
+              <option value="starts_with">Starts with</option>
+              <option value="regex">Regex pattern</option>
+            </select>
+            <input class="input" name="replyText" placeholder="Reply text (supports {{username}})" required />
+          </div>
+          <div class="row" style="justify-content:flex-end;">
+            <button type="submit" class="btn-primary btn-sm">+ Add Rule</button>
+          </div>
+        </form>
+
+        <div class="stack" style="gap:10px;">
+          <strong style="font-size:0.9rem;">Comment Rules (${detail.rules.length})</strong>
+          ${rulesHtml}
+        </div>
+
+        <div class="stack" style="gap:10px;">
+          <strong style="font-size:0.9rem;">Recent Comment Activity (${detail.logs.length})</strong>
+          ${logsHtml}
+        </div>
+      </article>`);
+    }
+
+    contentEl.innerHTML = cards.join('');
+
+    contentEl.querySelectorAll('[data-yt-toggle-ch]').forEach((inp) => {
+      inp.addEventListener('change', async () => {
+        await api(`/api/youtube/channels/${encodeURIComponent(inp.dataset.ytToggleCh)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ isActive: inp.checked }),
+        });
+        toast(`YouTube automation ${inp.checked ? 'enabled' : 'paused'}.`);
+      });
+    });
+
+    contentEl.querySelectorAll('[data-yt-poll]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        btn.textContent = 'Polling...';
+        try {
+          const r = await api(`/api/youtube/channels/${encodeURIComponent(btn.dataset.ytPoll)}/poll`, { method: 'POST' });
+          toast(`Checked ${r.result.checked} comment(s), replied to ${r.result.replied}.`);
+          await loadYouTube();
+        } catch (err) {
+          toast(err.message, 'bad');
+          btn.disabled = false;
+          btn.textContent = 'Poll Now';
+        }
+      });
+    });
+
+    contentEl.querySelectorAll('[data-yt-disconnect]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('Disconnect this YouTube channel and delete its rules/logs?')) return;
+        await api(`/api/youtube/channels/${encodeURIComponent(btn.dataset.ytDisconnect)}`, { method: 'DELETE' });
+        toast('YouTube channel disconnected.');
+        await loadYouTube();
+      });
+    });
+
+    contentEl.querySelectorAll('[data-yt-add-rule]').forEach((form) => {
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = new FormData(form);
+        await api(`/api/youtube/channels/${encodeURIComponent(form.dataset.ytAddRule)}/rules`, {
+          method: 'POST',
+          body: JSON.stringify({
+            name: fd.get('name'),
+            keywords: fd.get('keywords'),
+            matchType: fd.get('matchType'),
+            replyText: fd.get('replyText'),
+          }),
+        });
+        toast('YouTube rule added.');
+        await loadYouTube();
+      });
+    });
+
+    contentEl.querySelectorAll('[data-yt-toggle-rule]').forEach((inp) => {
+      inp.addEventListener('change', async () => {
+        await api(`/api/youtube/channels/${encodeURIComponent(inp.dataset.ytCh)}/rules/${encodeURIComponent(inp.dataset.ytToggleRule)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ isActive: inp.checked }),
+        });
+        toast(`YouTube rule ${inp.checked ? 'enabled' : 'disabled'}.`);
+      });
+    });
+
+    contentEl.querySelectorAll('[data-yt-del-rule]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        await api(`/api/youtube/channels/${encodeURIComponent(btn.dataset.ytCh)}/rules/${encodeURIComponent(btn.dataset.ytDelRule)}`, {
+          method: 'DELETE',
+        });
+        toast('YouTube rule deleted.');
+        await loadYouTube();
+      });
+    });
+  } catch (err) {
+    toast(err.message, 'bad');
+  }
+}
 
 void loadDashboard(true);

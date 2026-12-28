@@ -1,10 +1,17 @@
-import type { AccountRecord, QuickReplyOption, RuleMatchType, RuleRecord } from '../types';
+import type {
+  AccountRecord,
+  QuickReplyOption,
+  RuleChannel,
+  RuleMatchType,
+  RuleRecord,
+} from '../types';
 
 export interface RuleMatchResult {
   kind: 'rule' | 'default';
   rule: RuleRecord | null;
   matchedKeyword: string | null;
   replyText: string;
+  publicReplyText: string | null;
   quickReplies: QuickReplyOption[];
 }
 
@@ -53,7 +60,7 @@ export function renderReplyTemplate(
 
 function testRuleMatch(
   incomingText: string,
-  rule: RuleRecord
+  rule: Pick<RuleRecord, 'matchType' | 'keywords' | 'caseSensitive'>
 ): string | null {
   const trimmed = incomingText.trim();
   if (!trimmed) return null;
@@ -92,12 +99,23 @@ function testRuleMatch(
 export function matchRule(
   incomingText: string,
   rules: RuleRecord[],
-  account: Pick<AccountRecord, 'username' | 'defaultReplyEnabled' | 'defaultReplyText'>
+  account: Pick<AccountRecord, 'username' | 'defaultReplyEnabled' | 'defaultReplyText'>,
+  options?: { channel?: RuleChannel; allowDefault?: boolean; senderName?: string }
 ): RuleMatchResult | null {
+  const requiredChannel = options?.channel;
   const activeRules = rules
-    .filter((rule) => rule.isActive)
+    .filter((rule) => {
+      if (!rule.isActive) return false;
+      if (requiredChannel) {
+        const channels = Array.isArray(rule.channels) && rule.channels.length > 0 ? rule.channels : ['dm'];
+        if (!channels.includes(requiredChannel)) return false;
+      }
+      return true;
+    })
     .slice()
     .sort((a, b) => a.priority - b.priority || a.createdAt - b.createdAt);
+
+  const templateUser = options?.senderName || account.username;
 
   for (const rule of activeRules) {
     const matchedKeyword = testRuleMatch(incomingText, rule);
@@ -107,26 +125,72 @@ export function matchRule(
         rule,
         matchedKeyword,
         replyText: renderReplyTemplate(rule.replyText, {
-          username: account.username,
+          username: templateUser,
           keyword: matchedKeyword,
         }),
+        publicReplyText: rule.publicReplyText
+          ? renderReplyTemplate(rule.publicReplyText, {
+              username: templateUser,
+              keyword: matchedKeyword,
+            })
+          : null,
         quickReplies: rule.quickReplies,
       };
     }
   }
 
-  if (account.defaultReplyEnabled && account.defaultReplyText.trim()) {
+  const allowDefault = options?.allowDefault ?? (!requiredChannel || requiredChannel === 'dm');
+  if (allowDefault && account.defaultReplyEnabled && account.defaultReplyText.trim()) {
     return {
       kind: 'default',
       rule: null,
       matchedKeyword: null,
       replyText: renderReplyTemplate(account.defaultReplyText, {
-        username: account.username,
+        username: templateUser,
         keyword: null,
       }),
+      publicReplyText: null,
       quickReplies: [],
     };
   }
 
+  return null;
+}
+
+export function matchSimpleRule<
+  T extends {
+    id: string;
+    name: string;
+    matchType: RuleMatchType;
+    keywords: string[];
+    replyText: string;
+    priority: number;
+    caseSensitive: boolean;
+    isActive: boolean;
+    createdAt: number;
+  },
+>(
+  incomingText: string,
+  rules: T[],
+  senderName: string
+): { rule: T; matchedKeyword: string; replyText: string } | null {
+  const activeRules = rules
+    .filter((r) => r.isActive)
+    .slice()
+    .sort((a, b) => a.priority - b.priority || a.createdAt - b.createdAt);
+
+  for (const rule of activeRules) {
+    const matchedKeyword = testRuleMatch(incomingText, rule);
+    if (matchedKeyword !== null) {
+      return {
+        rule,
+        matchedKeyword,
+        replyText: renderReplyTemplate(rule.replyText, {
+          username: senderName,
+          keyword: matchedKeyword,
+        }),
+      };
+    }
+  }
   return null;
 }

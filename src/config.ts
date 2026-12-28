@@ -14,6 +14,9 @@ export interface AppConfig {
   adminApiKey: string;
   tokenEncryptionKey: string;
   oauthStateSecret: string;
+  googleClientId: string;
+  googleClientSecret: string;
+  googleRedirectUri: string;
   databaseUrl: string;
   databasePath: string;
 }
@@ -54,6 +57,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     tokenEncryptionKey: env.TOKEN_ENCRYPTION_KEY || '',
     oauthStateSecret:
       env.OAUTH_STATE_SECRET || instagramAppSecret || adminApiKey || 'dev-insecure-oauth-state-secret',
+    googleClientId: env.GOOGLE_CLIENT_ID || '',
+    googleClientSecret: env.GOOGLE_CLIENT_SECRET || '',
+    googleRedirectUri:
+      env.GOOGLE_REDIRECT_URI || `${publicBaseUrl}/auth/youtube/callback`,
     databaseUrl: env.DATABASE_URL || env.POSTGRES_URL || env.POSTGRES_URL_NON_POOLING || '',
     databasePath: env.DATABASE_PATH || './data/ig-automation.db',
   };
@@ -69,5 +76,15 @@ export function assertInstagramOAuthConfigured(config: AppConfig): void {
   }
   if (missing.length > 0) {
     throw new Error(`Missing required Meta/Instagram OAuth config: ${missing.join(', ')}`);
+  }
+}
+
+export function assertYouTubeOAuthConfigured(config: AppConfig): void {
+  const missing: string[] = [];
+  if (!config.googleClientId) missing.push('GOOGLE_CLIENT_ID');
+  if (!config.googleClientSecret) missing.push('GOOGLE_CLIENT_SECRET');
+  if (!config.googleRedirectUri) missing.push('GOOGLE_REDIRECT_URI');
+  if (missing.length > 0) {
+    throw new Error(`Missing required Google/YouTube OAuth config: ${missing.join(', ')}`);
   }
 }

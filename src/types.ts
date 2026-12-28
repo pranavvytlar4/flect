@@ -1,4 +1,5 @@
 export type RuleMatchType = 'exact' | 'contains' | 'starts_with' | 'regex';
+export type RuleChannel = 'dm' | 'comment' | 'mention';
 export type AuthMode = 'unified' | 'instagram_login';
 
 export interface QuickReplyOption {
@@ -47,6 +48,8 @@ export interface RuleRecord {
   matchType: RuleMatchType;
   keywords: string[];
   replyText: string;
+  publicReplyText: string | null;
+  channels: RuleChannel[];
   quickReplies: QuickReplyOption[];
   priority: number;
   caseSensitive: boolean;
@@ -54,6 +57,8 @@ export interface RuleRecord {
   createdAt: number;
   updatedAt: number;
 }
+
+export type MessageChannel = 'ig_dm' | 'ig_comment' | 'ig_mention' | 'yt_comment';
 
 export type MessageLogStatus =
   | 'replied'
@@ -68,6 +73,7 @@ export type MessageLogStatus =
 export interface MessageLogRecord {
   id: string;
   accountId: string;
+  channel: MessageChannel;
   senderIgsid: string;
   incomingMid: string | null;
   incomingText: string;
@@ -87,6 +93,90 @@ export interface SenderState {
   lastRuleId: string | null;
 }
 
+export interface YouTubeChannelRecord {
+  id: string;
+  channelId: string;
+  title: string;
+  handle: string | null;
+  accessTokenEnc: string;
+  refreshTokenEnc: string | null;
+  tokenExpiresAt: number;
+  isActive: boolean;
+  lastPolledAt: number | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface PublicYouTubeChannel {
+  id: string;
+  channelId: string;
+  title: string;
+  handle: string | null;
+  tokenExpiresAt: number;
+  hasRefreshToken: boolean;
+  isActive: boolean;
+  lastPolledAt: number | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface YouTubeRuleRecord {
+  id: string;
+  channelId: string;
+  name: string;
+  matchType: RuleMatchType;
+  keywords: string[];
+  replyText: string;
+  priority: number;
+  caseSensitive: boolean;
+  isActive: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface YouTubeLogRecord {
+  id: string;
+  channelId: string;
+  commentId: string;
+  videoId: string | null;
+  authorName: string;
+  incomingText: string;
+  matchedRuleId: string | null;
+  matchedRuleName: string | null;
+  replyText: string | null;
+  status: MessageLogStatus;
+  errorMessage: string | null;
+  createdAt: number;
+}
+
+export interface AnalyticsSummary {
+  days: number;
+  totals: {
+    totalEvents: number;
+    replied: number;
+    skipped: number;
+    errors: number;
+    matchRate: number;
+  };
+  byChannel: {
+    ig_dm: number;
+    ig_comment: number;
+    ig_mention: number;
+    yt_comment: number;
+  };
+  daily: Array<{
+    date: string;
+    replied: number;
+    skipped: number;
+    errors: number;
+  }>;
+  topRules: Array<{
+    name: string;
+    channel: MessageChannel;
+    count: number;
+  }>;
+}
+
 export interface InstagramWebhookPayload {
   object?: string;
   entry?: InstagramWebhookEntry[];
@@ -96,6 +186,20 @@ export interface InstagramWebhookEntry {
   id?: string;
   time?: number;
   messaging?: InstagramMessagingEvent[];
+  changes?: InstagramWebhookChange[];
+}
+
+export interface InstagramWebhookChange {
+  field?: string;
+  value?: {
+    id?: string;
+    comment_id?: string;
+    parent_id?: string;
+    text?: string;
+    from?: { id?: string; username?: string };
+    media?: { id?: string; media_product_type?: string };
+    media_id?: string;
+  };
 }
 
 export interface InstagramMessagingEvent {
@@ -108,6 +212,10 @@ export interface InstagramMessagingEvent {
     is_echo?: boolean;
     is_deleted?: boolean;
     quick_reply?: { payload?: string };
+    attachments?: Array<{
+      type?: string;
+      payload?: { url?: string };
+    }>;
   };
   postback?: {
     mid?: string;
