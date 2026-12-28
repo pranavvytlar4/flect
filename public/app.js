@@ -2731,3 +2731,37 @@ try {
 } catch {}
 
 dashboardLoadPromise = loadDashboard(true).then(() => updatePlatformGateStatus());
+
+/* Hide native scrollbar on carousels and wire Left / Right arrow buttons */
+(function initCarouselArrows() {
+  const ids = ['homePostsCarousel', 'contentCarousel'];
+  function update(id) {
+    const scroller = document.getElementById(id);
+    const prevBtn = document.querySelector(`[data-carousel-prev="${id}"]`);
+    const nextBtn = document.querySelector(`[data-carousel-next="${id}"]`);
+    if (!scroller || !prevBtn || !nextBtn) return;
+    const maxScroll = Math.max(0, scroller.scrollWidth - scroller.clientWidth);
+    prevBtn.classList.toggle('hidden', scroller.scrollLeft <= 4 || maxScroll <= 4);
+    nextBtn.classList.toggle('hidden', scroller.scrollLeft >= maxScroll - 4 || maxScroll <= 4);
+  }
+  ids.forEach((id) => {
+    const scroller = document.getElementById(id);
+    const prevBtn = document.querySelector(`[data-carousel-prev="${id}"]`);
+    const nextBtn = document.querySelector(`[data-carousel-next="${id}"]`);
+    if (!scroller) return;
+    prevBtn?.addEventListener('click', () => {
+      scroller.scrollBy({ left: -480, behavior: 'smooth' });
+    });
+    nextBtn?.addEventListener('click', () => {
+      scroller.scrollBy({ left: 480, behavior: 'smooth' });
+    });
+    scroller.addEventListener('scroll', () => update(id), { passive: true });
+    if (typeof MutationObserver !== 'undefined') {
+      new MutationObserver(() => {
+        setTimeout(() => update(id), 80);
+      }).observe(scroller, { childList: true });
+    }
+    update(id);
+  });
+  window.addEventListener('resize', () => ids.forEach(update), { passive: true });
+})();
