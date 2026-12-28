@@ -4213,3 +4213,22 @@ select option {
     padding: 18px 14px 40px;
   }
 }
+
+/* Disable text selection/copy across site; keep allowed inside text entry areas */
+body,
+body * {
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  user-select: none;
+}
+
+input,
+textarea,
+[contenteditable="true"],
+[contenteditable=""] {
+  -webkit-user-select: text;
+  -moz-user-select: text;
+  -ms-user-select: text;
+  user-select: text;
+}
