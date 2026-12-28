@@ -367,9 +367,23 @@ function renderOverview() {
       : 'Automation is currently paused for this account.';
 
   acctActions.innerHTML = `
+    <button id="ovThemeToggleBtn" type="button" class="theme-toggle" title="Switch Light / Dark theme" aria-label="Toggle Light and Dark theme">
+      <span class="theme-toggle-thumb"></span>
+      <span class="theme-icon-slot moon">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+      </span>
+      <span class="theme-icon-slot sun">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+      </span>
+    </button>
     <button type="button" class="btn" id="ovTestBtn">Test DM</button>
     <button type="button" class="btn-primary" id="ovAddRuleBtn">+ New Rule</button>
   `;
+  document.getElementById('ovThemeToggleBtn').onclick = () => {
+    const next = getTheme() === 'dark' ? 'light' : 'dark';
+    setTheme(next);
+    toast(`Switched to ${next} theme.`);
+  };
   document.getElementById('ovTestBtn').onclick = () => switchView('simulator');
   document.getElementById('ovAddRuleBtn').onclick = () => openTriggerPicker();
   void loadHomePostsCarousel(false);
