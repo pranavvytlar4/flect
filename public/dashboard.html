@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=40" />
+  <link rel="stylesheet" href="/styles.css?v=41" />
 </head>
 <body>
   <div class="bg-canvas" aria-hidden="true">
@@ -1013,51 +1013,75 @@
   <!-- Start a New Automation Trigger Picker Modal (CreatorFlow style) -->
   <div id="triggerPickerModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-card cf-picker-card">
-      <div class="row" style="justify-content:space-between;align-items:flex-start;">
-        <div>
-          <h2 style="margin:0;font-size:1.25rem;font-weight:800;letter-spacing:-0.02em;">Start a new automation</h2>
-          <div class="muted" style="font-size:0.86rem;margin-top:3px;">Choose what triggers it, or pick a ready-made template.</div>
+      <div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px;">
+        <div class="row" style="gap:10px;align-items:flex-start;">
+          <button id="pickerBackBtn" type="button" class="btn-ghost btn-sm hidden" aria-label="Back">&larr; Back</button>
+          <div>
+            <h2 id="pickerTitle" style="margin:0;font-size:1.25rem;font-weight:800;letter-spacing:-0.02em;">Start a new automation</h2>
+            <div id="pickerSubtitle" class="muted" style="font-size:0.86rem;margin-top:3px;">Choose what triggers it, or pick a ready-made template.</div>
+          </div>
         </div>
         <button id="closeTriggerPickerBtn" type="button" class="btn-ghost btn-sm" aria-label="Close">&times;</button>
       </div>
 
-      <div class="cf-trigger-grid">
-        <button type="button" class="cf-trigger-card" data-start-mode="comment">
-          <div class="cf-trigger-art art-comment">
-            <div class="cf-art-box"><div class="cf-art-bar"></div><div class="cf-art-line"></div><div class="cf-art-line short"></div></div>
-          </div>
-          <span class="cf-trigger-cat">COMMENTS</span>
-          <strong class="cf-trigger-title">DM on post or reel</strong>
-          <span class="muted" style="font-size:0.78rem;">When someone comments a keyword</span>
-          <span class="cf-trigger-cta">Start here <span>&rarr;</span></span>
-        </button>
+      <div id="pickerStepTriggers" class="stack" style="gap:16px;">
+        <div class="cf-trigger-grid">
+          <button type="button" class="cf-trigger-card" data-start-mode="comment">
+            <div class="cf-trigger-art art-comment">
+              <div class="cf-art-box"><div class="cf-art-bar"></div><div class="cf-art-line"></div><div class="cf-art-line short"></div></div>
+            </div>
+            <span class="cf-trigger-cat">COMMENTS</span>
+            <strong class="cf-trigger-title">DM on post or reel</strong>
+            <span class="muted" style="font-size:0.78rem;">When someone comments a keyword</span>
+            <span class="cf-trigger-cta">Start here <span>&rarr;</span></span>
+          </button>
 
-        <button type="button" class="cf-trigger-card" data-start-mode="mention">
-          <div class="cf-trigger-art art-story">
-            <div class="cf-art-phone"></div>
-            <div class="cf-art-dot"></div>
-          </div>
-          <span class="cf-trigger-cat">STORIES</span>
-          <strong class="cf-trigger-title">DM on story</strong>
-          <span class="muted" style="font-size:0.78rem;">When someone reacts or replies</span>
-          <span class="cf-trigger-cta">Start here <span>&rarr;</span></span>
-        </button>
+          <button type="button" class="cf-trigger-card" data-start-mode="mention">
+            <div class="cf-trigger-art art-story">
+              <div class="cf-art-phone"></div>
+              <div class="cf-art-dot"></div>
+            </div>
+            <span class="cf-trigger-cat">STORIES</span>
+            <strong class="cf-trigger-title">DM on story</strong>
+            <span class="muted" style="font-size:0.78rem;">When someone reacts or replies</span>
+            <span class="cf-trigger-cta">Start here <span>&rarr;</span></span>
+          </button>
 
-        <button type="button" class="cf-trigger-card" data-start-mode="dm">
-          <div class="cf-trigger-art art-dm">
-            <div class="cf-art-pill p1"></div>
-            <div class="cf-art-pill p2"></div>
-            <div class="cf-art-pill p3"></div>
-          </div>
-          <span class="cf-trigger-cat">KEYWORDS</span>
-          <strong class="cf-trigger-title">DM on keyword</strong>
-          <span class="muted" style="font-size:0.78rem;">When someone DMs a keyword</span>
-          <span class="cf-trigger-cta">Start here <span>&rarr;</span></span>
-        </button>
+          <button type="button" class="cf-trigger-card" data-start-mode="dm">
+            <div class="cf-trigger-art art-dm">
+              <div class="cf-art-pill p1"></div>
+              <div class="cf-art-pill p2"></div>
+              <div class="cf-art-pill p3"></div>
+            </div>
+            <span class="cf-trigger-cat">KEYWORDS</span>
+            <strong class="cf-trigger-title">DM on keyword</strong>
+            <span class="muted" style="font-size:0.78rem;">When someone DMs a keyword</span>
+            <span class="cf-trigger-cta">Start here <span>&rarr;</span></span>
+          </button>
+        </div>
+
+        <div style="text-align:center;">
+          <button type="button" class="btn-ghost btn-sm" id="pickerBrowseTemplatesBtn">Browse templates &rarr;</button>
+        </div>
       </div>
 
-      <div style="text-align:center;">
-        <button type="button" class="btn-ghost btn-sm" id="pickerBrowseTemplatesBtn">Browse templates &rarr;</button>
+      <div id="pickerStepMedia" class="stack hidden" style="gap:14px;">
+        <button type="button" class="picker-all-btn" id="pickerAllPostsBtn">
+          <div class="row" style="gap:10px;">
+            <span class="tpl-icon is-indigo" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="3"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>
+            </span>
+            <div style="text-align:left;">
+              <strong style="display:block;font-size:0.9rem;">All Posts &amp; Reels</strong>
+              <span class="muted" style="font-size:0.76rem;">Reply automatically on any post or reel people comment on</span>
+            </div>
+          </div>
+          <span style="font-weight:700;font-size:0.82rem;color:var(--accent);">Select &rarr;</span>
+        </button>
+
+        <div id="pickerMediaGrid" class="picker-media-grid">
+          <div class="empty-state" style="grid-column:1 / -1;">Loading your Instagram posts &amp; Reels…</div>
+        </div>
       </div>
     </div>
   </div>
@@ -1189,7 +1213,7 @@
 
   <script src="/bg-canvas.js?v=14"></script>
   <script src="/custom-select.js?v=1"></script>
-  <script src="/app.js?v=40"></script>
+  <script src="/app.js?v=41"></script>
   <script src="/no-copy.js?v=1"></script>
 </body>
 </html>

@@ -2085,16 +2085,90 @@ setInterval(async () => {
 /* ============================================================
    CreatorFlow-style Trigger Picker, My Content & Split Builder
    ============================================================ */
+function showPickerStep(step) {
+  const isMedia = step === 'media';
+  document.getElementById('pickerStepTriggers')?.classList.toggle('hidden', isMedia);
+  document.getElementById('pickerStepMedia')?.classList.toggle('hidden', !isMedia);
+  document.getElementById('pickerBackBtn')?.classList.toggle('hidden', !isMedia);
+  const title = document.getElementById('pickerTitle');
+  const sub = document.getElementById('pickerSubtitle');
+  if (title) title.textContent = isMedia ? 'Which Reel or Post?' : 'Start a new automation';
+  if (sub) {
+    sub.textContent = isMedia
+      ? 'Pick a specific Reel or Post, or apply to all of them.'
+      : 'Choose what triggers it, or pick a ready-made template.';
+  }
+}
+
 function openTriggerPicker() {
   if (!state.selectedAccountId) {
     toast('Connect or select an Instagram account first.', 'bad');
     return;
   }
+  showPickerStep('triggers');
   document.getElementById('triggerPickerModal')?.classList.remove('hidden');
 }
 
 function closeTriggerPicker() {
   document.getElementById('triggerPickerModal')?.classList.add('hidden');
+  showPickerStep('triggers');
+}
+
+async function openPickerMediaStep() {
+  showPickerStep('media');
+  const grid = document.getElementById('pickerMediaGrid');
+  if (!grid) return;
+  const accId = state.selectedAccountId;
+  if (!accId) {
+    grid.innerHTML = `<div class="empty-state" style="grid-column:1 / -1;">Connect an Instagram account first.</div>`;
+    return;
+  }
+
+  let cached = state.igMediaCache[accId];
+  if (!cached || !Array.isArray(cached.media)) {
+    grid.innerHTML = `<div class="empty-state" style="grid-column:1 / -1;">Loading your Instagram posts &amp; Reels…</div>`;
+    try {
+      const res = await api(`/api/accounts/${encodeURIComponent(accId)}/media?limit=12`);
+      cached = { media: res.media || [], warning: res.warning || null };
+      state.igMediaCache[accId] = cached;
+      saveDashCache();
+    } catch (err) {
+      grid.innerHTML = `<div class="empty-state" style="grid-column:1 / -1;">${esc(err.message)}</div>`;
+      return;
+    }
+  }
+
+  const items = cached.media || [];
+  if (items.length === 0) {
+    grid.innerHTML = `<div class="empty-state" style="grid-column:1 / -1;">No posts or Reels found yet. You can still choose <strong>All Posts &amp; Reels</strong> above.</div>`;
+    return;
+  }
+
+  grid.innerHTML = items
+    .map((m) => {
+      const cap = (m.caption || '').trim() || `Post ${m.id.slice(-6)}`;
+      const isReel = m.mediaType === 'VIDEO' || m.productType === 'REELS';
+      const thumb = m.thumbnailUrl || m.mediaUrl || '';
+      const isAuto = state.rules.some((r) => r.isActive && r.targetMediaId === m.id);
+      return `<button type="button" class="picker-media-tile" data-picker-media="${esc(m.id)}">
+        <div class="picker-media-thumb">
+          ${thumb ? `<img src="${esc(thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : `<span class="muted">${isReel ? 'REEL' : 'POST'}</span>`}
+          <span class="media-tile-badge ${isReel ? 'is-short' : ''}">${isReel ? 'REEL' : 'POST'}</span>
+          ${isAuto ? `<span class="yt-gal-status is-on">Active</span>` : ''}
+        </div>
+        <span class="picker-media-cap">${esc(cap)}</span>
+      </button>`;
+    })
+    .join('');
+
+  grid.querySelectorAll('[data-picker-media]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mediaId = btn.dataset.pickerMedia;
+      const existing = state.rules.find((r) => r.targetMediaId === mediaId) || null;
+      closeTriggerPicker();
+      openBuilder('comment', existing, { targetMediaId: mediaId });
+    });
+  });
 }
 
 document.getElementById('openTriggerPickerBtn')?.addEventListener('click', () => {
@@ -2296,10 +2370,20 @@ document.getElementById('pickerBrowseTemplatesBtn')?.addEventListener('click', (
   closeTriggerPicker();
   switchView('templates');
 });
+document.getElementById('pickerBackBtn')?.addEventListener('click', () => showPickerStep('triggers'));
+document.getElementById('pickerAllPostsBtn')?.addEventListener('click', () => {
+  closeTriggerPicker();
+  openBuilder('comment', null, { targetMediaId: '' });
+});
 document.querySelectorAll('[data-start-mode]').forEach((btn) => {
   btn.addEventListener('click', () => {
+    const mode = btn.dataset.startMode;
+    if (mode === 'comment') {
+      void openPickerMediaStep();
+      return;
+    }
     closeTriggerPicker();
-    openBuilder(btn.dataset.startMode, null);
+    openBuilder(mode, null);
   });
 });
 
