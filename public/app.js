@@ -3478,6 +3478,11 @@ document.querySelectorAll('[data-select-platform]').forEach((btn) => {
   btn.addEventListener('click', () => { void handlePlatformPick(btn.dataset.selectPlatform); });
 });
 document.getElementById('switchPlatformBtn')?.addEventListener('click', showPlatformGate);
+document.getElementById('stageThemeToggleBtn')?.addEventListener('click', () => {
+  const next = getTheme() === 'dark' ? 'light' : 'dark';
+  setTheme(next);
+  toast(`Switched to ${next} theme.`);
+});
 
 // Paint cached snapshot immediately (<10ms) so refresh has zero flash/lag, then revalidate live
 hydrateDashCache();

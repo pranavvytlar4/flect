@@ -267,9 +267,20 @@
           <h1 id="viewTitle" class="page-title">Home</h1>
           <span id="headerAccountBadge" class="badge accent hidden"></span>
         </div>
-        <div id="unlockedPill" class="badge good hidden" style="padding:5px 11px;" title="Signed in">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>
-          <span id="authRoleLabel">Signed in</span>
+        <div class="row" style="gap:10px;">
+          <button id="stageThemeToggleBtn" type="button" class="theme-toggle" title="Switch Light / Dark theme" aria-label="Toggle Light and Dark theme">
+            <span class="theme-toggle-thumb"></span>
+            <span class="theme-icon-slot moon">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+            </span>
+            <span class="theme-icon-slot sun">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+            </span>
+          </button>
+          <div id="unlockedPill" class="badge good hidden" style="padding:5px 11px;" title="Signed in">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>
+            <span id="authRoleLabel">Signed in</span>
+          </div>
         </div>
       </div>
 
@@ -1462,7 +1473,7 @@
 
   <script src="/bg-canvas.js?v=14"></script>
   <script src="/custom-select.js?v=1"></script>
-  <script src="/app.js?v=45"></script>
+  <script src="/app.js?v=46"></script>
   <script src="/no-copy.js?v=1"></script>
 </body>
 </html>
