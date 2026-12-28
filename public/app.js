@@ -1349,27 +1349,69 @@ async function loadAnalytics(days = 14) {
     document.getElementById('anErrors').textContent = String(data.totals.errors);
 
     const chart = document.getElementById('analyticsChart');
-    const maxVal = Math.max(
-      1,
-      ...data.daily.map((d) => d.replied + d.skipped + d.errors)
-    );
-    chart.innerHTML = data.daily
-      .map((d) => {
-        const repPct = (d.replied / maxVal) * 100;
-        const skipPct = (d.skipped / maxVal) * 100;
-        const errPct = (d.errors / maxVal) * 100;
-        const label = d.date.slice(5);
-        const title = `${d.date}: ${d.replied} replied, ${d.skipped} skipped, ${d.errors} errors`;
-        return `<div class="an-col" title="${esc(title)}">
-          <div class="an-bar-stack">
-            ${errPct > 0 ? `<div class="an-seg error" style="height:${Math.max(4, errPct)}%"></div>` : ''}
-            ${skipPct > 0 ? `<div class="an-seg skipped" style="height:${Math.max(4, skipPct)}%"></div>` : ''}
-            ${repPct > 0 ? `<div class="an-seg replied" style="height:${Math.max(4, repPct)}%"></div>` : ''}
+    const daily = data.daily || [];
+    const rawMax = Math.max(0, ...daily.map((d) => d.replied + d.skipped + d.errors));
+    const niceMax = rawMax <= 0 ? 4 : rawMax <= 4 ? 4 : Math.ceil(rawMax / 5) * 5;
+    const midVal = Math.round(niceMax / 2);
+    const totalDays = daily.length;
+    const labelStep = totalDays > 20 ? 5 : totalDays > 10 ? 2 : 1;
+    const fmtShortDate = (iso) => {
+      const parts = String(iso || '').split('-');
+      if (parts.length !== 3) return iso;
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      const m = months[Number(parts[1]) - 1] || parts[1];
+      return `${m} ${Number(parts[2])}`;
+    };
+
+    const colsHtml = daily
+      .map((d, idx) => {
+        const total = d.replied + d.skipped + d.errors;
+        const barPct = total > 0 ? Math.max(3, (total / niceMax) * 100) : 0;
+        const repShare = total > 0 ? (d.replied / total) * 100 : 0;
+        const skipShare = total > 0 ? (d.skipped / total) * 100 : 0;
+        const errShare = total > 0 ? (d.errors / total) * 100 : 0;
+        const showLabel = idx === 0 || idx === totalDays - 1 || idx % labelStep === 0;
+        const dateLabel = fmtShortDate(d.date);
+        const tipTitle = `${dateLabel}: ${d.replied} replied · ${d.skipped} skipped · ${d.errors} errors`;
+        return `<div class="an-col" title="${esc(tipTitle)}">
+          <div class="an-bar-area">
+            ${
+              total > 0
+                ? `<div class="an-bar-total">${total}</div>
+                   <div class="an-bar-pill" style="height:${barPct.toFixed(2)}%">
+                     ${errShare > 0 ? `<div class="an-seg error" style="height:${errShare.toFixed(2)}%"></div>` : ''}
+                     ${skipShare > 0 ? `<div class="an-seg skipped" style="height:${skipShare.toFixed(2)}%"></div>` : ''}
+                     ${repShare > 0 ? `<div class="an-seg replied" style="height:${repShare.toFixed(2)}%"></div>` : ''}
+                   </div>`
+                : `<div class="an-zero-tick"></div>`
+            }
+            <div class="an-tip">
+              <div class="an-tip-date">${esc(dateLabel)}</div>
+              <div class="an-tip-row"><span class="legend-dot" style="background:#5b7cff;"></span>Replied <strong>${d.replied}</strong></div>
+              <div class="an-tip-row"><span class="legend-dot" style="background:rgba(148,163,184,0.55);"></span>Skipped <strong>${d.skipped}</strong></div>
+              ${d.errors > 0 ? `<div class="an-tip-row"><span class="legend-dot" style="background:#ef4444;"></span>Error <strong>${d.errors}</strong></div>` : ''}
+            </div>
           </div>
-          <span class="an-date">${esc(label)}</span>
+          <span class="an-date ${showLabel ? '' : 'is-hidden'}">${esc(dateLabel)}</span>
         </div>`;
       })
       .join('');
+
+    chart.innerHTML = `<div class="an-chart-shell">
+      <div class="an-yaxis">
+        <span>${niceMax}</span>
+        <span>${midVal}</span>
+        <span>0</span>
+      </div>
+      <div class="an-plot">
+        <div class="an-gridlines" aria-hidden="true">
+          <span></span>
+          <span></span>
+          <span></span>
+        </div>
+        <div class="an-cols">${colsHtml}</div>
+      </div>
+    </div>`;
 
     const chRows = [
       { key: 'ig_dm', label: 'Instagram DMs' },
