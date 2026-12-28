@@ -141,12 +141,6 @@ function setTheme(theme) {
   } catch (e) {}
 }
 
-document.getElementById('themeToggleBtn').addEventListener('click', () => {
-  const next = getTheme() === 'dark' ? 'light' : 'dark';
-  setTheme(next);
-  toast(`Switched to ${next} theme.`);
-});
-
 /* ReactBits Cursor Spotlight on Bento Cards */
 document.addEventListener('mousemove', (e) => {
   document.querySelectorAll('.bento-card').forEach((card) => {
@@ -2576,10 +2570,6 @@ document.querySelectorAll('[data-select-platform]').forEach((btn) => {
   btn.addEventListener('click', () => { void handlePlatformPick(btn.dataset.selectPlatform); });
 });
 document.getElementById('switchPlatformBtn')?.addEventListener('click', showPlatformGate);
-document.getElementById('gateThemeToggleBtn')?.addEventListener('click', () => {
-  const next = getTheme() === 'dark' ? 'light' : 'dark';
-  setTheme(next);
-});
 
 // Check optional ?platform=instagram|youtube query param; otherwise always show chooser first
 try {
