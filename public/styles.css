@@ -3925,7 +3925,7 @@ select option {
   display: flex;
   gap: 14px;
   overflow-x: auto;
-  padding: 2px 124px 10px 2px;
+  padding: 2px 4px 10px 2px;
   scrollbar-width: thin;
 }
 

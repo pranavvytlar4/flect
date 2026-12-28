@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=21" />
+  <link rel="stylesheet" href="/styles.css?v=22" />
 </head>
 <body>
   <div class="bg-canvas" aria-hidden="true">
@@ -178,17 +178,6 @@
       </nav>
 
       <div class="cf-sb-footer">
-        <div class="cf-sb-meter" data-only="ig">
-          <div class="row" style="justify-content:space-between;font-size:0.74rem;">
-            <span class="muted">Replies sent</span>
-            <strong class="mono" id="sbRepliesCount">0</strong>
-          </div>
-          <div class="row" style="justify-content:space-between;font-size:0.74rem;">
-            <span class="muted">Active rules</span>
-            <strong class="mono" id="sbRulesCount">0</strong>
-          </div>
-        </div>
-
         <div id="headerAccountToggle" class="hidden" data-only="ig">
           <label class="switch" title="Pause or resume automation for selected account" style="width:100%;justify-content:space-between;">
             <span id="activeSwitchLabel" style="font-size:0.78rem;font-weight:700;">Active</span>
@@ -197,11 +186,7 @@
           </label>
         </div>
 
-        <div class="row" style="justify-content:space-between;gap:6px;">
-          <button id="openCmdBtn" type="button" class="dock-cmd-btn" title="Quick jump (Ctrl+K)" style="flex:1;justify-content:center;">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-            <span class="kbd">Ctrl K</span>
-          </button>
+        <div class="row" style="justify-content:space-between;gap:8px;">
           <button id="themeToggleBtn" type="button" class="theme-toggle" title="Switch Light / Dark theme" aria-label="Toggle Light and Dark theme">
             <span class="theme-toggle-thumb"></span>
             <span class="theme-icon-slot moon">
@@ -211,9 +196,8 @@
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
             </span>
           </button>
+          <button id="logoutBtn" type="button" class="btn-ghost btn-sm hidden" title="Sign out">Sign out</button>
         </div>
-
-        <button id="logoutBtn" type="button" class="btn-ghost btn-sm hidden" style="width:100%;justify-content:center;" title="Sign out">Sign out</button>
       </div>
     </aside>
 
@@ -246,16 +230,13 @@
       <section id="view-overview" class="view-panel cf-home">
         <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
           <div class="stack" style="gap:3px;">
-            <div class="row" style="gap:10px;">
-              <h2 id="homeHeroTitle" class="home-stage-title">Welcome!</h2>
-              <span id="homeHeroStatusPill" class="badge good hidden"><span class="pulse-dot"></span>Live</span>
-            </div>
+            <h2 id="homeHeroTitle" class="home-stage-title">Welcome!</h2>
             <div id="overviewAccountSub" class="muted" style="font-size:0.84rem;">Select or connect an Instagram Business/Creator account to get started.</div>
           </div>
           <div class="row" id="overviewAccountActions" style="gap:8px;"></div>
         </div>
 
-        <!-- Today's Actions: Horizontal IG Post/Reel Carousel (matches screenshot!) -->
+        <!-- Today's Actions: Horizontal IG Post/Reel Carousel -->
         <div class="cf-home-section">
           <div class="row" style="justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;">
             <div>
@@ -271,41 +252,12 @@
             </div>
           </div>
 
-          <div class="cf-home-carousel-wrap">
-            <div id="homePostsCarousel" class="cf-home-carousel">
-              <div class="empty-state" style="width:100%;">Loading your Instagram posts &amp; Reels...</div>
-            </div>
-            <div class="cf-floating-stats" aria-label="Live automation stats">
-              <div class="cf-fstat">
-                <span class="cf-fstat-ico good"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg></span>
-                <div><strong id="kpiReplies">0</strong><span>DMS SENT</span></div>
-              </div>
-              <div class="cf-fstat">
-                <span class="cf-fstat-ico accent"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg></span>
-                <div><strong id="kpiRules">0</strong><span>RULES</span></div>
-              </div>
-              <div class="cf-fstat">
-                <span class="cf-fstat-ico warn"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4"/></svg></span>
-                <div><strong id="kpiMatchRate">0%</strong><span>MATCH</span></div>
-              </div>
-            </div>
+          <div id="homePostsCarousel" class="cf-home-carousel">
+            <div class="empty-state" style="width:100%;">Loading your Instagram posts &amp; Reels...</div>
           </div>
-          <!-- Hidden legacy IDs kept safe for script updates -->
-          <span class="hidden" id="kpiRulesFoot"></span>
-          <span class="hidden" id="kpiRepliesFoot"></span>
-          <span class="hidden" id="kpiChannels"></span>
-          <span class="hidden" id="kpiChannelsFoot"></span>
-          <span class="hidden" id="kpiHealth"></span>
-          <span class="hidden" id="kpiHealthFoot"></span>
-          <span class="hidden" id="chIgTitle"></span>
-          <span class="hidden" id="chIgSub"></span>
-          <span class="hidden" id="chIgBadge"></span>
-          <span class="hidden" id="chYtTitle"></span>
-          <span class="hidden" id="chYtSub"></span>
-          <span class="hidden" id="chYtBadge"></span>
         </div>
 
-        <!-- Create Your First Automation (exact 3 visual cards!) -->
+        <!-- Create Your First Automation -->
         <div class="cf-home-section">
           <h3 style="margin:0;font-size:1.05rem;font-weight:800;">Create Your First Automation</h3>
           <div class="cf-trigger-grid">
@@ -341,20 +293,6 @@
             </button>
           </div>
         </div>
-
-        <!-- Compact Recent Activity Feed -->
-        <article class="bento-card" style="padding:0;">
-          <div class="home-card-head">
-            <div class="row" style="gap:8px;">
-              <h2 style="margin:0;font-size:0.96rem;">Recent Activity</h2>
-              <span class="badge" id="overviewRecentCount">0</span>
-            </div>
-            <button type="button" class="btn-ghost btn-sm" id="overviewViewAllLogsBtn">View all &rarr;</button>
-          </div>
-          <div id="overviewLogsPreview">
-            <div style="padding:18px;"><div class="empty-state">No messages yet. Send a DM to test your automation.</div></div>
-          </div>
-        </article>
       </section>
 
         <!-- VIEW: RULES -->
@@ -1120,6 +1058,6 @@
 
   <script src="/bg-canvas.js?v=11"></script>
   <script src="/custom-select.js?v=1"></script>
-  <script src="/app.js?v=17"></script>
+  <script src="/app.js?v=18"></script>
 </body>
 </html>

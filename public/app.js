@@ -260,12 +260,6 @@ function renderAccountsSidebar() {
 function renderOverview() {
   const status = state.status;
   if (status) {
-    const ready = status.oauthConfigured && status.webhookConfigured;
-    document.getElementById('kpiHealth').innerHTML =
-      `<span class="badge ${ready ? 'good' : 'warn'}">${ready ? 'Connected' : 'Setup Needed'}</span>`;
-    document.getElementById('kpiHealthFoot').textContent =
-      `OAuth ${status.oauthConfigured ? '✓' : '✗'} · Webhooks ${status.webhookConfigured ? '✓' : '✗'}`;
-
     document.getElementById('webhookUrlCode').textContent = status.webhookUrl;
     document.getElementById('redirectUriCode').textContent = status.redirectUri;
     const cw = document.getElementById('copyWebhookBtn');
@@ -277,104 +271,23 @@ function renderOverview() {
   }
 
   const heroTitle = document.getElementById('homeHeroTitle');
-  const heroPill = document.getElementById('homeHeroStatusPill');
-  const logsPrev = document.getElementById('overviewLogsPreview');
   const acctActions = document.getElementById('overviewAccountActions');
-  const recentCount = document.getElementById('overviewRecentCount');
-  const kpiChannels = document.getElementById('kpiChannels');
-  const kpiChannelsFoot = document.getElementById('kpiChannelsFoot');
-  const chIgTitle = document.getElementById('chIgTitle');
-  const chIgSub = document.getElementById('chIgSub');
-  const chIgBadge = document.getElementById('chIgBadge');
-  const chYtTitle = document.getElementById('chYtTitle');
-  const chYtSub = document.getElementById('chYtSub');
-  const chYtBadge = document.getElementById('chYtBadge');
-
-  const igCount = state.accounts.length;
-  const ytCount = (state.ytChannels || []).length;
-  if (kpiChannels) {
-    kpiChannels.textContent = state.authenticated
-      ? String(state.platform === 'youtube' ? ytCount : igCount)
-      : '--';
-  }
-  if (kpiChannelsFoot) {
-    kpiChannelsFoot.textContent =
-      state.platform === 'youtube' ? 'YouTube channel(s)' : 'Instagram account(s)';
-  }
-
-  if (chYtTitle && chYtSub && chYtBadge) {
-    const firstYt = (state.ytChannels || [])[0];
-    if (firstYt) {
-      chYtTitle.textContent = firstYt.title || 'YouTube';
-      chYtSub.textContent = firstYt.handle ? `${firstYt.handle} · Auto-checking` : 'Auto-checking every 15 min';
-      chYtBadge.className = `badge ${firstYt.isActive ? 'good' : 'warn'}`;
-      chYtBadge.innerHTML = firstYt.isActive ? '<span class="pulse-dot"></span>Live' : 'Paused';
-    } else {
-      chYtTitle.textContent = 'YouTube';
-      chYtSub.textContent = status?.youtubeConfigured ? 'Ready to connect' : 'Setup needed';
-      chYtBadge.className = 'badge';
-      chYtBadge.textContent = 'Offline';
-    }
-  }
 
   if (!state.selectedAccount) {
-    heroTitle.textContent = 'FLECT Workspace';
-    heroPill?.classList.add('hidden');
-    if (recentCount) recentCount.textContent = '0';
-    if (chIgTitle) chIgTitle.textContent = 'Instagram';
-    if (chIgSub) chIgSub.textContent = 'Not connected';
-    if (chIgBadge) {
-      chIgBadge.className = 'badge';
-      chIgBadge.textContent = 'Offline';
-    }
-    document.getElementById('kpiRules').textContent = '--';
-    document.getElementById('kpiRulesFoot').textContent = 'Keyword auto-replies';
-    document.getElementById('kpiReplies').textContent = '--';
-    document.getElementById('kpiRepliesFoot').textContent = 'Recent activity';
+    heroTitle.textContent = 'Welcome!';
     document.getElementById('overviewAccountSub').textContent =
       state.authenticated
         ? 'No Instagram account connected yet.'
-        : 'Sign in above to view your account, rules, and live activity.';
+        : 'Sign in above to view your account, posts, and automations.';
     acctActions.innerHTML = state.authenticated
       ? `<a href="/connect" class="btn btn-primary">+ Connect Instagram</a>`
       : '';
-    logsPrev.innerHTML = `<div class="home-empty-fill"><div class="empty-state">No messages yet. Connect an account and send a DM to test.</div></div>`;
+    void loadHomePostsCarousel(false);
     return;
   }
 
   const acc = state.selectedAccount;
-  const activeRules = state.rules.filter((r) => r.isActive);
-  const replied = state.logs.filter((l) => l.status === 'replied').length;
-
   heroTitle.textContent = `Welcome @${acc.username}!`;
-  const sbRep = document.getElementById('sbRepliesCount');
-  const sbRul = document.getElementById('sbRulesCount');
-  const mrEl = document.getElementById('kpiMatchRate');
-  if (sbRep) sbRep.textContent = String(replied);
-  if (sbRul) sbRul.textContent = String(activeRules.length);
-  if (mrEl) {
-    const pct = state.logs.length > 0 ? Math.round((replied / state.logs.length) * 100) : 0;
-    mrEl.textContent = `${pct}%`;
-  }
-  void loadHomePostsCarousel(false);
-  if (heroPill) {
-    heroPill.classList.remove('hidden');
-    heroPill.className = `badge ${acc.isActive ? 'good' : 'warn'}`;
-    heroPill.innerHTML = acc.isActive ? '<span class="pulse-dot"></span>Live' : 'Paused';
-  }
-  if (recentCount) recentCount.textContent = String(state.logs.length);
-  if (chIgTitle) chIgTitle.textContent = `@${acc.username}`;
-  if (chIgSub) chIgSub.textContent = `${activeRules.length} active rule(s) · Follow Gate ready`;
-  if (chIgBadge) {
-    chIgBadge.className = `badge ${acc.isActive ? 'good' : 'warn'}`;
-    chIgBadge.innerHTML = acc.isActive ? '<span class="pulse-dot"></span>Live' : 'Paused';
-  }
-
-  document.getElementById('kpiRules').textContent = String(activeRules.length);
-  document.getElementById('kpiRulesFoot').textContent = `${state.rules.length} total rules`;
-  document.getElementById('kpiReplies').textContent = String(replied);
-  document.getElementById('kpiRepliesFoot').textContent = `${state.logs.length} messages logged`;
-
   document.getElementById('overviewAccountSub').textContent =
     acc.isActive
       ? 'Listening for incoming Instagram DMs, Reel comments & story mentions.'
@@ -386,35 +299,7 @@ function renderOverview() {
   `;
   document.getElementById('ovTestBtn').onclick = () => switchView('simulator');
   document.getElementById('ovAddRuleBtn').onclick = () => openTriggerPicker();
-
-  if (state.logs.length === 0) {
-    logsPrev.innerHTML = `<div class="home-empty-fill"><div class="empty-state">No messages yet — send <code>hi</code> to @${esc(acc.username)} on Instagram to test.</div></div>`;
-  } else {
-    logsPrev.innerHTML = state.logs
-      .slice(0, 6)
-      .map((l) => {
-        const meta = statusMeta(l.status);
-        const fullTime = new Date(l.createdAt).toLocaleString();
-        return `<div class="log-row">
-          <div class="log-row-main" style="cursor:default;padding:12px 18px;">
-            <div class="log-status-ico ${meta.cls}" aria-hidden="true">${meta.icon}</div>
-            <div class="log-row-body">
-              <div class="log-msg-text" style="font-size:0.89rem;">${esc(l.incomingText)}</div>
-              ${l.replyText ? `<div class="log-reply-line">${esc(l.replyText)}</div>` : ''}
-              <div class="log-meta-line">
-                <span class="badge ${meta.cls}">${esc(meta.label)}</span>
-                <span class="badge">${esc(CHANNEL_LABELS[l.channel] || 'IG DM')}</span>
-                <span class="log-sender-pill">${esc(shortSender(l.senderIgsid))}</span>
-              </div>
-            </div>
-            <div class="log-row-aside">
-              <span class="log-time" title="${esc(fullTime)}">${esc(formatRelativeTime(l.createdAt))}</span>
-            </div>
-          </div>
-        </div>`;
-      })
-      .join('');
-  }
+  void loadHomePostsCarousel(false);
 }
 
 function renderRules() {
@@ -1059,7 +944,7 @@ document.querySelectorAll('[data-view]').forEach((btn) => {
   btn.addEventListener('click', () => switchView(btn.dataset.view));
 });
 
-document.getElementById('overviewViewAllLogsBtn').addEventListener('click', () => switchView('logs'));
+document.getElementById('overviewViewAllLogsBtn')?.addEventListener('click', () => switchView('logs'));
 
 document.querySelectorAll('[data-qa]').forEach((btn) => {
   btn.addEventListener('click', () => {
