@@ -50,6 +50,7 @@ export interface RuleRecord {
   replyText: string;
   publicReplyText: string | null;
   channels: RuleChannel[];
+  targetMediaId: string | null;
   quickReplies: QuickReplyOption[];
   priority: number;
   caseSensitive: boolean;
@@ -127,6 +128,7 @@ export interface YouTubeRuleRecord {
   matchType: RuleMatchType;
   keywords: string[];
   replyText: string;
+  targetVideoId: string | null;
   priority: number;
   caseSensitive: boolean;
   isActive: boolean;

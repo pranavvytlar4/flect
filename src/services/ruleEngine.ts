@@ -15,6 +15,40 @@ export interface RuleMatchResult {
   quickReplies: QuickReplyOption[];
 }
 
+export function extractYouTubeVideoId(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  // Raw 11-char YouTube video/short ID
+  if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) {
+    return trimmed;
+  }
+
+  try {
+    const url = new URL(trimmed.startsWith('http') ? trimmed : `https://${trimmed}`);
+    const host = url.hostname.replace(/^www\./, '').toLowerCase();
+    if (host === 'youtu.be') {
+      const seg = url.pathname.split('/').filter(Boolean)[0] || '';
+      return /^[a-zA-Z0-9_-]{11}$/.test(seg) ? seg : null;
+    }
+    if (host.endsWith('youtube.com')) {
+      const v = url.searchParams.get('v');
+      if (v && /^[a-zA-Z0-9_-]{11}$/.test(v)) return v;
+      const parts = url.pathname.split('/').filter(Boolean);
+      const markerIdx = parts.findIndex((p) => p === 'shorts' || p === 'embed' || p === 'live' || p === 'v');
+      if (markerIdx >= 0 && parts[markerIdx + 1] && /^[a-zA-Z0-9_-]{11}$/.test(parts[markerIdx + 1])) {
+        return parts[markerIdx + 1];
+      }
+    }
+  } catch {
+    // Fallback regex
+  }
+
+  const m = trimmed.match(/(?:shorts\/|youtu\.be\/|[?&]v=|embed\/)([a-zA-Z0-9_-]{11})/);
+  return m ? m[1] : null;
+}
+
 export function validateRuleInput(input: {
   matchType: RuleMatchType;
   keywords: string[];
@@ -100,9 +134,16 @@ export function matchRule(
   incomingText: string,
   rules: RuleRecord[],
   account: Pick<AccountRecord, 'username' | 'defaultReplyEnabled' | 'defaultReplyText'>,
-  options?: { channel?: RuleChannel; allowDefault?: boolean; senderName?: string }
+  options?: {
+    channel?: RuleChannel;
+    allowDefault?: boolean;
+    senderName?: string;
+    targetMediaId?: string | null;
+  }
 ): RuleMatchResult | null {
   const requiredChannel = options?.channel;
+  const targetMediaId = options?.targetMediaId?.trim() || null;
+
   const activeRules = rules
     .filter((rule) => {
       if (!rule.isActive) return false;
@@ -110,10 +151,17 @@ export function matchRule(
         const channels = Array.isArray(rule.channels) && rule.channels.length > 0 ? rule.channels : ['dm'];
         if (!channels.includes(requiredChannel)) return false;
       }
+      if (rule.targetMediaId && rule.targetMediaId.trim()) {
+        if (!targetMediaId || rule.targetMediaId.trim() !== targetMediaId) return false;
+      }
       return true;
     })
     .slice()
-    .sort((a, b) => a.priority - b.priority || a.createdAt - b.createdAt);
+    .sort((a, b) => {
+      const aSpec = a.targetMediaId && a.targetMediaId.trim() ? 0 : 1;
+      const bSpec = b.targetMediaId && b.targetMediaId.trim() ? 0 : 1;
+      return aSpec - bSpec || a.priority - b.priority || a.createdAt - b.createdAt;
+    });
 
   const templateUser = options?.senderName || account.username;
 
@@ -164,6 +212,7 @@ export function matchSimpleRule<
     matchType: RuleMatchType;
     keywords: string[];
     replyText: string;
+    targetVideoId?: string | null;
     priority: number;
     caseSensitive: boolean;
     isActive: boolean;
@@ -172,12 +221,25 @@ export function matchSimpleRule<
 >(
   incomingText: string,
   rules: T[],
-  senderName: string
+  senderName: string,
+  options?: { targetVideoId?: string | null }
 ): { rule: T; matchedKeyword: string; replyText: string } | null {
+  const targetVideoId = options?.targetVideoId?.trim() || null;
+
   const activeRules = rules
-    .filter((r) => r.isActive)
+    .filter((r) => {
+      if (!r.isActive) return false;
+      if (r.targetVideoId && r.targetVideoId.trim()) {
+        if (!targetVideoId || r.targetVideoId.trim() !== targetVideoId) return false;
+      }
+      return true;
+    })
     .slice()
-    .sort((a, b) => a.priority - b.priority || a.createdAt - b.createdAt);
+    .sort((a, b) => {
+      const aSpec = a.targetVideoId && a.targetVideoId.trim() ? 0 : 1;
+      const bSpec = b.targetVideoId && b.targetVideoId.trim() ? 0 : 1;
+      return aSpec - bSpec || a.priority - b.priority || a.createdAt - b.createdAt;
+    });
 
   for (const rule of activeRules) {
     const matchedKeyword = testRuleMatch(incomingText, rule);

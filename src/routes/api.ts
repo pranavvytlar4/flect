@@ -388,6 +388,10 @@ export function createApiRouter(deps: {
         ? body.publicReplyText.trim()
         : null;
     const channels = parseChannels(body.channels);
+    const targetMediaId =
+      typeof body.targetMediaId === 'string' && body.targetMediaId.trim()
+        ? body.targetMediaId.trim()
+        : null;
 
     const rule = await store.createRule({
       accountId: account.id,
@@ -397,6 +401,7 @@ export function createApiRouter(deps: {
       replyText,
       publicReplyText,
       channels,
+      targetMediaId,
       quickReplies: parseQuickReplies(body.quickReplies),
       priority,
       caseSensitive: body.caseSensitive === true,
@@ -446,6 +451,12 @@ export function createApiRouter(deps: {
               : null)
           : undefined,
       channels: body.channels !== undefined ? parseChannels(body.channels) : undefined,
+      targetMediaId:
+        body.targetMediaId !== undefined
+          ? (typeof body.targetMediaId === 'string' && body.targetMediaId.trim()
+              ? body.targetMediaId.trim()
+              : null)
+          : undefined,
       quickReplies:
         body.quickReplies !== undefined ? parseQuickReplies(body.quickReplies) : undefined,
       priority:

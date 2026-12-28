@@ -91,7 +91,9 @@ export async function pollYouTubeChannel(options: {
       continue;
     }
 
-    const match = matchSimpleRule(comment.text, rules, comment.authorName);
+    const match = matchSimpleRule(comment.text, rules, comment.authorName, {
+      targetVideoId: comment.videoId,
+    });
     if (!match) {
       summary.skippedNoMatch += 1;
       await store.addYouTubeLog({

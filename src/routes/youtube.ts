@@ -10,7 +10,7 @@ import {
   verifySignedState,
 } from '../crypto';
 import { toPublicYouTubeChannel, type AutomationStore } from '../db';
-import { validateRuleInput } from '../services/ruleEngine';
+import { extractYouTubeVideoId, validateRuleInput } from '../services/ruleEngine';
 import type { YouTubeApiClient } from '../services/youtubeApi';
 import { pollYouTubeChannel } from '../services/youtubePoller';
 import type { RuleMatchType } from '../types';
@@ -282,12 +282,22 @@ export function createYouTubeApiRouter(deps: {
       res.status(400).json({ error: err });
       return;
     }
+    const rawTarget = typeof body.targetVideoId === 'string' ? body.targetVideoId.trim() : '';
+    const targetVideoId = rawTarget ? extractYouTubeVideoId(rawTarget) : null;
+    if (rawTarget && !targetVideoId) {
+      res.status(400).json({
+        error: 'Could not extract a YouTube Short/video ID. Paste a link like https://www.youtube.com/shorts/VIDEO_ID or leave blank for all Shorts/videos.',
+      });
+      return;
+    }
+
     const rule = await store.createYouTubeRule({
       channelId: ch.id,
       name,
       matchType,
       keywords,
       replyText,
+      targetVideoId,
       priority: Number.isFinite(Number(body.priority)) ? Math.floor(Number(body.priority)) : 100,
       caseSensitive: body.caseSensitive === true,
       isActive: body.isActive !== false,
@@ -310,11 +320,27 @@ export function createYouTubeApiRouter(deps: {
       res.status(400).json({ error: err });
       return;
     }
+    let nextTargetVideoId: string | null | undefined = undefined;
+    if (body.targetVideoId !== undefined) {
+      const rawTarget = typeof body.targetVideoId === 'string' ? body.targetVideoId.trim() : '';
+      if (!rawTarget) {
+        nextTargetVideoId = null;
+      } else {
+        const extracted = extractYouTubeVideoId(rawTarget);
+        if (!extracted) {
+          res.status(400).json({ error: 'Invalid YouTube Short/video URL or ID.' });
+          return;
+        }
+        nextTargetVideoId = extracted;
+      }
+    }
+
     const updated = await store.updateYouTubeRule(req.params.ruleId, req.params.id, {
       name: typeof body.name === 'string' && body.name.trim() ? body.name.trim() : undefined,
       matchType,
       keywords,
       replyText,
+      targetVideoId: nextTargetVideoId,
       priority: Number.isFinite(Number(body.priority)) ? Math.floor(Number(body.priority)) : undefined,
       caseSensitive: typeof body.caseSensitive === 'boolean' ? body.caseSensitive : undefined,
       isActive: typeof body.isActive === 'boolean' ? body.isActive : undefined,

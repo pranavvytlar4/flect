@@ -299,11 +299,13 @@ export async function processInstagramWebhook(options: {
         }
 
         const now = getNow();
+        const mediaId = val.media?.id || val.media_id || null;
         const rules = await store.listRules(account.id);
         const match = matchRule(incomingText, rules, account, {
           channel: isComment ? 'comment' : 'mention',
           allowDefault: false,
           senderName: fromUsername,
+          targetMediaId: mediaId ? String(mediaId) : null,
         });
         if (!match) {
           summary.skippedNoMatch += 1;

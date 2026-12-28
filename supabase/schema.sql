@@ -30,6 +30,7 @@ create table if not exists public.rules (
   reply_text text not null,
   public_reply_text text,
   channels_json text not null default '["dm"]',
+  target_media_id text,
   quick_replies_json text,
   priority integer not null default 100,
   case_sensitive integer not null default 0,
@@ -98,6 +99,7 @@ create table if not exists public.youtube_rules (
   match_type text not null,
   keywords_json text not null,
   reply_text text not null,
+  target_video_id text,
   priority integer not null default 100,
   case_sensitive integer not null default 0,
   is_active integer not null default 1,
@@ -129,6 +131,8 @@ create index if not exists idx_youtube_logs_channel_created
 -- Additive migrations for existing deployments
 alter table public.rules add column if not exists public_reply_text text;
 alter table public.rules add column if not exists channels_json text not null default '["dm"]';
+alter table public.rules add column if not exists target_media_id text;
+alter table public.youtube_rules add column if not exists target_video_id text;
 alter table public.message_logs add column if not exists channel text not null default 'ig_dm';
 
 -- Lock down PostgREST access: the Express backend connects via privileged DATABASE_URL.

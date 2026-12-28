@@ -362,6 +362,7 @@ function renderRules() {
             <strong>${esc(r.name)}</strong>
             <span class="badge accent">${esc(r.matchType)}</span>
             ${chBadges}
+            ${r.targetMediaId ? `<span class="badge" title="Only matches Reel/Post Media ID ${esc(r.targetMediaId)}">Reel ${esc(r.targetMediaId.slice(-6))}</span>` : ''}
             <span class="badge">priority ${r.priority}</span>
             ${r.caseSensitive ? '<span class="badge">case-sensitive</span>' : ''}
           </div>
@@ -732,7 +733,11 @@ function syncPublicReplyVisibility() {
   const commentChecked = Boolean(
     document.querySelector('#ruleChannelsGroup input[value="comment"]:checked')
   );
+  const mentionChecked = Boolean(
+    document.querySelector('#ruleChannelsGroup input[value="mention"]:checked')
+  );
   document.getElementById('publicReplyField').classList.toggle('hidden', !commentChecked);
+  document.getElementById('targetMediaField').classList.toggle('hidden', !(commentChecked || mentionChecked));
 }
 
 function openRuleModal(existing = null, preset = null) {
@@ -753,6 +758,7 @@ function openRuleModal(existing = null, preset = null) {
   document.getElementById('rulePriority').value = src ? String(src.priority) : '50';
   document.getElementById('ruleReplyText').value = src ? src.replyText : '';
   document.getElementById('rulePublicReplyText').value = src?.publicReplyText || '';
+  document.getElementById('ruleTargetMediaId').value = src?.targetMediaId || '';
   document.getElementById('ruleCaseSensitive').checked = existing ? Boolean(existing.caseSensitive) : false;
 
   const activeChannels = new Set(src?.channels && src.channels.length > 0 ? src.channels : ['dm']);
@@ -957,6 +963,7 @@ document.getElementById('ruleModalForm').addEventListener('submit', async (e) =>
     priority: Number(document.getElementById('rulePriority').value),
     replyText: document.getElementById('ruleReplyText').value,
     publicReplyText: document.getElementById('rulePublicReplyText').value,
+    targetMediaId: document.getElementById('ruleTargetMediaId').value,
     channels: selectedChannels.length > 0 ? selectedChannels : ['dm'],
     caseSensitive: document.getElementById('ruleCaseSensitive').checked,
     quickReplies,
@@ -1188,6 +1195,11 @@ async function loadYouTube() {
                   <div class="row" style="gap:8px;">
                     <strong>${esc(r.name)}</strong>
                     <span class="badge yt-badge">${esc(r.matchType)}</span>
+                    ${
+                      r.targetVideoId
+                        ? `<a class="badge accent" href="https://www.youtube.com/shorts/${encodeURIComponent(r.targetVideoId)}" target="_blank" rel="noopener" style="text-decoration:none;">Short: ${esc(r.targetVideoId)} &nearr;</a>`
+                        : `<span class="badge">All Shorts &amp; Videos</span>`
+                    }
                   </div>
                   <div class="row" style="gap:8px;">
                     <label class="switch">
@@ -1211,13 +1223,25 @@ async function loadYouTube() {
               (l) => `<div class="log-card">
                 <div class="row" style="justify-content:space-between;">
                   <div class="row" style="gap:8px;">
-                    <span class="badge ${l.status === 'replied' ? 'good' : l.status === 'error' ? 'bad' : 'warn'}">${esc(l.status)}</span>
+                    <span class="badge ${l.status === 'replied' ? 'good' : l.status === 'error' ? 'bad' : 'warn'}">${esc(statusMeta(l.status).label)}</span>
                     <span class="muted">${esc(l.authorName)}</span>
+                    ${
+                      l.videoId
+                        ? `<a class="badge" href="https://www.youtube.com/shorts/${encodeURIComponent(l.videoId)}" target="_blank" rel="noopener" style="text-decoration:none;">${esc(l.videoId)} &nearr;</a>`
+                        : ''
+                    }
                   </div>
-                  <span class="muted">${new Date(l.createdAt).toLocaleTimeString()}</span>
+                  <div class="row" style="gap:8px;">
+                    ${
+                      l.videoId
+                        ? `<button type="button" class="log-quick-rule" data-yt-target-vid="${esc(l.videoId)}" data-yt-target-kw="${esc(l.incomingText.slice(0, 32))}" data-yt-ch="${esc(ch.id)}">+ Rule for this Short</button>`
+                        : ''
+                    }
+                    <span class="muted">${esc(formatRelativeTime(l.createdAt))}</span>
+                  </div>
                 </div>
-                <div style="font-size:0.86rem;">${esc(l.incomingText)}</div>
-                ${l.replyText ? `<div class="muted">Replied: ${esc(l.replyText)}</div>` : ''}
+                <div style="font-size:0.88rem;font-weight:600;">${esc(l.incomingText)}</div>
+                ${l.replyText ? `<div class="log-reply-line">${esc(l.replyText)}</div>` : ''}
                 ${l.errorMessage ? `<div style="font-size:0.8rem;color:var(--bad-text);">${esc(l.errorMessage)}</div>` : ''}
               </div>`
             )
@@ -1267,6 +1291,9 @@ async function loadYouTube() {
               <input class="input" name="replyText" placeholder="e.g. Thanks for watching {{username}}!" required />
             </label>
           </div>
+          <label class="field">Specific Short / Video Link or ID (optional — leave blank for all Shorts &amp; videos)
+            <input class="input" name="targetVideoId" placeholder="e.g. https://www.youtube.com/shorts/Z2hsrrYcPkE" />
+          </label>
           <div class="row" style="justify-content:flex-end;">
             <button type="submit" class="btn-primary btn-sm">+ Add Rule</button>
           </div>
@@ -1325,17 +1352,37 @@ async function loadYouTube() {
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
         const fd = new FormData(form);
-        await api(`/api/youtube/channels/${encodeURIComponent(form.dataset.ytAddRule)}/rules`, {
-          method: 'POST',
-          body: JSON.stringify({
-            name: fd.get('name'),
-            keywords: fd.get('keywords'),
-            matchType: fd.get('matchType'),
-            replyText: fd.get('replyText'),
-          }),
-        });
-        toast('YouTube rule added.');
-        await loadYouTube();
+        try {
+          await api(`/api/youtube/channels/${encodeURIComponent(form.dataset.ytAddRule)}/rules`, {
+            method: 'POST',
+            body: JSON.stringify({
+              name: fd.get('name'),
+              keywords: fd.get('keywords'),
+              matchType: fd.get('matchType'),
+              replyText: fd.get('replyText'),
+              targetVideoId: fd.get('targetVideoId'),
+            }),
+          });
+          toast('YouTube rule added.');
+          await loadYouTube();
+        } catch (err) {
+          toast(err.message, 'bad');
+        }
+      });
+    });
+
+    contentEl.querySelectorAll('[data-yt-target-vid]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const chId = btn.dataset.ytCh;
+        const vid = btn.dataset.ytTargetVid;
+        const kw = btn.dataset.ytTargetKw;
+        const form = contentEl.querySelector(`[data-yt-add-rule="${CSS.escape(chId)}"]`);
+        if (!form) return;
+        form.querySelector('[name="targetVideoId"]').value = `https://www.youtube.com/shorts/${vid}`;
+        form.querySelector('[name="keywords"]').value = kw;
+        form.querySelector('[name="name"]').value = `Short ${vid.slice(0, 6)}`;
+        form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        form.querySelector('[name="replyText"]').focus();
       });
     });
 

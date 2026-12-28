@@ -39,6 +39,7 @@ export interface CreateRuleInput {
   replyText: string;
   publicReplyText?: string | null;
   channels?: RuleChannel[];
+  targetMediaId?: string | null;
   quickReplies?: QuickReplyOption[];
   priority?: number;
   caseSensitive?: boolean;
@@ -52,6 +53,7 @@ export interface UpdateRuleInput {
   replyText?: string;
   publicReplyText?: string | null;
   channels?: RuleChannel[];
+  targetMediaId?: string | null;
   quickReplies?: QuickReplyOption[];
   priority?: number;
   caseSensitive?: boolean;
@@ -93,6 +95,7 @@ export interface CreateYouTubeRuleInput {
   matchType: RuleMatchType;
   keywords: string[];
   replyText: string;
+  targetVideoId?: string | null;
   priority?: number;
   caseSensitive?: boolean;
   isActive?: boolean;
@@ -103,6 +106,7 @@ export interface UpdateYouTubeRuleInput {
   matchType?: RuleMatchType;
   keywords?: string[];
   replyText?: string;
+  targetVideoId?: string | null;
   priority?: number;
   caseSensitive?: boolean;
   isActive?: boolean;
@@ -202,6 +206,7 @@ interface RuleRow {
   reply_text: string;
   public_reply_text?: string | null;
   channels_json?: string | null;
+  target_media_id?: string | null;
   quick_replies_json: string | null;
   priority: number;
   case_sensitive: number;
@@ -254,6 +259,7 @@ interface YouTubeRuleRow {
   match_type: string;
   keywords_json: string;
   reply_text: string;
+  target_video_id?: string | null;
   priority: number;
   case_sensitive: number;
   is_active: number;
@@ -321,6 +327,7 @@ function mapRuleRow(row: RuleRow): RuleRecord {
     replyText: row.reply_text,
     publicReplyText: row.public_reply_text ?? null,
     channels: normalizeChannels(parsedChannels),
+    targetMediaId: row.target_media_id ?? null,
     quickReplies: safeParseJson<QuickReplyOption[]>(row.quick_replies_json, []),
     priority: Number(row.priority),
     caseSensitive: Number(row.case_sensitive) === 1,
@@ -374,6 +381,7 @@ function mapYouTubeRuleRow(row: YouTubeRuleRow): YouTubeRuleRecord {
     matchType: row.match_type as RuleMatchType,
     keywords: safeParseJson<string[]>(row.keywords_json, []),
     replyText: row.reply_text,
+    targetVideoId: row.target_video_id ?? null,
     priority: Number(row.priority),
     caseSensitive: Number(row.case_sensitive) === 1,
     isActive: Number(row.is_active) === 1,
@@ -600,6 +608,7 @@ export class SqliteAutomationStore implements AutomationStore {
         reply_text TEXT NOT NULL,
         public_reply_text TEXT,
         channels_json TEXT NOT NULL DEFAULT '["dm"]',
+        target_media_id TEXT,
         quick_replies_json TEXT,
         priority INTEGER NOT NULL DEFAULT 100,
         case_sensitive INTEGER NOT NULL DEFAULT 0,
@@ -665,6 +674,7 @@ export class SqliteAutomationStore implements AutomationStore {
         match_type TEXT NOT NULL,
         keywords_json TEXT NOT NULL,
         reply_text TEXT NOT NULL,
+        target_video_id TEXT,
         priority INTEGER NOT NULL DEFAULT 100,
         case_sensitive INTEGER NOT NULL DEFAULT 0,
         is_active INTEGER NOT NULL DEFAULT 1,
@@ -702,6 +712,13 @@ export class SqliteAutomationStore implements AutomationStore {
     }
     if (!ruleCols.some((c) => c.name === 'channels_json')) {
       this.db.exec("ALTER TABLE rules ADD COLUMN channels_json TEXT NOT NULL DEFAULT '[\"dm\"]'");
+    }
+    if (!ruleCols.some((c) => c.name === 'target_media_id')) {
+      this.db.exec('ALTER TABLE rules ADD COLUMN target_media_id TEXT');
+    }
+    const ytRuleCols = this.db.prepare("PRAGMA table_info('youtube_rules')").all() as Array<{ name: string }>;
+    if (!ytRuleCols.some((c) => c.name === 'target_video_id')) {
+      this.db.exec('ALTER TABLE youtube_rules ADD COLUMN target_video_id TEXT');
     }
     const logCols = this.db.prepare("PRAGMA table_info('message_logs')").all() as Array<{ name: string }>;
     if (!logCols.some((c) => c.name === 'channel')) {
@@ -842,8 +859,8 @@ export class SqliteAutomationStore implements AutomationStore {
       .prepare(
         `INSERT INTO rules (
            id, account_id, name, match_type, keywords_json, reply_text,
-           public_reply_text, channels_json, quick_replies_json, priority, case_sensitive, is_active, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           public_reply_text, channels_json, target_media_id, quick_replies_json, priority, case_sensitive, is_active, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         id,
@@ -854,6 +871,7 @@ export class SqliteAutomationStore implements AutomationStore {
         input.replyText,
         input.publicReplyText ?? null,
         JSON.stringify(normalizeChannels(input.channels)),
+        input.targetMediaId ?? null,
         JSON.stringify(input.quickReplies ?? []),
         input.priority ?? 100,
         input.caseSensitive ? 1 : 0,
@@ -871,7 +889,7 @@ export class SqliteAutomationStore implements AutomationStore {
       .prepare(
         `UPDATE rules
          SET name = ?, match_type = ?, keywords_json = ?, reply_text = ?,
-             public_reply_text = ?, channels_json = ?, quick_replies_json = ?,
+             public_reply_text = ?, channels_json = ?, target_media_id = ?, quick_replies_json = ?,
              priority = ?, case_sensitive = ?, is_active = ?, updated_at = ?
          WHERE id = ? AND account_id = ?`
       )
@@ -882,6 +900,7 @@ export class SqliteAutomationStore implements AutomationStore {
         input.replyText ?? existing.replyText,
         input.publicReplyText !== undefined ? input.publicReplyText : existing.publicReplyText,
         JSON.stringify(normalizeChannels(input.channels ?? existing.channels)),
+        input.targetMediaId !== undefined ? input.targetMediaId : existing.targetMediaId,
         JSON.stringify(input.quickReplies ?? existing.quickReplies),
         input.priority ?? existing.priority,
         input.caseSensitive !== undefined ? (input.caseSensitive ? 1 : 0) : existing.caseSensitive ? 1 : 0,
@@ -1065,10 +1084,10 @@ export class SqliteAutomationStore implements AutomationStore {
     const now = Date.now();
     this.db
       .prepare(
-        `INSERT INTO youtube_rules (id, channel_id, name, match_type, keywords_json, reply_text, priority, case_sensitive, is_active, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO youtube_rules (id, channel_id, name, match_type, keywords_json, reply_text, target_video_id, priority, case_sensitive, is_active, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
-      .run(id, input.channelId, input.name, input.matchType, JSON.stringify(input.keywords), input.replyText, input.priority ?? 100, input.caseSensitive ? 1 : 0, input.isActive !== false ? 1 : 0, now, now);
+      .run(id, input.channelId, input.name, input.matchType, JSON.stringify(input.keywords), input.replyText, input.targetVideoId ?? null, input.priority ?? 100, input.caseSensitive ? 1 : 0, input.isActive !== false ? 1 : 0, now, now);
     return (await this.getYouTubeRuleById(id, input.channelId))!;
   }
 
@@ -1077,13 +1096,14 @@ export class SqliteAutomationStore implements AutomationStore {
     if (!existing) return null;
     this.db
       .prepare(
-        `UPDATE youtube_rules SET name = ?, match_type = ?, keywords_json = ?, reply_text = ?, priority = ?, case_sensitive = ?, is_active = ?, updated_at = ? WHERE id = ? AND channel_id = ?`
+        `UPDATE youtube_rules SET name = ?, match_type = ?, keywords_json = ?, reply_text = ?, target_video_id = ?, priority = ?, case_sensitive = ?, is_active = ?, updated_at = ? WHERE id = ? AND channel_id = ?`
       )
       .run(
         input.name ?? existing.name,
         input.matchType ?? existing.matchType,
         JSON.stringify(input.keywords ?? existing.keywords),
         input.replyText ?? existing.replyText,
+        input.targetVideoId !== undefined ? input.targetVideoId : existing.targetVideoId,
         input.priority ?? existing.priority,
         input.caseSensitive !== undefined ? (input.caseSensitive ? 1 : 0) : existing.caseSensitive ? 1 : 0,
         input.isActive !== undefined ? (input.isActive ? 1 : 0) : existing.isActive ? 1 : 0,
@@ -1217,6 +1237,7 @@ export class PostgresAutomationStore implements AutomationStore {
         reply_text text not null,
         public_reply_text text,
         channels_json text not null default '["dm"]',
+        target_media_id text,
         quick_replies_json text,
         priority integer not null default 100,
         case_sensitive integer not null default 0,
@@ -1279,6 +1300,7 @@ export class PostgresAutomationStore implements AutomationStore {
         match_type text not null,
         keywords_json text not null,
         reply_text text not null,
+        target_video_id text,
         priority integer not null default 100,
         case_sensitive integer not null default 0,
         is_active integer not null default 1,
@@ -1305,6 +1327,8 @@ export class PostgresAutomationStore implements AutomationStore {
 
       alter table public.rules add column if not exists public_reply_text text;
       alter table public.rules add column if not exists channels_json text not null default '["dm"]';
+      alter table public.rules add column if not exists target_media_id text;
+      alter table public.youtube_rules add column if not exists target_video_id text;
       alter table public.message_logs add column if not exists channel text not null default 'ig_dm';
 
       alter table public.accounts enable row level security;
@@ -1405,8 +1429,8 @@ export class PostgresAutomationStore implements AutomationStore {
     const now = Date.now();
     const id = crypto.randomUUID();
     await this.pool.query(
-      `insert into public.rules (id, account_id, name, match_type, keywords_json, reply_text, public_reply_text, channels_json, quick_replies_json, priority, case_sensitive, is_active, created_at, updated_at)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+      `insert into public.rules (id, account_id, name, match_type, keywords_json, reply_text, public_reply_text, channels_json, target_media_id, quick_replies_json, priority, case_sensitive, is_active, created_at, updated_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
       [
         id,
         input.accountId,
@@ -1416,6 +1440,7 @@ export class PostgresAutomationStore implements AutomationStore {
         input.replyText,
         input.publicReplyText ?? null,
         JSON.stringify(normalizeChannels(input.channels)),
+        input.targetMediaId ?? null,
         JSON.stringify(input.quickReplies ?? []),
         input.priority ?? 100,
         input.caseSensitive ? 1 : 0,
@@ -1433,8 +1458,8 @@ export class PostgresAutomationStore implements AutomationStore {
     await this.pool.query(
       `update public.rules
        set name = $1, match_type = $2, keywords_json = $3, reply_text = $4, public_reply_text = $5,
-           channels_json = $6, quick_replies_json = $7, priority = $8, case_sensitive = $9, is_active = $10, updated_at = $11
-       where id = $12 and account_id = $13`,
+           channels_json = $6, target_media_id = $7, quick_replies_json = $8, priority = $9, case_sensitive = $10, is_active = $11, updated_at = $12
+       where id = $13 and account_id = $14`,
       [
         input.name ?? existing.name,
         input.matchType ?? existing.matchType,
@@ -1442,6 +1467,7 @@ export class PostgresAutomationStore implements AutomationStore {
         input.replyText ?? existing.replyText,
         input.publicReplyText !== undefined ? input.publicReplyText : existing.publicReplyText,
         JSON.stringify(normalizeChannels(input.channels ?? existing.channels)),
+        input.targetMediaId !== undefined ? input.targetMediaId : existing.targetMediaId,
         JSON.stringify(input.quickReplies ?? existing.quickReplies),
         input.priority ?? existing.priority,
         input.caseSensitive !== undefined ? (input.caseSensitive ? 1 : 0) : existing.caseSensitive ? 1 : 0,
@@ -1589,9 +1615,9 @@ export class PostgresAutomationStore implements AutomationStore {
     const id = crypto.randomUUID();
     const now = Date.now();
     await this.pool.query(
-      `insert into public.youtube_rules (id, channel_id, name, match_type, keywords_json, reply_text, priority, case_sensitive, is_active, created_at, updated_at)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-      [id, input.channelId, input.name, input.matchType, JSON.stringify(input.keywords), input.replyText, input.priority ?? 100, input.caseSensitive ? 1 : 0, input.isActive !== false ? 1 : 0, now, now]
+      `insert into public.youtube_rules (id, channel_id, name, match_type, keywords_json, reply_text, target_video_id, priority, case_sensitive, is_active, created_at, updated_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+      [id, input.channelId, input.name, input.matchType, JSON.stringify(input.keywords), input.replyText, input.targetVideoId ?? null, input.priority ?? 100, input.caseSensitive ? 1 : 0, input.isActive !== false ? 1 : 0, now, now]
     );
     return (await this.getYouTubeRuleById(id, input.channelId))!;
   }
@@ -1600,12 +1626,13 @@ export class PostgresAutomationStore implements AutomationStore {
     const existing = await this.getYouTubeRuleById(ruleId, channelId);
     if (!existing) return null;
     await this.pool.query(
-      `update public.youtube_rules set name = $1, match_type = $2, keywords_json = $3, reply_text = $4, priority = $5, case_sensitive = $6, is_active = $7, updated_at = $8 where id = $9 and channel_id = $10`,
+      `update public.youtube_rules set name = $1, match_type = $2, keywords_json = $3, reply_text = $4, target_video_id = $5, priority = $6, case_sensitive = $7, is_active = $8, updated_at = $9 where id = $10 and channel_id = $11`,
       [
         input.name ?? existing.name,
         input.matchType ?? existing.matchType,
         JSON.stringify(input.keywords ?? existing.keywords),
         input.replyText ?? existing.replyText,
+        input.targetVideoId !== undefined ? input.targetVideoId : existing.targetVideoId,
         input.priority ?? existing.priority,
         input.caseSensitive !== undefined ? (input.caseSensitive ? 1 : 0) : existing.caseSensitive ? 1 : 0,
         input.isActive !== undefined ? (input.isActive ? 1 : 0) : existing.isActive ? 1 : 0,

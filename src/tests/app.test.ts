@@ -84,6 +84,7 @@ describe('rule engine', () => {
     replyText: 'Hi from @{{username}} ({{keyword}})',
     publicReplyText: null,
     channels: ['dm'],
+    targetMediaId: null,
     quickReplies: [],
     priority: 10,
     caseSensitive: false,
@@ -927,5 +928,90 @@ describe('multi-tenant OAuth, webhooks, and admin API integration', () => {
     assert.equal(an.byChannel.ig_comment, 1);
     assert.equal(an.byChannel.ig_mention, 1);
     assert.equal(an.byChannel.yt_comment, 1);
+  });
+
+  it('targets specific Instagram Reels and YouTube Shorts with priority over catch-all rules', async () => {
+    const { extractYouTubeVideoId, matchSimpleRule } = await import('../services/ruleEngine');
+    assert.equal(extractYouTubeVideoId('https://www.youtube.com/shorts/Z2hsrrYcPkE'), 'Z2hsrrYcPkE');
+    assert.equal(extractYouTubeVideoId('https://youtu.be/Z2hsrrYcPkE?si=abc'), 'Z2hsrrYcPkE');
+    assert.equal(extractYouTubeVideoId('https://www.youtube.com/watch?v=Z2hsrrYcPkE'), 'Z2hsrrYcPkE');
+    assert.equal(extractYouTubeVideoId('Z2hsrrYcPkE'), 'Z2hsrrYcPkE');
+    assert.equal(extractYouTubeVideoId('https://www.youtube.com/@pranavgaming26'), null);
+
+    const ytRules = [
+      {
+        id: 'global',
+        name: 'Global Hi',
+        matchType: 'contains' as const,
+        keywords: ['hi'],
+        replyText: 'Global reply',
+        targetVideoId: null,
+        priority: 1,
+        caseSensitive: false,
+        isActive: true,
+        createdAt: 1,
+      },
+      {
+        id: 'short_a',
+        name: 'Short A',
+        matchType: 'contains' as const,
+        keywords: ['hi'],
+        replyText: 'Reply for Short A',
+        targetVideoId: 'Z2hsrrYcPkE',
+        priority: 100,
+        caseSensitive: false,
+        isActive: true,
+        createdAt: 2,
+      },
+    ];
+
+    assert.equal(matchSimpleRule('hi', ytRules, 'Sam', { targetVideoId: 'Z2hsrrYcPkE' })?.replyText, 'Reply for Short A');
+    assert.equal(matchSimpleRule('hi', ytRules, 'Sam', { targetVideoId: 'OTHERVIDEO1' })?.replyText, 'Global reply');
+
+    const igRules: RuleRecord[] = [
+      {
+        id: 'ig_global',
+        accountId: 'a1',
+        name: 'All Reels',
+        matchType: 'contains',
+        keywords: ['link'],
+        replyText: 'Default Reel link',
+        publicReplyText: null,
+        channels: ['comment'],
+        targetMediaId: null,
+        quickReplies: [],
+        priority: 1,
+        caseSensitive: false,
+        isActive: true,
+        createdAt: 1,
+        updatedAt: 1,
+      },
+      {
+        id: 'ig_reel_1',
+        accountId: 'a1',
+        name: 'Reel 1',
+        matchType: 'contains',
+        keywords: ['link'],
+        replyText: 'Special Reel 1 link',
+        publicReplyText: null,
+        channels: ['comment'],
+        targetMediaId: '180000111222',
+        quickReplies: [],
+        priority: 99,
+        caseSensitive: false,
+        isActive: true,
+        createdAt: 2,
+        updatedAt: 2,
+      },
+    ];
+
+    assert.equal(
+      matchRule('link', igRules, { username: 'me', defaultReplyEnabled: false, defaultReplyText: '' }, { channel: 'comment', targetMediaId: '180000111222' })?.replyText,
+      'Special Reel 1 link'
+    );
+    assert.equal(
+      matchRule('link', igRules, { username: 'me', defaultReplyEnabled: false, defaultReplyText: '' }, { channel: 'comment', targetMediaId: '999999999999' })?.replyText,
+      'Default Reel link'
+    );
   });
 });
