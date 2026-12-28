@@ -1247,17 +1247,25 @@ async function loadYouTube() {
         <form class="rule-card form-stack" data-yt-add-rule="${esc(ch.id)}">
           <strong style="font-size:0.88rem;">Add YouTube Comment Rule</strong>
           <div class="form-2col">
-            <input class="input" name="name" placeholder="Rule name (e.g. Send Link)" required />
-            <input class="input" name="keywords" placeholder="Keywords (comma-separated: link, info)" required />
+            <label class="field">Rule Name
+              <input class="input" name="name" placeholder="e.g. Say Hi" required />
+            </label>
+            <label class="field">Keywords (words viewers type — not a URL)
+              <input class="input" name="keywords" placeholder="e.g. hi, hello, link, info" required />
+            </label>
           </div>
           <div class="form-2col">
-            <select name="matchType">
-              <option value="contains">Contains keyword</option>
-              <option value="exact">Exact match</option>
-              <option value="starts_with">Starts with</option>
-              <option value="regex">Regex pattern</option>
-            </select>
-            <input class="input" name="replyText" placeholder="Reply text (supports {{username}})" required />
+            <label class="field">Match Type
+              <select name="matchType">
+                <option value="contains">Contains keyword</option>
+                <option value="exact">Exact match</option>
+                <option value="starts_with">Starts with</option>
+                <option value="regex">Regex pattern</option>
+              </select>
+            </label>
+            <label class="field">Auto-Reply Text (supports {{username}})
+              <input class="input" name="replyText" placeholder="e.g. Thanks for watching {{username}}!" required />
+            </label>
           </div>
           <div class="row" style="justify-content:flex-end;">
             <button type="submit" class="btn-primary btn-sm">+ Add Rule</button>
