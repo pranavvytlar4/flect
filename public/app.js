@@ -175,6 +175,28 @@ function copyText(text, btn) {
   });
 }
 
+function updateHeaderAccountBadge() {
+  const badge = document.getElementById('headerAccountBadge');
+  if (!badge) return;
+  const onYt = state.platform === 'youtube' || state.activeView === 'youtube';
+  if (onYt) {
+    const ch = (state.ytChannels || [])[0] || null;
+    if (ch && (ch.title || ch.handle)) {
+      badge.textContent = ch.title || ch.handle;
+      badge.classList.remove('hidden');
+    } else {
+      badge.classList.add('hidden');
+    }
+    return;
+  }
+  if (state.selectedAccount && state.selectedAccount.username) {
+    badge.textContent = `@${state.selectedAccount.username}`;
+    badge.classList.remove('hidden');
+  } else {
+    badge.classList.add('hidden');
+  }
+}
+
 function switchView(view) {
   if (!VIEW_TITLES[view]) return;
   state.activeView = view;
@@ -183,6 +205,7 @@ function switchView(view) {
   if (stageHeader) {
     stageHeader.classList.toggle('hidden', view === 'overview' || view === 'builder');
   }
+  updateHeaderAccountBadge();
   document.querySelectorAll('[data-view]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.view === view);
   });
@@ -626,6 +649,7 @@ async function loadDashboard(silent = false) {
       me.role === 'admin' ? 'Admin' : 'Signed in';
     document.getElementById('ytConnectBtn')?.classList.toggle('hidden', state.ytChannels.length > 0);
     updatePlatformGateStatus();
+    updateHeaderAccountBadge();
 
     if (state.activeView === 'youtube') {
       void loadYouTube(typeof ytRes.configured === 'boolean' ? ytRes : null);
@@ -682,9 +706,7 @@ async function selectAccount(accountId) {
     document.getElementById('navRulesCount').textContent = String(rules.length);
     document.getElementById('navLogsCount').textContent = String(logs.length);
 
-    const badge = document.getElementById('headerAccountBadge');
-    badge.textContent = `@${account.username}`;
-    badge.classList.remove('hidden');
+    updateHeaderAccountBadge();
 
     const toggleWrap = document.getElementById('headerAccountToggle');
     toggleWrap.classList.remove('hidden');
@@ -1318,6 +1340,7 @@ async function loadYouTube(prefetched = null) {
     state.ytChannels = res.channels || [];
     document.getElementById('ytConnectBtn')?.classList.toggle('hidden', state.ytChannels.length > 0);
     updatePlatformGateStatus();
+    updateHeaderAccountBadge();
     if (!res.configured) {
       statusEl.innerHTML =
         'Add <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code> in Vercel Environment Variables to enable Google OAuth for YouTube comments.';
@@ -2542,6 +2565,7 @@ function selectPlatform(platform) {
   } else {
     switchView('overview');
   }
+  updateHeaderAccountBadge();
   renderOverview();
 }
 
