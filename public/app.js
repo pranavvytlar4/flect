@@ -211,10 +211,16 @@ function renderAccountsSidebar() {
       const initial = (a.username || 'IG').slice(0, 2).toUpperCase();
       return `<button type="button" class="acct-pill ${selectedCls}" data-account-id="${esc(a.id)}">
         <span class="acct-identity">
-          <span class="avatar-ring"><span class="avatar-inner">${esc(initial)}</span></span>
-          <span class="acct-handle">@${esc(a.username)}</span>
+          <span class="acct-avatar-wrap">
+            <span class="avatar-inner">${esc(initial)}</span>
+            <span class="acct-dot-corner ${a.isActive ? 'on' : 'off'}" title="${a.isActive ? 'Active' : 'Paused'}"></span>
+          </span>
+          <span class="acct-text">
+            <span class="acct-handle">@${esc(a.username)}</span>
+            <span class="acct-sub">${a.isActive ? 'Active' : 'Paused'} &middot; Instagram</span>
+          </span>
         </span>
-        <span class="acct-status-dot ${a.isActive ? 'on' : 'off'}" title="${a.isActive ? 'Active' : 'Paused'}"></span>
+        <svg class="acct-check" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>
       </button>`;
     })
     .join('');
