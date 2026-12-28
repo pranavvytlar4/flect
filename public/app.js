@@ -1,6 +1,7 @@
 const VIEW_TITLES = {
   overview: 'Home',
   rules: 'Rules',
+  content: 'My Content',
   simulator: 'Test DM',
   logs: 'Logs',
   analytics: 'Analytics',
@@ -193,6 +194,9 @@ function switchView(view) {
   document.querySelectorAll('.view-panel').forEach((panel) => {
     panel.classList.toggle('hidden', panel.id !== `view-${view}`);
   });
+  if (view === 'content' && state.authenticated && typeof window.loadContentHub === 'function') {
+    void window.loadContentHub(false);
+  }
   if (view === 'analytics' && state.authenticated) {
     void loadAnalytics(state.analyticsDays || 14);
   }
@@ -364,8 +368,12 @@ function renderOverview() {
   `;
   document.getElementById('ovTestBtn').onclick = () => switchView('simulator');
   document.getElementById('ovAddRuleBtn').onclick = () => {
-    switchView('rules');
-    openRuleModal(null);
+    if (typeof window.openTriggerChooser === 'function') {
+      window.openTriggerChooser();
+    } else {
+      switchView('rules');
+      openRuleModal(null);
+    }
   };
 
   if (state.logs.length === 0) {
@@ -475,7 +483,11 @@ function renderRules() {
   el.querySelectorAll('[data-edit-rule]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const rule = state.rules.find((r) => r.id === btn.dataset.editRule);
-      if (rule) openRuleModal(rule);
+      if (rule && typeof window.openFlowBuilder === 'function') {
+        void window.openFlowBuilder({ existing: rule });
+      } else if (rule) {
+        openRuleModal(rule);
+      }
     });
   });
 
@@ -990,7 +1002,8 @@ const COMMANDS = [
   { label: 'Go to Analytics', hint: 'View', action: () => switchView('analytics') },
   { label: 'Go to YouTube Comments', hint: 'View', action: () => switchView('youtube') },
   { label: 'Go to Settings & API', hint: 'View', action: () => switchView('settings') },
-  { label: 'Create New Auto-Reply Rule', hint: 'Action', action: () => { switchView('rules'); openRuleModal(null); } },
+  { label: 'Go to My Content (Reels & Stories)', hint: 'View', action: () => switchView('content') },
+  { label: 'Create New Automation', hint: 'Action', action: () => { if (window.openTriggerChooser) window.openTriggerChooser(); else { switchView('rules'); openRuleModal(null); } } },
   { label: 'Toggle Light / Dark Theme', hint: 'Theme', action: () => { const n = getTheme() === 'dark' ? 'light' : 'dark'; setTheme(n); toast(`Switched to ${n} theme.`); } },
   { label: 'Connect Instagram Account', hint: 'OAuth', action: () => { window.location.href = '/connect'; } },
   { label: 'Connect YouTube Channel', hint: 'OAuth', action: () => { window.location.href = '/auth/youtube/connect'; } },
@@ -1036,11 +1049,19 @@ document.querySelectorAll('[data-qa]').forEach((btn) => {
   btn.addEventListener('click', () => {
     const act = btn.dataset.qa;
     if (act === 'new-rule') {
-      switchView('rules');
-      openRuleModal(null);
+      if (typeof window.openTriggerChooser === 'function') {
+        window.openTriggerChooser();
+      } else {
+        switchView('rules');
+        openRuleModal(null);
+      }
     } else if (act === 'comment-dm') {
-      switchView('rules');
-      openRuleModal(null, RULE_TEMPLATES.comment_link);
+      if (typeof window.openFlowBuilder === 'function') {
+        void window.openFlowBuilder({ mode: 'comment' });
+      } else {
+        switchView('rules');
+        openRuleModal(null, RULE_TEMPLATES.comment_link);
+      }
     } else if (act === 'analytics') {
       switchView('analytics');
     } else if (act === 'youtube') {
@@ -1096,7 +1117,13 @@ document.querySelectorAll('[data-template]').forEach((btn) => {
   });
 });
 
-document.getElementById('openNewRuleBtn').addEventListener('click', () => openRuleModal(null));
+document.getElementById('openNewRuleBtn').addEventListener('click', () => {
+  if (typeof window.openTriggerChooser === 'function') {
+    window.openTriggerChooser();
+  } else {
+    openRuleModal(null);
+  }
+});
 document.getElementById('closeRuleModalBtn').addEventListener('click', closeRuleModal);
 document.getElementById('cancelRuleModalBtn').addEventListener('click', closeRuleModal);
 document.getElementById('addQuickReplyRowBtn').addEventListener('click', () => addQuickReplyRow());

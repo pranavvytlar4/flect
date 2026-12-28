@@ -72,6 +72,8 @@ export interface InstagramMediaItem {
   thumbnailUrl: string | null;
   permalink: string | null;
   timestamp: string | null;
+  likeCount: number | null;
+  commentsCount: number | null;
 }
 
 export class InstagramApiError extends Error {
@@ -537,7 +539,7 @@ export class InstagramApiClient {
   }): Promise<InstagramMediaItem[]> {
     const safeLimit = Math.min(Math.max(params.limit ?? 18, 1), 30);
     const qs = new URLSearchParams({
-      fields: 'id,caption,media_type,media_product_type,thumbnail_url,media_url,permalink,timestamp',
+      fields: 'id,caption,media_type,media_product_type,thumbnail_url,media_url,permalink,timestamp,like_count,comments_count',
       limit: String(safeLimit),
       access_token: params.accessToken,
     });
@@ -552,6 +554,8 @@ export class InstagramApiClient {
         media_url?: string;
         permalink?: string;
         timestamp?: string;
+        like_count?: number;
+        comments_count?: number;
       }>;
     }>(
       `${host}/${this.graphApiVersion}/${encodeURIComponent(params.igUserId)}/media?${qs.toString()}`,
@@ -569,9 +573,52 @@ export class InstagramApiClient {
         thumbnailUrl: item.thumbnail_url || item.media_url || null,
         permalink: item.permalink ?? null,
         timestamp: item.timestamp ?? null,
+        likeCount: typeof item.like_count === 'number' ? item.like_count : null,
+        commentsCount: typeof item.comments_count === 'number' ? item.comments_count : null,
       });
     }
     return out;
+  }
+
+  async listActiveStories(params: {
+    igUserId: string;
+    accessToken: string;
+    authMode?: AuthMode;
+  }): Promise<InstagramMediaItem[]> {
+    const qs = new URLSearchParams({
+      fields: 'id,caption,media_type,media_product_type,thumbnail_url,media_url,permalink,timestamp',
+      access_token: params.accessToken,
+    });
+    const host = this.graphHost(params.authMode ?? this.authMode);
+    const data = await this.requestJson<{
+      data?: Array<{
+        id?: string;
+        caption?: string;
+        media_type?: string;
+        media_product_type?: string;
+        thumbnail_url?: string;
+        media_url?: string;
+        permalink?: string;
+        timestamp?: string;
+      }>;
+    }>(
+      `${host}/${this.graphApiVersion}/${encodeURIComponent(params.igUserId)}/stories?${qs.toString()}`,
+      { method: 'GET' }
+    );
+
+    return (data.data ?? [])
+      .filter((item): item is typeof item & { id: string } => Boolean(item.id))
+      .map((item) => ({
+        id: String(item.id),
+        caption: item.caption ?? '',
+        mediaType: item.media_type ?? 'IMAGE',
+        productType: item.media_product_type ?? 'STORY',
+        thumbnailUrl: item.thumbnail_url || item.media_url || null,
+        permalink: item.permalink ?? null,
+        timestamp: item.timestamp ?? null,
+        likeCount: null,
+        commentsCount: null,
+      }));
   }
 
   private async requestJson<T>(url: string, init: RequestInit): Promise<T> {
