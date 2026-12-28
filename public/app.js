@@ -2630,6 +2630,7 @@ function selectPlatform(platform) {
     shell.classList.remove('hidden');
   }
   if (gate) gate.classList.add('hidden');
+  document.body.classList.add('in-dashboard');
   if (label) label.textContent = state.platform === 'youtube' ? 'YouTube' : 'Instagram';
 
   if (state.platform === 'youtube') {
@@ -2643,6 +2644,7 @@ function selectPlatform(platform) {
 
 function showPlatformGate() {
   updatePlatformGateStatus();
+  document.body.classList.remove('in-dashboard');
   document.getElementById('platformGate')?.classList.remove('hidden');
   document.getElementById('dockShell')?.classList.add('hidden');
 }

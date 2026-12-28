@@ -114,6 +114,10 @@ code, pre, .mono {
   will-change: transform;
 }
 
+body.in-dashboard .bg-canvas {
+  display: none;
+}
+
 .bg-grid {
   position: absolute;
   inset: 0;

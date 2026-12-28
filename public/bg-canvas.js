@@ -241,6 +241,13 @@
   }
 
   function render(time) {
+    if (document.body.classList.contains('in-dashboard')) {
+      ctx.clearRect(0, 0, width, height);
+      if (!reducedMotion && !document.hidden) {
+        rafId = requestAnimationFrame(render);
+      }
+      return;
+    }
     var t = (time || 0) * 0.001;
     mouse.sx += (mouse.x - mouse.sx) * 0.05;
     mouse.sy += (mouse.y - mouse.sy) * 0.05;
