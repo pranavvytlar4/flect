@@ -527,6 +527,9 @@ function renderLogs() {
         </div>
         <div class="log-row-aside">
           ${canAddRule ? `<button type="button" class="log-quick-rule" data-create-from-log="${esc(l.id)}" title="Create auto-reply rule for this message">+ Rule</button>` : ''}
+          <button type="button" class="btn-danger btn-icon btn-sm" data-del-log="${esc(l.id)}" title="Delete this log" aria-label="Delete log" style="padding:5px;border-radius:8px;">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+          </button>
           <span class="log-time" title="${esc(fullTime)}">${esc(formatRelativeTime(l.createdAt))}</span>
           <svg class="log-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
         </div>
@@ -561,6 +564,25 @@ function renderLogs() {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       copyText(btn.dataset.copySender, btn);
+    });
+  });
+
+  el.querySelectorAll('[data-del-log]').forEach((btn) => {
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      if (!state.selectedAccountId) return;
+      const logId = btn.dataset.delLog;
+      try {
+        await api(`/api/accounts/${encodeURIComponent(state.selectedAccountId)}/logs/${encodeURIComponent(logId)}`, {
+          method: 'DELETE',
+        });
+        state.logs = state.logs.filter((x) => x.id !== logId);
+        document.getElementById('navLogsCount').textContent = String(state.logs.length);
+        renderLogs();
+        toast('Log deleted.');
+      } catch (err) {
+        toast(err.message, 'bad');
+      }
     });
   });
 
@@ -981,6 +1003,26 @@ document.getElementById('refreshLogsBtn').addEventListener('click', () => {
   if (state.selectedAccountId) selectAccount(state.selectedAccountId);
 });
 
+document.getElementById('clearAllLogsBtn')?.addEventListener('click', async () => {
+  if (!state.selectedAccountId) return;
+  if (state.logs.length === 0) {
+    toast('No logs to delete.');
+    return;
+  }
+  if (!confirm(`Delete all ${state.logs.length} log entries for @${state.selectedAccount?.username || 'this account'}?`)) return;
+  try {
+    const r = await api(`/api/accounts/${encodeURIComponent(state.selectedAccountId)}/logs`, {
+      method: 'DELETE',
+    });
+    state.logs = [];
+    document.getElementById('navLogsCount').textContent = '0';
+    renderLogs();
+    toast(`Deleted ${r.deletedCount ?? 0} log entries.`);
+  } catch (err) {
+    toast(err.message, 'bad');
+  }
+});
+
 document.querySelectorAll('#logSummaryStrip .log-stat-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
     state.logFilter = btn.dataset.logFilter;
@@ -1333,6 +1375,9 @@ async function loadYouTube() {
                         : ''
                     }
                     <span class="muted">${esc(formatRelativeTime(l.createdAt))}</span>
+                    <button type="button" class="btn-danger btn-icon btn-sm" data-yt-del-log="${esc(l.id)}" data-yt-ch="${esc(ch.id)}" title="Delete this comment log" aria-label="Delete log" style="padding:4px 6px;border-radius:7px;">
+                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                    </button>
                   </div>
                 </div>
                 <div style="font-size:0.88rem;font-weight:600;">${esc(l.incomingText)}</div>
@@ -1413,7 +1458,10 @@ async function loadYouTube() {
         </div>
 
         <div class="stack" style="gap:10px;">
-          <strong style="font-size:0.9rem;">Recent Comment Activity (${detail.logs.length})</strong>
+          <div class="row" style="justify-content:space-between;">
+            <strong style="font-size:0.9rem;">Recent Comment Activity (${detail.logs.length})</strong>
+            ${detail.logs.length > 0 ? `<button type="button" class="btn-danger btn-sm" data-yt-clear-logs="${esc(ch.id)}">Delete All</button>` : ''}
+          </div>
           ${logsHtml}
         </div>
       </article>`);
@@ -1636,6 +1684,35 @@ async function loadYouTube() {
         });
         toast('YouTube rule deleted.');
         await loadYouTube();
+      });
+    });
+
+    contentEl.querySelectorAll('[data-yt-del-log]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          await api(`/api/youtube/channels/${encodeURIComponent(btn.dataset.ytCh)}/logs/${encodeURIComponent(btn.dataset.ytDelLog)}`, {
+            method: 'DELETE',
+          });
+          toast('YouTube log deleted.');
+          await loadYouTube();
+        } catch (err) {
+          toast(err.message, 'bad');
+        }
+      });
+    });
+
+    contentEl.querySelectorAll('[data-yt-clear-logs]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('Delete all YouTube comment logs for this channel?')) return;
+        try {
+          const r = await api(`/api/youtube/channels/${encodeURIComponent(btn.dataset.ytClearLogs)}/logs`, {
+            method: 'DELETE',
+          });
+          toast(`Deleted ${r.deletedCount ?? 0} YouTube log entries.`);
+          await loadYouTube();
+        } catch (err) {
+          toast(err.message, 'bad');
+        }
       });
     });
   } catch (err) {

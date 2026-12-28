@@ -158,6 +158,8 @@ export interface AutomationStore {
   ): Promise<void>;
   addMessageLog(input: AddMessageLogInput): Promise<MessageLogRecord>;
   listMessageLogs(accountId: string, limit?: number): Promise<MessageLogRecord[]>;
+  deleteMessageLog(logId: string, accountId: string): Promise<boolean>;
+  clearMessageLogs(accountId: string): Promise<number>;
 
   // YouTube
   upsertYouTubeChannel(input: UpsertYouTubeChannelInput): Promise<{ channel: YouTubeChannelRecord; isNew: boolean }>;
@@ -175,6 +177,8 @@ export interface AutomationStore {
   seedDefaultYouTubeRulesIfEmpty(channelId: string): Promise<void>;
   addYouTubeLog(input: AddYouTubeLogInput): Promise<YouTubeLogRecord>;
   listYouTubeLogs(channelId: string, limit?: number): Promise<YouTubeLogRecord[]>;
+  deleteYouTubeLog(logId: string, channelId: string): Promise<boolean>;
+  clearYouTubeLogs(channelId: string): Promise<number>;
 
   // Analytics
   getAnalytics(options: {
@@ -1025,6 +1029,18 @@ export class SqliteAutomationStore implements AutomationStore {
     ).map(mapMessageLogRow);
   }
 
+  async deleteMessageLog(logId: string, accountId: string): Promise<boolean> {
+    return (
+      Number(
+        this.db.prepare('DELETE FROM message_logs WHERE id = ? AND account_id = ?').run(logId, accountId).changes
+      ) > 0
+    );
+  }
+
+  async clearMessageLogs(accountId: string): Promise<number> {
+    return Number(this.db.prepare('DELETE FROM message_logs WHERE account_id = ?').run(accountId).changes);
+  }
+
   // YouTube (SQLite)
   async upsertYouTubeChannel(input: UpsertYouTubeChannelInput): Promise<{ channel: YouTubeChannelRecord; isNew: boolean }> {
     const now = Date.now();
@@ -1168,6 +1184,18 @@ export class SqliteAutomationStore implements AutomationStore {
     return (
       this.db.prepare('SELECT * FROM youtube_logs WHERE channel_id = ? ORDER BY created_at DESC LIMIT ?').all(channelId, safeLimit) as YouTubeLogRow[]
     ).map(mapYouTubeLogRow);
+  }
+
+  async deleteYouTubeLog(logId: string, channelId: string): Promise<boolean> {
+    return (
+      Number(
+        this.db.prepare('DELETE FROM youtube_logs WHERE id = ? AND channel_id = ?').run(logId, channelId).changes
+      ) > 0
+    );
+  }
+
+  async clearYouTubeLogs(channelId: string): Promise<number> {
+    return Number(this.db.prepare('DELETE FROM youtube_logs WHERE channel_id = ?').run(channelId).changes);
   }
 
   async getAnalytics(options: {
@@ -1579,6 +1607,16 @@ export class PostgresAutomationStore implements AutomationStore {
     return res.rows.map(mapMessageLogRow);
   }
 
+  async deleteMessageLog(logId: string, accountId: string): Promise<boolean> {
+    const res = await this.pool.query('delete from public.message_logs where id = $1 and account_id = $2', [logId, accountId]);
+    return (res.rowCount ?? 0) > 0;
+  }
+
+  async clearMessageLogs(accountId: string): Promise<number> {
+    const res = await this.pool.query('delete from public.message_logs where account_id = $1', [accountId]);
+    return res.rowCount ?? 0;
+  }
+
   // YouTube (Postgres)
   async upsertYouTubeChannel(input: UpsertYouTubeChannelInput): Promise<{ channel: YouTubeChannelRecord; isNew: boolean }> {
     const now = Date.now();
@@ -1705,6 +1743,16 @@ export class PostgresAutomationStore implements AutomationStore {
     return res.rows.map(mapYouTubeLogRow);
   }
 
+  async deleteYouTubeLog(logId: string, channelId: string): Promise<boolean> {
+    const res = await this.pool.query('delete from public.youtube_logs where id = $1 and channel_id = $2', [logId, channelId]);
+    return (res.rowCount ?? 0) > 0;
+  }
+
+  async clearYouTubeLogs(channelId: string): Promise<number> {
+    const res = await this.pool.query('delete from public.youtube_logs where channel_id = $1', [channelId]);
+    return res.rowCount ?? 0;
+  }
+
   async getAnalytics(options: {
     accountIds: string[] | null;
     youtubeChannelIds: string[] | null;
@@ -1764,6 +1812,8 @@ export class MissingDatabaseUrlErrorStore implements AutomationStore {
   async recordAutoReply(): Promise<void> { this.fail(); }
   async addMessageLog(): Promise<MessageLogRecord> { this.fail(); }
   async listMessageLogs(): Promise<MessageLogRecord[]> { this.fail(); }
+  async deleteMessageLog(): Promise<boolean> { this.fail(); }
+  async clearMessageLogs(): Promise<number> { this.fail(); }
   async upsertYouTubeChannel(): Promise<{ channel: YouTubeChannelRecord; isNew: boolean }> { this.fail(); }
   async listYouTubeChannels(): Promise<YouTubeChannelRecord[]> { this.fail(); }
   async getYouTubeChannelById(): Promise<YouTubeChannelRecord | null> { this.fail(); }
@@ -1779,6 +1829,8 @@ export class MissingDatabaseUrlErrorStore implements AutomationStore {
   async seedDefaultYouTubeRulesIfEmpty(): Promise<void> { this.fail(); }
   async addYouTubeLog(): Promise<YouTubeLogRecord> { this.fail(); }
   async listYouTubeLogs(): Promise<YouTubeLogRecord[]> { this.fail(); }
+  async deleteYouTubeLog(): Promise<boolean> { this.fail(); }
+  async clearYouTubeLogs(): Promise<number> { this.fail(); }
   async getAnalytics(): Promise<AnalyticsSummary> { this.fail(); }
 }
 

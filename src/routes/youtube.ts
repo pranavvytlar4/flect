@@ -397,5 +397,24 @@ export function createYouTubeApiRouter(deps: {
     });
   }));
 
+  router.delete('/channels/:id/logs/:logId', asyncHandler(async (req, res) => {
+    const deleted = await store.deleteYouTubeLog(req.params.logId, req.params.id);
+    if (!deleted) {
+      res.status(404).json({ error: 'YouTube log entry not found.' });
+      return;
+    }
+    res.json({ deleted: true });
+  }));
+
+  router.delete('/channels/:id/logs', asyncHandler(async (req, res) => {
+    const ch = await store.getYouTubeChannelById(req.params.id);
+    if (!ch) {
+      res.status(404).json({ error: 'YouTube channel not found.' });
+      return;
+    }
+    const deletedCount = await store.clearYouTubeLogs(ch.id);
+    res.json({ deleted: true, deletedCount });
+  }));
+
   return router;
 }

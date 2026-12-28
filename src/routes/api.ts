@@ -559,34 +559,6 @@ export function createApiRouter(deps: {
     }
   }));
 
-  router.get('/accounts/:id/stories', asyncHandler(async (req: Request, res: Response) => {
-    const account = await store.getAccountById(req.params.id);
-    if (!account) {
-      res.status(404).json({ error: 'Account not found.' });
-      return;
-    }
-
-    try {
-      const { accessToken } = await getValidAccountToken({
-        account,
-        store,
-        igApi,
-        encryptionKey,
-      });
-      const stories = await igApi.listActiveStories({
-        igUserId: account.igUserId,
-        accessToken,
-        authMode: account.authMode,
-      });
-      res.json({ stories });
-    } catch (err) {
-      res.json({
-        stories: [],
-        warning: err instanceof Error ? err.message : 'Could not load active stories.',
-      });
-    }
-  }));
-
   router.get('/accounts/:id/logs', asyncHandler(async (req: Request, res: Response) => {
     const account = await store.getAccountById(req.params.id);
     if (!account) {
@@ -597,6 +569,25 @@ export function createApiRouter(deps: {
     const limit = Number.parseInt(String(req.query.limit ?? '50'), 10);
     const logs = await store.listMessageLogs(account.id, Number.isFinite(limit) ? limit : 50);
     res.json({ logs });
+  }));
+
+  router.delete('/accounts/:id/logs/:logId', asyncHandler(async (req: Request, res: Response) => {
+    const deleted = await store.deleteMessageLog(req.params.logId, req.params.id);
+    if (!deleted) {
+      res.status(404).json({ error: 'Log entry not found.' });
+      return;
+    }
+    res.json({ deleted: true });
+  }));
+
+  router.delete('/accounts/:id/logs', asyncHandler(async (req: Request, res: Response) => {
+    const account = await store.getAccountById(req.params.id);
+    if (!account) {
+      res.status(404).json({ error: 'Account not found.' });
+      return;
+    }
+    const deletedCount = await store.clearMessageLogs(account.id);
+    res.json({ deleted: true, deletedCount });
   }));
 
   return router;

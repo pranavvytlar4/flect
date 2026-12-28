@@ -1473,4 +1473,90 @@ describe('multi-tenant OAuth, webhooks, and admin API integration', () => {
       await store.close();
     }
   });
+
+  it('deletes a single log entry and clears all logs for Instagram and YouTube', async () => {
+    const config = makeTestConfig();
+    const { app, store, encryptionKey } = createApp({ config });
+    await store.init();
+    const server = app.listen(0);
+    await new Promise<void>((resolve) => server.once('listening', resolve));
+    const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+    try {
+      const { account } = await store.upsertAccount({
+        igUserId: 'ig_log_del',
+        username: 'logtester',
+        authMode: 'unified',
+        accessTokenEnc: encryptToken('tok', encryptionKey),
+        tokenExpiresAt: 0,
+      });
+      const l1 = await store.addMessageLog({
+        accountId: account.id,
+        senderIgsid: 'u1',
+        incomingText: 'first',
+        status: 'skipped_no_match',
+      });
+      await store.addMessageLog({
+        accountId: account.id,
+        senderIgsid: 'u2',
+        incomingText: 'second',
+        status: 'skipped_no_match',
+      });
+
+      const delOne = await fetch(`${baseUrl}/api/accounts/${account.id}/logs/${l1.id}`, {
+        method: 'DELETE',
+        headers: { 'x-api-key': config.adminApiKey },
+      });
+      assert.equal(delOne.status, 200);
+      assert.equal((await store.listMessageLogs(account.id, 10)).length, 1);
+
+      const delAll = await fetch(`${baseUrl}/api/accounts/${account.id}/logs`, {
+        method: 'DELETE',
+        headers: { 'x-api-key': config.adminApiKey },
+      });
+      assert.equal(delAll.status, 200);
+      assert.equal(((await delAll.json()) as { deletedCount: number }).deletedCount, 1);
+      assert.equal((await store.listMessageLogs(account.id, 10)).length, 0);
+
+      const { channel } = await store.upsertYouTubeChannel({
+        channelId: 'UC_LOG_DEL',
+        title: 'Log YT',
+        handle: '@logyt',
+        accessTokenEnc: encryptToken('yt', encryptionKey),
+        tokenExpiresAt: Date.now() + 3600_000,
+      });
+      const y1 = await store.addYouTubeLog({
+        channelId: channel.id,
+        commentId: 'c1',
+        authorName: '@a',
+        incomingText: 'hi',
+        status: 'replied',
+      });
+      await store.addYouTubeLog({
+        channelId: channel.id,
+        commentId: 'c2',
+        authorName: '@b',
+        incomingText: 'yo',
+        status: 'replied',
+      });
+
+      const yDelOne = await fetch(`${baseUrl}/api/youtube/channels/${channel.id}/logs/${y1.id}`, {
+        method: 'DELETE',
+        headers: { 'x-api-key': config.adminApiKey },
+      });
+      assert.equal(yDelOne.status, 200);
+      assert.equal((await store.listYouTubeLogs(channel.id, 10)).length, 1);
+
+      const yDelAll = await fetch(`${baseUrl}/api/youtube/channels/${channel.id}/logs`, {
+        method: 'DELETE',
+        headers: { 'x-api-key': config.adminApiKey },
+      });
+      assert.equal(yDelAll.status, 200);
+      assert.equal(((await yDelAll.json()) as { deletedCount: number }).deletedCount, 1);
+      assert.equal((await store.listYouTubeLogs(channel.id, 10)).length, 0);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await store.close();
+    }
+  });
 });
