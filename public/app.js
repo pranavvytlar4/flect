@@ -2662,11 +2662,22 @@ document.querySelectorAll('[data-jump-templates]').forEach((btn) => {
     document.getElementById('ruleTemplatesGrid')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   });
 });
+function switchContentTab(tab) {
+  const isPosts = tab !== 'stories';
+  document.getElementById('contentPostsPane')?.classList.toggle('hidden', !isPosts);
+  document.getElementById('contentStoriesPane')?.classList.toggle('hidden', isPosts);
+  document.querySelectorAll('[data-content-jump]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.contentJump === (isPosts ? 'posts' : 'stories'));
+  });
+  syncDashboardUrl('content');
+  if (!isPosts) void loadStoriesView(false);
+}
+
 document.querySelectorAll('[data-content-jump]').forEach((btn) => {
   btn.addEventListener('click', () => {
     const tab = btn.dataset.contentJump;
     switchView('content');
-    document.querySelector(`#contentSubTabs [data-content-tab="${tab}"]`)?.click();
+    switchContentTab(tab);
   });
 });
 document.querySelectorAll('[data-yt-jump-cat]').forEach((btn) => {
@@ -3168,17 +3179,6 @@ async function loadContentView(force = false) {
   }
 }
 
-document.querySelectorAll('#contentSubTabs .tab-btn').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('#contentSubTabs .tab-btn').forEach((b) => b.classList.remove('active'));
-    btn.classList.add('active');
-    const isPosts = btn.dataset.contentTab === 'posts';
-    document.getElementById('contentPostsPane')?.classList.toggle('hidden', !isPosts);
-    document.getElementById('contentStoriesPane')?.classList.toggle('hidden', isPosts);
-    syncDashboardUrl('content');
-    if (!isPosts) void loadStoriesView(false);
-  });
-});
 document.getElementById('refreshContentBtn')?.addEventListener('click', () => void loadContentView(true));
 document.getElementById('setupStoryAutoBtn')?.addEventListener('click', () => openBuilder('mention', null));
 document.getElementById('setupStoryAutoHeaderBtn')?.addEventListener('click', () => openBuilder('mention', null));
@@ -3818,11 +3818,11 @@ try {
       state.ytContentCat = qTab;
     }
     if (qv === 'content' && qTab === 'stories') {
-      document.querySelectorAll('#contentSubTabs .tab-btn').forEach((b) => {
-        b.classList.toggle('active', b.dataset.contentTab === 'stories');
-      });
       document.getElementById('contentPostsPane')?.classList.add('hidden');
       document.getElementById('contentStoriesPane')?.classList.remove('hidden');
+      document.querySelectorAll('[data-content-jump]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.contentJump === 'stories');
+      });
     }
     if (qv === 'builder') {
       pendingUrlRestore = {
