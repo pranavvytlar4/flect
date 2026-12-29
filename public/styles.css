@@ -3834,15 +3834,17 @@ select option {
   color: var(--text-soft);
 }
 
-/* My Content Carousel & Table */
+/* My Content Grid & Table */
 .cf-carousel {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
   gap: 14px;
-  overflow-x: auto;
-  padding: 2px 4px 6px 2px;
-  scroll-behavior: smooth;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
+  padding: 2px 0 6px;
+}
+
+.cf-carousel > .empty-state,
+.cf-home-carousel > .empty-state {
+  grid-column: 1 / -1;
 }
 
 .cf-carousel::-webkit-scrollbar,
@@ -3853,8 +3855,8 @@ select option {
 }
 
 .cf-post-card {
-  width: 214px;
-  flex-shrink: 0;
+  width: 100%;
+  min-width: 0;
   border-radius: 14px;
   overflow: hidden;
   border: 1px solid var(--border);
@@ -4380,13 +4382,10 @@ select option {
 }
 
 .cf-home-carousel {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
   gap: 14px;
-  overflow-x: auto;
-  padding: 2px 4px 6px 2px;
-  scroll-behavior: smooth;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
+  padding: 2px 0 6px;
 }
 
 .carousel-arrow {
@@ -4432,8 +4431,8 @@ select option {
 }
 
 .cf-home-post-card {
-  width: 222px;
-  flex-shrink: 0;
+  width: 100%;
+  min-width: 0;
   border-radius: 16px;
   overflow: hidden;
   border: 1px solid var(--border);
@@ -4692,11 +4691,20 @@ select option {
     justify-content: space-around;
     margin-top: 10px;
   }
-  .cf-home-carousel {
-    padding-right: 4px;
+  .cf-home-carousel,
+  .cf-carousel {
+    padding-right: 0;
   }
   .cf-main-stage {
     padding: 16px 14px 40px;
+  }
+}
+
+@media (max-width: 600px) {
+  .cf-home-carousel,
+  .cf-carousel {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
   }
 }
 

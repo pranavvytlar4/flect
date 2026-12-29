@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=46" />
+  <link rel="stylesheet" href="/styles.css?v=47" />
 </head>
 <body>
   <div class="bg-canvas" aria-hidden="true">
@@ -306,16 +306,8 @@
             </div>
           </div>
 
-          <div class="cf-home-carousel-wrap">
-            <button type="button" class="carousel-arrow is-prev hidden" data-carousel-prev="homePostsCarousel" aria-label="Scroll left">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
-            </button>
-            <div id="homePostsCarousel" class="cf-home-carousel">
-              <div class="empty-state" style="width:100%;">Loading your Instagram posts &amp; Reels...</div>
-            </div>
-            <button type="button" class="carousel-arrow is-next hidden" data-carousel-next="homePostsCarousel" aria-label="Scroll right">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
-            </button>
+          <div id="homePostsCarousel" class="cf-home-carousel">
+            <div class="empty-state" style="width:100%;">Loading your Instagram posts &amp; Reels...</div>
           </div>
         </div>
       </section>
@@ -563,16 +555,8 @@
                 <h2 style="margin:0;font-size:1rem;">Recent Posts</h2>
                 <div class="muted" style="font-size:0.8rem;">Your latest Instagram posts &amp; Reels. Click Set up Automation to build a flow with live preview.</div>
               </div>
-              <div class="cf-home-carousel-wrap">
-                <button type="button" class="carousel-arrow is-prev hidden" data-carousel-prev="contentCarousel" aria-label="Scroll left">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
-                </button>
-                <div id="contentCarousel" class="cf-carousel">
-                  <div class="empty-state" style="width:100%;">Loading your Instagram posts &amp; Reels…</div>
-                </div>
-                <button type="button" class="carousel-arrow is-next hidden" data-carousel-next="contentCarousel" aria-label="Scroll right">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
-                </button>
+              <div id="contentCarousel" class="cf-carousel">
+                <div class="empty-state" style="width:100%;">Loading your Instagram posts &amp; Reels…</div>
               </div>
             </div>
 
