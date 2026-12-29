@@ -204,6 +204,13 @@ function saveDashCache() {
         mediaByAcc[id] = { media: entry.media.slice(0, 12), warning: null };
       }
     });
+    const storiesByAcc = {};
+    Object.keys(state.igStoriesCache || {}).forEach((id) => {
+      const entry = state.igStoriesCache[id];
+      if (entry && Array.isArray(entry.stories)) {
+        storiesByAcc[id] = { stories: entry.stories.slice(0, 12), warning: null };
+      }
+    });
     localStorage.setItem(
       DASH_CACHE_KEY,
       JSON.stringify({
@@ -211,9 +218,12 @@ function saveDashCache() {
         accounts: state.accounts || [],
         selectedAccountId: state.selectedAccountId || null,
         ytChannels: state.ytChannels || [],
+        rules: (state.rules || []).slice(0, 100),
+        logs: (state.logs || []).slice(0, 50),
         rulesCount: state.rules ? state.rules.length : 0,
         logsCount: state.logs ? state.logs.length : 0,
         igMediaCache: mediaByAcc,
+        igStoriesCache: storiesByAcc,
       })
     );
   } catch {}
@@ -247,6 +257,15 @@ function hydrateDashCache() {
     if (c.igMediaCache && typeof c.igMediaCache === 'object') {
       state.igMediaCache = c.igMediaCache;
     }
+    if (c.igStoriesCache && typeof c.igStoriesCache === 'object') {
+      state.igStoriesCache = c.igStoriesCache;
+    }
+    if (Array.isArray(c.rules)) {
+      state.rules = c.rules;
+    }
+    if (Array.isArray(c.logs)) {
+      state.logs = c.logs;
+    }
     if (state.accounts.length > 0 || state.ytChannels.length > 0) {
       state.authenticated = true;
       const rc = document.getElementById('navRulesCount');
@@ -257,6 +276,16 @@ function hydrateDashCache() {
       document.getElementById('logoutBtn')?.classList.remove('hidden');
       document.getElementById('ytConnectBtn')?.classList.toggle('hidden', state.ytChannels.length > 0);
       renderAccountsSidebar();
+      renderRules();
+      renderLogs();
+      if (state.selectedAccountId && state.igMediaCache[state.selectedAccountId]) {
+        const cachedMedia = state.igMediaCache[state.selectedAccountId].media;
+        renderContentView(cachedMedia, null);
+        renderHomePostsCarousel(cachedMedia, null);
+      }
+      if (state.selectedAccountId && state.igStoriesCache[state.selectedAccountId]) {
+        renderStoriesView(state.igStoriesCache[state.selectedAccountId].stories, null);
+      }
       updatePlatformGateStatus();
       updateHeaderAccountBadge();
       return true;
@@ -985,10 +1014,24 @@ async function loadDashboard(silent = false) {
     }
 
     renderAccountsSidebar();
-    if (state.selectedAccountId && state.accounts.some((a) => a.id === state.selectedAccountId)) {
-      await selectAccount(state.selectedAccountId);
-    } else if (state.accounts.length > 0) {
-      await selectAccount(state.accounts[0].id);
+    const targetAccId =
+      state.selectedAccountId && state.accounts.some((a) => a.id === state.selectedAccountId)
+        ? state.selectedAccountId
+        : state.accounts.length > 0
+          ? state.accounts[0].id
+          : null;
+
+    if (targetAccId) {
+      state.selectedAccountId = targetAccId;
+      const tasks = [selectAccount(targetAccId)];
+      if (state.activeView === 'content') {
+        tasks.push(loadContentView(false));
+      } else if (state.activeView === 'analytics') {
+        tasks.push(loadAnalytics(state.analyticsDays || 14));
+      } else if (state.activeView === 'audience') {
+        tasks.push(loadAudienceInsights(state.analyticsDays || 14));
+      }
+      await Promise.all(tasks);
     } else {
       state.selectedAccountId = null;
       state.selectedAccount = null;
@@ -997,14 +1040,11 @@ async function loadDashboard(silent = false) {
       renderOverview();
       renderRules();
       renderLogs();
-    }
-
-    if (state.activeView === 'content' && state.selectedAccount) {
-      void loadContentView(false);
-    } else if (state.activeView === 'analytics') {
-      void loadAnalytics(state.analyticsDays || 14);
-    } else if (state.activeView === 'audience') {
-      void loadAudienceInsights(state.analyticsDays || 14);
+      if (state.activeView === 'analytics') {
+        void loadAnalytics(state.analyticsDays || 14);
+      } else if (state.activeView === 'audience') {
+        void loadAudienceInsights(state.analyticsDays || 14);
+      }
     }
   } catch (err) {
     state.authenticated = false;
@@ -3201,6 +3241,7 @@ async function loadStoriesView(force = false) {
   try {
     const res = await api(`/api/accounts/${encodeURIComponent(accId)}/stories`);
     state.igStoriesCache[accId] = { stories: res.stories || [], warning: res.warning || null };
+    saveDashCache();
     renderStoriesView(state.igStoriesCache[accId].stories, state.igStoriesCache[accId].warning);
   } catch (err) {
     renderStoriesView([], err.message);
@@ -3214,7 +3255,10 @@ async function loadContentView(force = false) {
     renderStoriesView([], 'Select an Instagram account first');
     return;
   }
-  void loadStoriesView(force);
+  const storiesVisible = !document.getElementById('contentStoriesPane')?.classList.contains('hidden');
+  if (storiesVisible || force) {
+    void loadStoriesView(force);
+  }
   if (!force && state.igMediaCache[accId]) {
     renderContentView(state.igMediaCache[accId].media, state.igMediaCache[accId].warning);
     return;
@@ -3222,6 +3266,7 @@ async function loadContentView(force = false) {
   try {
     const res = await api(`/api/accounts/${encodeURIComponent(accId)}/media?limit=18`);
     state.igMediaCache[accId] = { media: res.media || [], warning: res.warning || null };
+    saveDashCache();
     renderContentView(state.igMediaCache[accId].media, state.igMediaCache[accId].warning);
   } catch (err) {
     renderContentView([], err.message);
