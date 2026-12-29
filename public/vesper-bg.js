@@ -106,8 +106,23 @@
     return c;
   }
 
-  var limeSprite = makeDotSprite('rgba(255, 255, 255, 1)', 'rgba(255, 165, 65, 0.96)', 'rgba(255, 106, 0, 0.48)');
-  var deepLimeSprite = makeDotSprite('rgba(255, 232, 200, 1)', 'rgba(255, 132, 36, 0.9)', 'rgba(234, 88, 12, 0.38)');
+  function makeCrispSprite(coreColor, edgeColor) {
+    var c = document.createElement('canvas');
+    c.width = 24;
+    c.height = 24;
+    var g = c.getContext('2d');
+    var grad = g.createRadialGradient(12, 12, 2.5, 12, 12, 12);
+    grad.addColorStop(0, coreColor);
+    grad.addColorStop(0.5, coreColor);
+    grad.addColorStop(0.75, edgeColor);
+    grad.addColorStop(1, 'rgba(255, 106, 0, 0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 24, 24);
+    return c;
+  }
+
+  var limeSprite = makeCrispSprite('rgba(255, 138, 46, 1)', 'rgba(255, 102, 0, 0.42)');
+  var deepLimeSprite = makeCrispSprite('rgba(255, 98, 0, 0.96)', 'rgba(234, 88, 12, 0.36)');
 
   // Canvases
   var nebulaCanvas = document.getElementById('nebula-canvas');
@@ -354,7 +369,7 @@
     var sinX = Math.sin(rotX);
 
     pCtx.save();
-    pCtx.globalCompositeOperation = 'lighter';
+    pCtx.globalCompositeOperation = 'source-over';
 
     for (var i = 0; i < particles.length; i += 1) {
       var pt = particles[i];
@@ -381,7 +396,7 @@
       var twinkle = 0.8 + 0.2 * Math.sin(t * 1.8 + pt.seed);
       var alpha = Math.min(1, rimBoost * depthAlpha * twinkle * 0.95 * fadeOut);
 
-      var spriteSize = (8.0 + pt.sz * 5.2) * scale;
+      var spriteSize = (4.2 + pt.sz * 2.6) * scale;
       pCtx.globalAlpha = alpha;
       pCtx.drawImage(
         pt.bright ? limeSprite : deepLimeSprite,

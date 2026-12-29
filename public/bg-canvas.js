@@ -56,8 +56,8 @@
     return c;
   }
 
-  var limeSprite = makeDotSprite('rgba(255, 255, 255, 1)', 'rgba(255, 165, 65, 0.96)', 'rgba(255, 102, 0, 0.48)');
-  var deepSprite = makeDotSprite('rgba(255, 232, 200, 1)', 'rgba(255, 132, 36, 0.9)', 'rgba(234, 88, 12, 0.4)');
+  var limeSprite = makeCrispSprite('rgba(255, 138, 46, 1)', 'rgba(255, 102, 0, 0.42)');
+  var deepSprite = makeCrispSprite('rgba(255, 98, 0, 0.96)', 'rgba(234, 88, 12, 0.36)');
   var lightLimeSprite = makeCrispSprite('rgba(217, 72, 0, 1)', 'rgba(255, 106, 0, 0.52)');
   var lightTealSprite = makeCrispSprite('rgba(255, 85, 0, 0.96)', 'rgba(255, 130, 30, 0.45)');
 
@@ -210,7 +210,7 @@
     var sinX = Math.sin(rotX);
 
     ctx.save();
-    ctx.globalCompositeOperation = isLight ? 'source-over' : 'lighter';
+    ctx.globalCompositeOperation = 'source-over';
 
     var spriteA = isLight ? lightLimeSprite : limeSprite;
     var spriteB = isLight ? lightTealSprite : deepSprite;
@@ -237,11 +237,9 @@
       var rim = 0.3 + 0.7 * Math.pow(Math.min(1, r2d), 1.5);
       var depth = Math.min(1, Math.max(0.18, 0.88 - z2 * 0.34));
       var twinkle = 0.82 + 0.18 * Math.sin(t * 1.6 + pt.seed);
-      var alpha = isLight
-        ? Math.min(0.95, (0.35 + rim * 0.75) * depth * twinkle)
-        : Math.min(0.98, rim * depth * twinkle * 0.9);
+      var alpha = Math.min(0.95, (0.35 + rim * 0.75) * depth * twinkle);
 
-      var size = (isLight ? 4.4 + pt.sz * 2.8 : 7.8 + pt.sz * 5.0) * scale;
+      var size = (isLight ? 4.4 + pt.sz * 2.8 : 4.2 + pt.sz * 2.6) * scale;
       ctx.globalAlpha = alpha;
       ctx.drawImage(
         pt.bright ? spriteA : spriteB,
