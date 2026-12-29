@@ -3399,8 +3399,13 @@ document.querySelectorAll('[data-b-insert]').forEach((btn) => {
 function updatePlatformGateStatus() {
   const igEl = document.getElementById('gateIgStatus');
   const ytEl = document.getElementById('gateYtStatus');
+  const igCta = document.getElementById('gateIgCtaLabel');
+  const ytCta = document.getElementById('gateYtCtaLabel');
+  const hasIg = state.accounts.length > 0;
+  const ytChs = state.ytChannels || [];
+  const hasYt = ytChs.length > 0;
   if (igEl) {
-    if (state.accounts.length > 0) {
+    if (hasIg) {
       igEl.className = 'badge good';
       igEl.innerHTML = `<span class="pulse-dot"></span>@${esc(state.accounts[0].username)}`;
     } else {
@@ -3408,9 +3413,11 @@ function updatePlatformGateStatus() {
       igEl.textContent = state.authenticated ? 'Not connected' : 'Sign in';
     }
   }
+  if (igCta) {
+    igCta.textContent = hasIg ? 'Open Instagram' : 'Connect Instagram';
+  }
   if (ytEl) {
-    const ytChs = state.ytChannels || [];
-    if (ytChs.length > 0) {
+    if (hasYt) {
       ytEl.className = `badge ${ytChs[0].isActive ? 'good' : 'warn'}`;
       ytEl.innerHTML = ytChs[0].isActive
         ? `<span class="pulse-dot"></span>${esc(ytChs[0].title)}`
@@ -3419,6 +3426,9 @@ function updatePlatformGateStatus() {
       ytEl.className = 'badge';
       ytEl.textContent = 'Connect channel';
     }
+  }
+  if (ytCta) {
+    ytCta.textContent = hasYt ? 'Open YouTube' : 'Connect YouTube';
   }
 }
 
