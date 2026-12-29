@@ -651,7 +651,7 @@ function renderRules() {
   const labelMap = {
     comment: `Posts & Reels (${counts.comment})`,
     mention: `Stories (${counts.mention})`,
-    dm: `DM Keywords (${counts.dm})`,
+    dm: `Auto DMs (${counts.dm})`,
   };
   const tabFilter =
     state.ruleTypeFilter === 'mention' || state.ruleTypeFilter === 'dm'
@@ -683,7 +683,7 @@ function renderRules() {
         : tabFilter === 'comment'
           ? 'No Post / Reel comment automations yet.'
           : tabFilter === 'dm'
-            ? 'No DM keyword automations yet.'
+            ? 'No Auto DM automations yet.'
             : 'No rules match.';
     el.innerHTML = `<div class="empty-state">${emptyLabel}</div>`;
     return;
@@ -3555,7 +3555,7 @@ function openBuilder(mode = 'dm', existing = null, opts = {}) {
   const defaultNames = {
     comment: 'Reel / Post Comment Automation',
     mention: 'Story Reply Automation',
-    dm: 'DM Keyword Automation',
+    dm: 'Auto DM',
   };
   document.getElementById('builderNameInput').value =
     existing?.name || tpl?.name || defaultNames[mode] || 'New Automation';
