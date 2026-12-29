@@ -2593,11 +2593,11 @@ function showPickerStep(step) {
   document.getElementById('pickerBackBtn')?.classList.toggle('hidden', !isMedia);
   const title = document.getElementById('pickerTitle');
   const sub = document.getElementById('pickerSubtitle');
-  if (title) title.textContent = isMedia ? 'Which Reel or Post?' : 'Start a new automation';
+  if (title) title.textContent = isMedia ? 'Which Reel or Post?' : 'Create an auto-reply';
   if (sub) {
     sub.textContent = isMedia
       ? 'Pick a specific Reel or Post, or apply to all of them.'
-      : 'Choose what triggers it, or pick a ready-made template.';
+      : 'Choose where you want FLECT to reply automatically.';
   }
 }
 
