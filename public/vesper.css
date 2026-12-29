@@ -303,7 +303,12 @@ body {
 }
 
 .v-phase-inner {
-  max-width: 400px;
+  max-width: 440px;
+  padding: 28px 30px;
+  border-radius: 20px;
+  background: rgba(0, 0, 0, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.75);
 }
 
 .v-phase.right .v-phase-inner {
@@ -313,8 +318,8 @@ body {
 @media (max-width: 900px) {
   .v-phase-inner {
     max-width: 100%;
-    background: rgba(0, 0, 0, 0.55);
-    padding: 20px;
+    background: rgba(0, 0, 0, 0.76);
+    padding: 22px;
     border-radius: var(--v-radius);
   }
 }

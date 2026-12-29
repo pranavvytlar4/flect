@@ -336,8 +336,13 @@
     var heroShift = Math.min(1, p * 4.5);
     var heroEase = 1 - Math.pow(1 - heroShift, 2.2);
     var heroRadius = Math.min(vw * 0.72, vh * 1.38);
-    var radius = lerp(heroRadius, Math.min(vw, vh) * 0.42, heroEase);
-    var centerX = vw * 0.5 + (mouse.sx - 0.5) * 18;
+    var radius = lerp(heroRadius, Math.min(vw, vh) * 0.36, heroEase);
+    var phaseSide = 0;
+    if (vw >= 1000 && p > 0.16) {
+      // Gently place the sculpture opposite the active phase text ([01] left, [02] right, [03] left)
+      phaseSide = Math.sin((p - 0.18) * Math.PI * 3.1) * 0.18;
+    }
+    var centerX = vw * (0.5 + lerp(0, phaseSide, heroEase)) + (mouse.sx - 0.5) * 18;
     var heroVisR = heroRadius * (fov / (fov + 1.15));
     var centerY = lerp(vh * 0.67 + heroVisR, vh * 0.5, heroEase);
 
