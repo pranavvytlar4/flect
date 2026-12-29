@@ -4029,9 +4029,7 @@ select option {
   padding: 8px 14px;
   border-radius: 10px;
   border: 1px solid var(--border);
-  background: color-mix(in srgb, var(--surface) 72%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: var(--surface-solid);
   color: var(--text-soft);
   font-size: 0.84rem;
   font-weight: 600;
@@ -4067,47 +4065,6 @@ select option {
   text-align: center;
   cursor: pointer;
   overflow: hidden;
-  transition: flex 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
-}
-
-.pg-half-aura {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  opacity: 0.55;
-  transition: opacity 0.32s ease;
-}
-
-.pg-half.is-ig .pg-half-aura {
-  background:
-    radial-gradient(circle at 46% 48%, rgba(214, 36, 159, 0.24) 0%, rgba(253, 89, 73, 0.12) 34%, transparent 72%);
-}
-
-.pg-half.is-yt .pg-half-aura {
-  background:
-    radial-gradient(circle at 54% 48%, rgba(255, 0, 0, 0.22) 0%, rgba(220, 38, 38, 0.09) 34%, transparent 72%);
-}
-
-html[data-theme="light"] .pg-half.is-ig .pg-half-aura {
-  background:
-    radial-gradient(circle at 46% 48%, rgba(214, 36, 159, 0.14) 0%, rgba(253, 89, 73, 0.07) 36%, transparent 72%);
-}
-
-html[data-theme="light"] .pg-half.is-yt .pg-half-aura {
-  background:
-    radial-gradient(circle at 54% 48%, rgba(255, 0, 0, 0.12) 0%, rgba(220, 38, 38, 0.05) 36%, transparent 72%);
-}
-
-.pg-split:hover .pg-half:not(:hover) {
-  opacity: 0.72;
-}
-
-.pg-half:hover {
-  flex: 1.14;
-}
-
-.pg-half:hover .pg-half-aura {
-  opacity: 1;
 }
 
 .pg-half-inner {
@@ -4120,27 +4077,9 @@ html[data-theme="light"] .pg-half.is-yt .pg-half-aura {
   gap: 16px;
 }
 
-.pg-status-pill {
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-}
-
 .pg-half-logo {
   display: grid;
   place-items: center;
-  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.pg-half-logo.is-ig {
-  filter: drop-shadow(0 14px 32px rgba(214, 36, 159, 0.42));
-}
-
-.pg-half-logo.is-yt {
-  filter: drop-shadow(0 14px 32px rgba(255, 0, 0, 0.38));
-}
-
-.pg-half:hover .pg-half-logo {
-  transform: translateY(-6px) scale(1.06);
 }
 
 .pg-half-title {
@@ -4173,9 +4112,7 @@ html[data-theme="light"] .pg-half.is-yt .pg-half-aura {
   padding: 13px 26px;
   border-radius: 999px;
   border: 1.5px solid var(--border-strong);
-  background: color-mix(in srgb, var(--surface-solid) 78%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: var(--surface-solid);
   color: var(--text);
   font-size: 0.92rem;
   font-weight: 700;
@@ -4183,11 +4120,7 @@ html[data-theme="light"] .pg-half.is-yt .pg-half-aura {
   align-items: center;
   justify-content: center;
   gap: 10px;
-  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
-}
-
-.pg-cta-arrow {
-  transition: transform 0.2s ease;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
 }
 
 .pg-half.is-ig:hover .pg-half-cta {
@@ -4200,10 +4133,6 @@ html[data-theme="light"] .pg-half.is-yt .pg-half-aura {
   background: #e60000;
   border-color: transparent;
   color: #ffffff;
-}
-
-.pg-half:hover .pg-cta-arrow {
-  transform: translateX(4px);
 }
 
 .pg-divider {
