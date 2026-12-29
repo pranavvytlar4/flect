@@ -41,10 +41,25 @@
     return c;
   }
 
+  function makeCrispSprite(coreColor, edgeColor) {
+    var c = document.createElement('canvas');
+    c.width = 24;
+    c.height = 24;
+    var g = c.getContext('2d');
+    var grad = g.createRadialGradient(12, 12, 2.5, 12, 12, 12);
+    grad.addColorStop(0, coreColor);
+    grad.addColorStop(0.5, coreColor);
+    grad.addColorStop(0.75, edgeColor);
+    grad.addColorStop(1, 'rgba(255, 106, 0, 0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 24, 24);
+    return c;
+  }
+
   var limeSprite = makeDotSprite('rgba(255, 255, 255, 1)', 'rgba(255, 165, 65, 0.96)', 'rgba(255, 102, 0, 0.48)');
   var deepSprite = makeDotSprite('rgba(255, 232, 200, 1)', 'rgba(255, 132, 36, 0.9)', 'rgba(234, 88, 12, 0.4)');
-  var lightLimeSprite = makeDotSprite('rgba(234, 88, 12, 1)', 'rgba(249, 115, 22, 0.72)', 'rgba(249, 115, 22, 0.16)');
-  var lightTealSprite = makeDotSprite('rgba(245, 124, 0, 0.96)', 'rgba(251, 146, 60, 0.6)', 'rgba(251, 146, 60, 0.14)');
+  var lightLimeSprite = makeCrispSprite('rgba(217, 72, 0, 1)', 'rgba(255, 106, 0, 0.52)');
+  var lightTealSprite = makeCrispSprite('rgba(255, 85, 0, 0.96)', 'rgba(255, 130, 30, 0.45)');
 
   var stars = [];
   var particles = [];
@@ -223,10 +238,10 @@
       var depth = Math.min(1, Math.max(0.18, 0.88 - z2 * 0.34));
       var twinkle = 0.82 + 0.18 * Math.sin(t * 1.6 + pt.seed);
       var alpha = isLight
-        ? Math.min(0.86, rim * depth * twinkle * 0.78)
+        ? Math.min(0.95, (0.35 + rim * 0.75) * depth * twinkle)
         : Math.min(0.98, rim * depth * twinkle * 0.9);
 
-      var size = (7.8 + pt.sz * 5.0) * scale;
+      var size = (isLight ? 4.4 + pt.sz * 2.8 : 7.8 + pt.sz * 5.0) * scale;
       ctx.globalAlpha = alpha;
       ctx.drawImage(
         pt.bright ? spriteA : spriteB,
