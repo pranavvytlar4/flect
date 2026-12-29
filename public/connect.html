@@ -352,29 +352,6 @@
       </div>
 
       <form class="connect-form" id="connectForm" action="/auth/instagram/connect" method="get">
-        <div>
-          <label class="connect-label" for="igHandleInput">Your Instagram username</label>
-          <div class="connect-input-wrap">
-            <span class="connect-at">@</span>
-            <input id="igHandleInput" type="text" placeholder="yourhandle" autocomplete="off" spellcheck="false" />
-          </div>
-        </div>
-
-        <div id="previewCard" class="connect-preview is-hidden">
-          <div class="connect-found-row">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
-            <span id="previewStatus">Account found</span>
-          </div>
-          <div class="connect-acct-row">
-            <div class="connect-avatar" id="previewAvatar">IG</div>
-            <div>
-              <div class="connect-acct-name" id="previewName">@yourhandle</div>
-              <div class="connect-acct-handle" id="previewHandle"></div>
-              <div class="connect-acct-meta" id="previewMeta">Creator or Business &middot; Official Meta Login</div>
-            </div>
-          </div>
-        </div>
-
         <button type="submit" class="connect-cta" id="connectCtaBtn">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="20" x="2" y="2" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg>
           <span id="connectCtaLabel">Sign in with Instagram</span>
@@ -396,15 +373,6 @@
   <script src="/bg-canvas.js?v=15"></script>
   <script>
     (function () {
-      var input = document.getElementById('igHandleInput');
-      var preview = document.getElementById('previewCard');
-      var statusEl = document.getElementById('previewStatus');
-      var avatarEl = document.getElementById('previewAvatar');
-      var nameEl = document.getElementById('previewName');
-      var handleEl = document.getElementById('previewHandle');
-      var metaEl = document.getElementById('previewMeta');
-      var ctaLabel = document.getElementById('connectCtaLabel');
-      var form = document.getElementById('connectForm');
       var helpLink = document.getElementById('toggleHelpLink');
       var helpPanel = document.getElementById('helpPanel');
       var themeBtn = document.getElementById('themeToggleBtn');
@@ -416,123 +384,12 @@
           try { localStorage.setItem('ig_theme', next); } catch (e) {}
         });
       }
-
-      var RECENT_KEY = 'flect_recent_handles';
-      var lookupTimer = null;
-      var lookupSeq = 0;
-
-      function fmtCount(n) {
-        if (typeof n !== 'number' || !isFinite(n)) return null;
-        if (n >= 1000000) return (n / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
-        if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K';
-        return String(n);
+      if (helpLink && helpPanel) {
+        helpLink.addEventListener('click', function (e) {
+          e.preventDefault();
+          helpPanel.classList.toggle('hidden');
+        });
       }
-
-      function getRecent() {
-        try {
-          var arr = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
-          return Array.isArray(arr) ? arr.filter(Boolean).slice(0, 4) : [];
-        } catch (e) {
-          return [];
-        }
-      }
-
-      function saveRecent(handle) {
-        if (!handle) return;
-        var next = [handle].concat(getRecent().filter(function (h) { return h.toLowerCase() !== handle.toLowerCase(); })).slice(0, 4);
-        try { localStorage.setItem(RECENT_KEY, JSON.stringify(next)); } catch (e) {}
-      }
-
-      var IG_LOGO_SVG = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="20" x="2" y="2" rx="5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.5" cy="6.5" r="1.1" fill="#FFFFFF" stroke="none"/></svg>';
-
-      function setAvatar(el, handle, url) {
-        el.innerHTML = '';
-        if (url) {
-          var img = document.createElement('img');
-          img.src = url;
-          img.alt = '@' + handle;
-          img.referrerPolicy = 'no-referrer';
-          img.onerror = function () {
-            el.innerHTML = IG_LOGO_SVG;
-          };
-          el.appendChild(img);
-        } else {
-          el.innerHTML = IG_LOGO_SVG;
-        }
-      }
-
-      function hidePreview() {
-        preview.classList.add('is-hidden');
-        preview.classList.remove('is-loading');
-      }
-
-      function renderFound(profile) {
-        preview.classList.remove('is-hidden', 'is-loading');
-        statusEl.textContent = 'Account found';
-        setAvatar(avatarEl, profile.username, profile.profilePictureUrl);
-        nameEl.textContent = profile.name || ('@' + profile.username);
-        handleEl.textContent = profile.name ? ('@' + profile.username) : '';
-        var parts = [];
-        var f = fmtCount(profile.followersCount);
-        var m = fmtCount(profile.mediaCount);
-        if (f !== null) parts.push(f + ' followers');
-        if (m !== null) parts.push(m + ' posts');
-        metaEl.textContent = parts.length ? parts.join(' · ') : 'Creator or Business · Official Meta Login';
-      }
-
-      function runLookup(clean) {
-        var mySeq = ++lookupSeq;
-        fetch('/api/public/ig-lookup?username=' + encodeURIComponent(clean))
-          .then(function (r) { return r.json(); })
-          .then(function (data) {
-            if (mySeq !== lookupSeq) return;
-            if (data && data.found && data.profile && data.profile.profilePictureUrl) {
-              renderFound(data.profile);
-            } else {
-              hidePreview();
-            }
-          })
-          .catch(function () {
-            if (mySeq !== lookupSeq) return;
-            hidePreview();
-          });
-      }
-
-      function updatePreview() {
-        var clean = (input.value || '').replace(/^@+/, '').replace(/[^a-zA-Z0-9._]/g, '');
-        if (clean !== input.value) input.value = clean;
-        clearTimeout(lookupTimer);
-        if (!clean) {
-          lookupSeq++;
-          hidePreview();
-          ctaLabel.textContent = 'Sign in with Instagram';
-          return;
-        }
-        ctaLabel.textContent = 'Sign in as @' + clean;
-        hidePreview();
-        lookupTimer = setTimeout(function () {
-          runLookup(clean);
-        }, 320);
-      }
-
-      input.addEventListener('input', updatePreview);
-      form.addEventListener('submit', function () {
-        var clean = (input.value || '').trim().replace(/^@+/, '');
-        if (clean) saveRecent(clean);
-      });
-
-      helpLink.addEventListener('click', function (e) {
-        e.preventDefault();
-        helpPanel.classList.toggle('hidden');
-      });
-
-      try {
-        var qp = new URLSearchParams(window.location.search).get('username');
-        if (qp) {
-          input.value = qp;
-          updatePreview();
-        }
-      } catch (e) {}
     })();
   </script>
   <script src="/no-copy.js?v=1"></script>

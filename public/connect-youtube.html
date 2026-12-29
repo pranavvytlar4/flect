@@ -405,40 +405,12 @@
       </p>
 
       <div id="helpPanel" class="connect-help-panel hidden">
-        1. Type your channel handle (for example <strong>@pranavgaming26</strong>) to preview your channel.<br />
-        2. Click <strong>Sign in</strong> and choose the Google account linked to that YouTube channel.<br />
+        1. Click <strong>Sign in with YouTube</strong> below.<br />
+        2. Choose the Google account linked to your YouTube channel.<br />
         3. If you see a testing warning screen, click the plain text <strong>Continue</strong> link to finish connecting.
       </div>
 
       <form class="connect-form" id="connectForm" action="/auth/youtube/connect" method="get">
-        <div>
-          <label class="connect-label" for="ytHandleInput">Search your YouTube channel or handle</label>
-          <div class="connect-input-wrap">
-            <span class="connect-at">@</span>
-            <input id="ytHandleInput" type="text" placeholder="pranavgaming or @yourchannel" autocomplete="off" spellcheck="false" />
-          </div>
-        </div>
-
-        <div id="resultsBox" class="connect-suggested hidden">
-          <span class="connect-suggested-label" id="resultsLabel">Matching channels</span>
-          <div id="resultsList" class="yt-results-list"></div>
-        </div>
-
-        <div id="previewCard" class="connect-preview is-hidden">
-          <div class="connect-found-row">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
-            <span id="previewStatus">Channel found</span>
-          </div>
-          <div class="connect-acct-row">
-            <div class="connect-avatar" id="previewAvatar">YT</div>
-            <div>
-              <div class="connect-acct-name" id="previewName">@yourchannel</div>
-              <div class="connect-acct-handle" id="previewHandle"></div>
-              <div class="connect-acct-meta" id="previewMeta">YouTube Channel &middot; Official Google Login</div>
-            </div>
-          </div>
-        </div>
-
         <button type="submit" class="connect-cta" id="connectCtaBtn">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="4"/><polygon points="10 9 15 12 10 15 10 9" fill="currentColor"/></svg>
           <span id="connectCtaLabel">Sign in with YouTube</span>
@@ -460,19 +432,6 @@
   <script src="/bg-canvas.js?v=15"></script>
   <script>
     (function () {
-      var input = document.getElementById('ytHandleInput');
-      var preview = document.getElementById('previewCard');
-      var statusEl = document.getElementById('previewStatus');
-      var avatarEl = document.getElementById('previewAvatar');
-      var nameEl = document.getElementById('previewName');
-      var handleEl = document.getElementById('previewHandle');
-      var metaEl = document.getElementById('previewMeta');
-      var ctaLabel = document.getElementById('connectCtaLabel');
-      var resultsBox = document.getElementById('resultsBox');
-      var resultsLabel = document.getElementById('resultsLabel');
-      var resultsList = document.getElementById('resultsList');
-      var selectedChannelHandle = '';
-      var form = document.getElementById('connectForm');
       var helpLink = document.getElementById('toggleHelpLink');
       var helpPanel = document.getElementById('helpPanel');
       var themeBtn = document.getElementById('themeToggleBtn');
@@ -484,186 +443,12 @@
           try { localStorage.setItem('ig_theme', next); } catch (e) {}
         });
       }
-
-      var RECENT_KEY = 'flect_recent_yt_handles';
-      var lookupTimer = null;
-      var lookupSeq = 0;
-
-      function fmtCount(n) {
-        if (typeof n !== 'number' || !isFinite(n)) return null;
-        if (n >= 1000000) return (n / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
-        if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K';
-        return String(n);
-      }
-
-      function getRecent() {
-        try {
-          var arr = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
-          return Array.isArray(arr) ? arr.filter(Boolean).slice(0, 4) : [];
-        } catch (e) {
-          return [];
-        }
-      }
-
-      function saveRecent(handle) {
-        if (!handle) return;
-        var next = [handle].concat(getRecent().filter(function (h) { return h.toLowerCase() !== handle.toLowerCase(); })).slice(0, 4);
-        try { localStorage.setItem(RECENT_KEY, JSON.stringify(next)); } catch (e) {}
-      }
-
-      function setAvatar(el, label, url) {
-        el.innerHTML = '';
-        if (url) {
-          var img = document.createElement('img');
-          img.src = url;
-          img.alt = label;
-          img.referrerPolicy = 'no-referrer';
-          img.onerror = function () {
-            el.textContent = label.replace(/^@+/, '').slice(0, 2).toUpperCase();
-          };
-          el.appendChild(img);
-        } else {
-          el.textContent = label.replace(/^@+/, '').slice(0, 2).toUpperCase();
-        }
-      }
-
-      function renderFallback(clean, isLoading) {
-        preview.classList.remove('is-hidden');
-        preview.classList.toggle('is-loading', Boolean(isLoading));
-        statusEl.textContent = isLoading ? 'Looking up channel...' : 'Ready to connect';
-        setAvatar(avatarEl, clean, null);
-        nameEl.textContent = '@' + clean;
-        handleEl.textContent = '';
-        metaEl.textContent = 'YouTube Channel · Official Google Login';
-      }
-
-      function renderFound(ch) {
-        preview.classList.remove('is-hidden', 'is-loading');
-        statusEl.textContent = 'Channel selected';
-        var handle = ch.handle || ('@' + (input.value || '').trim());
-        selectedChannelHandle = handle.replace(/^@+/, '');
-        setAvatar(avatarEl, ch.title || handle, ch.thumbnailUrl);
-        nameEl.textContent = ch.title || handle;
-        handleEl.textContent = handle;
-        ctaLabel.textContent = 'Sign in as ' + handle;
-        var parts = [];
-        var s = fmtCount(ch.subscriberCount);
-        var v = fmtCount(ch.videoCount);
-        if (s !== null) parts.push(s + ' subscribers');
-        if (v !== null) parts.push(v + ' videos');
-        metaEl.textContent = parts.length ? parts.join(' · ') : 'YouTube Channel · Official Google Login';
-      }
-
-      function renderResults(channels) {
-        if (!channels || channels.length === 0) {
-          resultsBox.classList.add('hidden');
-          resultsList.innerHTML = '';
-          return;
-        }
-        resultsBox.classList.remove('hidden');
-        resultsLabel.textContent = 'Matching channels (' + channels.length + ') — click yours';
-        resultsList.innerHTML = '';
-        channels.forEach(function (ch) {
-          var handle = ch.handle || ch.title;
-          var btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'yt-result-item';
-          var isSel = selectedChannelHandle && handle.replace(/^@+/, '').toLowerCase() === selectedChannelHandle.toLowerCase();
-          if (isSel) btn.classList.add('is-selected');
-
-          var av = document.createElement('span');
-          av.className = 'yt-result-av';
-          setAvatar(av, ch.title || handle, ch.thumbnailUrl);
-
-          var txt = document.createElement('span');
-          txt.className = 'yt-result-text';
-          var nm = document.createElement('div');
-          nm.className = 'yt-result-name';
-          nm.textContent = ch.title || handle;
-          var meta = document.createElement('div');
-          meta.className = 'yt-result-meta';
-          var parts = [handle];
-          var s = fmtCount(ch.subscriberCount);
-          var v = fmtCount(ch.videoCount);
-          if (s !== null) parts.push(s + ' subs');
-          if (v !== null) parts.push(v + ' videos');
-          meta.textContent = parts.join(' · ');
-          txt.appendChild(nm);
-          txt.appendChild(meta);
-
-          btn.appendChild(av);
-          btn.appendChild(txt);
-          btn.addEventListener('click', function () {
-            renderFound(ch);
-            resultsList.querySelectorAll('.yt-result-item').forEach(function (el) {
-              el.classList.remove('is-selected');
-            });
-            btn.classList.add('is-selected');
-          });
-          resultsList.appendChild(btn);
+      if (helpLink && helpPanel) {
+        helpLink.addEventListener('click', function (e) {
+          e.preventDefault();
+          helpPanel.classList.toggle('hidden');
         });
       }
-
-      function runLookup(clean) {
-        var mySeq = ++lookupSeq;
-        renderFallback(clean, true);
-        fetch('/api/public/yt-search?q=' + encodeURIComponent(clean))
-          .then(function (r) { return r.json(); })
-          .then(function (data) {
-            if (mySeq !== lookupSeq) return;
-            var list = data && Array.isArray(data.channels) ? data.channels : [];
-            if (list.length > 0) {
-              renderFound(list[0]);
-              renderResults(list);
-            } else {
-              renderResults([]);
-              renderFallback(clean, false);
-            }
-          })
-          .catch(function () {
-            if (mySeq !== lookupSeq) return;
-            renderResults([]);
-            renderFallback(clean, false);
-          });
-      }
-
-      function updatePreview() {
-        var clean = (input.value || '').replace(/^@+/, '').replace(/[^a-zA-Z0-9._ -]/g, '');
-        if (clean !== input.value) input.value = clean;
-        clearTimeout(lookupTimer);
-        if (!clean || clean.trim().length < 2) {
-          lookupSeq++;
-          selectedChannelHandle = '';
-          preview.classList.add('is-hidden');
-          resultsBox.classList.add('hidden');
-          ctaLabel.textContent = 'Sign in with YouTube';
-          return;
-        }
-        ctaLabel.textContent = 'Sign in as @' + clean.trim();
-        renderFallback(clean.trim(), true);
-        lookupTimer = setTimeout(function () {
-          runLookup(clean.trim());
-        }, 420);
-      }
-
-      input.addEventListener('input', updatePreview);
-      form.addEventListener('submit', function () {
-        var clean = (selectedChannelHandle || input.value || '').trim().replace(/^@+/, '');
-        if (clean) saveRecent(clean);
-      });
-
-      helpLink.addEventListener('click', function (e) {
-        e.preventDefault();
-        helpPanel.classList.toggle('hidden');
-      });
-
-      try {
-        var qp = new URLSearchParams(window.location.search).get('handle');
-        if (qp) {
-          input.value = qp;
-          updatePreview();
-        }
-      } catch (e) {}
     })();
   </script>
   <script src="/no-copy.js?v=1"></script>
