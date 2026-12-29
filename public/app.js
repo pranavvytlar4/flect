@@ -731,6 +731,9 @@ function renderRules() {
       const qrs = (r.quickReplies || [])
         .map((qr) => `<span class="qr-chip">${esc(qr.title)} → <span class="mono">${esc(qr.payload)}</span></span>`)
         .join('');
+      const kwText = (r.keywords || [])
+        .map((k) => `<span class="kw-chip">${esc(k === '.*' ? 'Any word' : k)}</span>`)
+        .join('');
       const isStoryRule = (r.channels || []).includes('mention') && !(r.channels || []).includes('comment');
       const matchedItem = r.targetMediaId
         ? isStoryRule
@@ -751,33 +754,19 @@ function renderRules() {
       return `<div class="rule-card ${r.targetMediaId ? 'has-media' : ''}">
         ${thumbHtml}
         <div class="rule-card-main">
-        <div class="row" style="justify-content:space-between;">
-          <div class="row" style="gap:8px;">
-            <strong>${esc(r.name)}</strong>
-            <span class="badge accent">${esc(r.matchType)}</span>
-            ${chBadges}
-            ${
-              r.targetMediaId
-                ? `<span class="badge" title="Only matches ${kindTag} ID ${esc(r.targetMediaId)}">${esc(kindTag)} ${esc(r.targetMediaId.slice(-6))}</span>`
-                : ''
-            }
-            ${r.requireFollow ? '<span class="badge accent" title="Users must follow before receiving the unlocked DM">Follow gate</span>' : ''}
-            <span class="badge">priority ${r.priority}</span>
-            ${r.caseSensitive ? '<span class="badge">case-sensitive</span>' : ''}
+          <div class="row" style="justify-content:space-between;gap:10px;">
+            <strong style="font-size:0.96rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(r.name)}</strong>
+            <div class="row" style="gap:8px;flex-shrink:0;">
+              <label class="switch" title="Enable or disable rule">
+                <input type="checkbox" data-toggle-rule="${esc(r.id)}" ${r.isActive ? 'checked' : ''} />
+                <span class="switch-track"><span class="switch-thumb"></span></span>
+              </label>
+              <button type="button" class="btn-sm" data-edit-rule="${esc(r.id)}">Edit</button>
+              <button type="button" class="btn-danger btn-sm" data-delete-rule="${esc(r.id)}">Delete</button>
+            </div>
           </div>
-          <div class="row" style="gap:8px;">
-            <label class="switch" title="Enable or disable rule">
-              <input type="checkbox" data-toggle-rule="${esc(r.id)}" ${r.isActive ? 'checked' : ''} />
-              <span class="switch-track"><span class="switch-thumb"></span></span>
-            </label>
-            <button type="button" class="btn-sm" data-edit-rule="${esc(r.id)}">Edit</button>
-            <button type="button" class="btn-danger btn-sm" data-delete-rule="${esc(r.id)}">Delete</button>
-          </div>
-        </div>
-        <div class="chip-row">${kws}</div>
-        ${r.publicReplyText ? `<div class="muted" style="font-size:0.8rem;"><strong>Public comment reply:</strong> ${esc(r.publicReplyText)}</div>` : ''}
-        <div class="rule-reply-preview">${esc(r.replyText)}</div>
-        ${qrs ? `<div class="chip-row">${qrs}</div>` : ''}
+          <div class="chip-row">${kwText}</div>
+          <div class="rule-reply-preview" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(r.replyText)}</div>
         </div>
       </div>`;
     })
@@ -2129,17 +2118,9 @@ async function loadYouTube(prefetched = null) {
         ? detail.rules
             .map(
               (r) => `<div class="rule-card">
-                <div class="row" style="justify-content:space-between;">
-                  <div class="row" style="gap:8px;">
-                    <strong>${esc(r.name)}</strong>
-                    <span class="badge yt-badge">${esc(r.matchType)}</span>
-                    ${
-                      r.targetVideoId
-                        ? `<a class="badge accent" href="https://www.youtube.com/shorts/${encodeURIComponent(r.targetVideoId)}" target="_blank" rel="noopener" style="text-decoration:none;">Short: ${esc(r.targetVideoId)} &nearr;</a>`
-                        : `<span class="badge">All Shorts &amp; Videos</span>`
-                    }
-                  </div>
-                  <div class="row" style="gap:8px;">
+                <div class="row" style="justify-content:space-between;gap:10px;">
+                  <strong style="font-size:0.96rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(r.name)}</strong>
+                  <div class="row" style="gap:8px;flex-shrink:0;">
                     <label class="switch">
                       <input type="checkbox" data-yt-toggle-rule="${esc(r.id)}" data-yt-ch="${esc(ch.id)}" ${r.isActive ? 'checked' : ''} />
                       <span class="switch-track"><span class="switch-thumb"></span></span>
@@ -2147,8 +2128,8 @@ async function loadYouTube(prefetched = null) {
                     <button type="button" class="btn-danger btn-sm" data-yt-del-rule="${esc(r.id)}" data-yt-ch="${esc(ch.id)}">Delete</button>
                   </div>
                 </div>
-                <div class="chip-row">${r.keywords.map((k) => `<span class="kw-chip mono">${esc(k)}</span>`).join('')}</div>
-                <div class="rule-reply-preview">${esc(r.replyText)}</div>
+                <div class="chip-row">${r.keywords.map((k) => `<span class="kw-chip">${esc(k === '.*' ? 'Any word' : k)}</span>`).join('')}</div>
+                <div class="rule-reply-preview" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(r.replyText)}</div>
               </div>`
             )
             .join('')
