@@ -5100,6 +5100,77 @@ html[data-theme="light"] .pg-or {
   padding: 10px;
 }
 
+/* Desktop split-screen locked viewport: ONLY right steps pane scrolls (Posts, Stories & DMs) */
+@media (min-width: 1025px) {
+  body.in-builder {
+    overflow: hidden;
+    height: 100vh;
+    height: 100dvh;
+  }
+  body.in-builder .cf-shell {
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+  body.in-builder .cf-main-stage {
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+    padding: 16px 24px 16px;
+    gap: 12px;
+  }
+  body.in-builder #view-builder:not(.hidden) {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  body.in-builder .cf-builder-topbar {
+    flex-shrink: 0;
+  }
+  body.in-builder .cf-builder-grid {
+    flex: 1;
+    min-height: 0;
+    align-items: stretch;
+    overflow: hidden;
+  }
+  body.in-builder .cf-preview-pane {
+    position: static;
+    height: 100%;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: none;
+    justify-content: center;
+    padding: 16px 20px;
+  }
+  body.in-builder .cf-preview-pane::-webkit-scrollbar {
+    display: none;
+  }
+  body.in-builder .cf-steps-pane {
+    height: 100%;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-right: 6px;
+    padding-bottom: 18px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+  body.in-builder .cf-steps-pane::-webkit-scrollbar {
+    width: 6px;
+  }
+  body.in-builder .cf-steps-pane::-webkit-scrollbar-thumb {
+    background: var(--border-strong);
+    border-radius: 999px;
+  }
+  body.in-builder .cf-steps-pane::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
 /* Disable text selection/copy across site; keep allowed inside text entry areas */
 body,
 body * {

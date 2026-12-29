@@ -387,6 +387,7 @@ function switchView(view) {
   if (!VIEW_TITLES[view]) return;
   state.activeView = view;
   document.getElementById('viewTitle').textContent = VIEW_TITLES[view];
+  document.body.classList.toggle('in-builder', view === 'builder');
   const stageHeader = document.getElementById('stageHeader');
   if (stageHeader) {
     stageHeader.classList.toggle('hidden', view === 'overview' || view === 'builder');
