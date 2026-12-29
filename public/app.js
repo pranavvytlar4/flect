@@ -1935,7 +1935,14 @@ async function loadYouTube(prefetched = null) {
               </div>`
             )
             .join('')
-        : `<div class="empty-state">No YouTube rules yet. Click <strong>+ New Rule</strong> to create your first auto-reply.</div>`;
+        : `<div class="yt-empty-rules">
+            <span class="yt-empty-icon" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            </span>
+            <strong class="yt-empty-title">No YouTube reply rules yet</strong>
+            <p class="yt-empty-sub">Create your first rule to reply automatically on Videos, Shorts, and Live streams.</p>
+            <button type="button" class="btn btn-shimmer btn-sm" data-yt-open-builder="${esc(ch.id)}">+ Create First Rule</button>
+          </div>`;
 
       const logsHtml = detail.logs.length
         ? detail.logs
@@ -1972,28 +1979,50 @@ async function loadYouTube(prefetched = null) {
             .join('')
         : `<div class="empty-state">No YouTube comment activity yet. New comments are checked automatically in the background.</div>`;
 
-      cards.push(`<article class="bento-card stack" style="gap:18px;">
-        <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:12px;">
-          <div class="row" style="gap:12px;align-items:center;">
-            <span class="yt-ch-avatar" data-yt-avatar="${esc(ch.handle || ch.title)}">${getFallbackLogoHtml('youtube')}</span>
-            <div>
-              <div class="row" style="gap:8px;flex-wrap:wrap;">
-                <strong style="font-size:1.1rem;letter-spacing:-0.01em;">${esc(ch.title)}</strong>
-                ${ch.isActive ? '<span class="badge good"><span class="pulse-dot"></span>Auto-checking</span>' : '<span class="badge warn">Paused</span>'}
-                ${ch.handle ? `<span class="muted" style="font-size:0.84rem;">${esc(ch.handle)}</span>` : ''}
+      const activeRulesCount = detail.rules.filter((r) => r.isActive).length;
+      const repliedLogsCount = detail.logs.filter((l) => l.status === 'replied').length;
+
+      cards.push(`<div class="stack yt-channel-stack" style="gap:16px;">
+        <article class="bento-card yt-hero-card">
+          <div class="yt-hero-top">
+            <div class="yt-hero-id">
+              <span class="yt-ch-avatar yt-hero-av ${ch.isActive ? 'is-live' : ''}" data-yt-avatar="${esc(ch.handle || ch.title)}">${getFallbackLogoHtml('youtube')}</span>
+              <div class="yt-hero-meta">
+                <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;">
+                  <strong class="yt-hero-name">${esc(ch.title)}</strong>
+                  ${ch.isActive ? '<span class="badge good"><span class="pulse-dot"></span>Auto-checking</span>' : '<span class="badge warn">Paused</span>'}
+                </div>
+                <div class="yt-hero-handle">${ch.handle ? esc(ch.handle) : 'YouTube Channel'} &middot; Background comment sync</div>
               </div>
-              <div class="muted" style="margin-top:3px;font-size:0.8rem;">Last checked ${esc(lastPolled)} &middot; Checks new comments automatically</div>
+            </div>
+            <div class="yt-hero-actions">
+              <button type="button" class="btn btn-shimmer btn-sm" data-yt-open-builder="${esc(ch.id)}">+ New Rule</button>
+              <label class="yt-auto-switch" title="Pause or resume YouTube auto-replies">
+                <span class="yt-auto-switch-lbl">${ch.isActive ? 'On' : 'Off'}</span>
+                <span class="switch">
+                  <input type="checkbox" data-yt-toggle-ch="${esc(ch.id)}" ${ch.isActive ? 'checked' : ''} />
+                  <span class="switch-track"><span class="switch-thumb"></span></span>
+                </span>
+              </label>
+              <span class="yt-action-sep" aria-hidden="true"></span>
+              <button type="button" class="btn-danger btn-sm" data-yt-disconnect="${esc(ch.id)}">Disconnect</button>
             </div>
           </div>
-          <div class="row" style="gap:10px;">
-            <button type="button" class="btn btn-shimmer btn-sm" data-yt-open-builder="${esc(ch.id)}">+ New Rule</button>
-            <label class="switch" title="Pause or resume YouTube replies">
-              <input type="checkbox" data-yt-toggle-ch="${esc(ch.id)}" ${ch.isActive ? 'checked' : ''} />
-              <span class="switch-track"><span class="switch-thumb"></span></span>
-            </label>
-            <button type="button" class="btn-danger btn-sm" data-yt-disconnect="${esc(ch.id)}">Disconnect</button>
+          <div class="yt-hero-stats">
+            <div class="yt-stat-cell">
+              <span class="yt-stat-label">Active Rules</span>
+              <strong class="yt-stat-val">${activeRulesCount}<span class="yt-stat-sub"> / ${detail.rules.length}</span></strong>
+            </div>
+            <div class="yt-stat-cell">
+              <span class="yt-stat-label">Replies Sent</span>
+              <strong class="yt-stat-val">${repliedLogsCount}</strong>
+            </div>
+            <div class="yt-stat-cell">
+              <span class="yt-stat-label">Last Checked</span>
+              <strong class="yt-stat-val yt-stat-val-sm">${esc(lastPolled)}</strong>
+            </div>
           </div>
-        </div>
+        </article>
 
         <form class="rule-card form-stack yt-builder-card hidden" data-yt-add-rule="${esc(ch.id)}">
           <div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px;">
@@ -2074,11 +2103,23 @@ async function loadYouTube(prefetched = null) {
           </div>
         </form>
 
-        <div class="stack" style="gap:10px;">
-          <strong style="font-size:0.94rem;">Active Rules (${detail.rules.length})</strong>
-          ${rulesHtml}
-        </div>
-      </article>`);
+        <article class="bento-card yt-rules-card">
+          <div class="yt-rules-head">
+            <div class="row" style="gap:8px;align-items:center;">
+              <strong style="font-size:1rem;letter-spacing:-0.01em;">Comment Reply Rules</strong>
+              <span class="badge">${detail.rules.length}</span>
+            </div>
+            ${
+              detail.rules.length > 0
+                ? `<button type="button" class="btn-ghost btn-sm" data-yt-open-builder="${esc(ch.id)}">+ Add rule</button>`
+                : ''
+            }
+          </div>
+          <div class="stack" style="gap:10px;">
+            ${rulesHtml}
+          </div>
+        </article>
+      </div>`);
     }
 
     contentEl.innerHTML = cards.join('');

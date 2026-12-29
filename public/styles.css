@@ -4861,6 +4861,198 @@ html[data-theme="light"] .pg-or {
   }
 }
 
+/* YouTube Home Redesigned Channel Card & Rules Section */
+.yt-hero-card {
+  padding: 0 !important;
+  overflow: hidden;
+}
+
+.yt-hero-top {
+  padding: 20px 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.yt-hero-id {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.yt-hero-av {
+  width: 52px;
+  height: 52px;
+  flex-shrink: 0;
+  border: 2px solid var(--border-strong);
+}
+
+.yt-hero-av.is-live {
+  border-color: rgba(34, 197, 94, 0.55);
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.14);
+}
+
+.yt-hero-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.yt-hero-name {
+  font-size: 1.18rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.yt-hero-handle {
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.yt-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.yt-auto-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--input-bg);
+  cursor: pointer;
+}
+
+.yt-auto-switch-lbl {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-soft);
+  min-width: 22px;
+}
+
+.yt-action-sep {
+  width: 1px;
+  height: 22px;
+  background: var(--border);
+}
+
+.yt-hero-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--input-bg) 52%, transparent);
+}
+
+.yt-stat-cell {
+  padding: 13px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.yt-stat-cell + .yt-stat-cell {
+  border-left: 1px solid var(--border);
+}
+
+.yt-stat-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+.yt-stat-val {
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.yt-stat-val-sm {
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.yt-stat-sub {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.yt-rules-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.yt-rules-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.yt-empty-rules {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
+  padding: 36px 20px;
+  border-radius: 14px;
+  border: 1px dashed var(--border-strong);
+  background: color-mix(in srgb, var(--input-bg) 45%, transparent);
+}
+
+.yt-empty-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+  margin-bottom: 4px;
+}
+
+.yt-empty-title {
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.yt-empty-sub {
+  margin: 0 0 8px;
+  max-width: 380px;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+@media (max-width: 640px) {
+  .yt-hero-stats {
+    grid-template-columns: 1fr;
+  }
+  .yt-stat-cell + .yt-stat-cell {
+    border-left: none;
+    border-top: 1px solid var(--border);
+  }
+  .yt-action-sep {
+    display: none;
+  }
+}
+
 /* Disable text selection/copy across site; keep allowed inside text entry areas */
 body,
 body * {
