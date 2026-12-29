@@ -689,6 +689,39 @@ function renderRules() {
     return;
   }
 
+  const accId = state.selectedAccountId;
+  const cachedMedia = (accId && state.igMediaCache?.[accId]?.media) || [];
+  const cachedStories = (accId && state.igStoriesCache?.[accId]?.stories) || [];
+  const needsMedia = filtered.some(
+    (r) => r.targetMediaId && (r.channels || []).includes('comment') && !cachedMedia.some((m) => m.id === r.targetMediaId)
+  );
+  const needsStories = filtered.some(
+    (r) =>
+      r.targetMediaId &&
+      (r.channels || []).includes('mention') &&
+      !(r.channels || []).includes('comment') &&
+      !cachedStories.some((s) => s.id === r.targetMediaId)
+  );
+  if (needsMedia && accId && !state.igMediaCache?.[accId]) {
+    api(`/api/accounts/${encodeURIComponent(accId)}/media?limit=18`)
+      .then((res) => {
+        state.igMediaCache[accId] = { media: res.media || [], warning: res.warning || null };
+        saveDashCache();
+        if (state.activeView === 'rules') renderRules();
+      })
+      .catch(() => {});
+  }
+  if (needsStories && accId && !state.igStoriesCache?.[accId]) {
+    state.igStoriesCache = state.igStoriesCache || {};
+    api(`/api/accounts/${encodeURIComponent(accId)}/stories`)
+      .then((res) => {
+        state.igStoriesCache[accId] = { stories: res.stories || [], warning: res.warning || null };
+        saveDashCache();
+        if (state.activeView === 'rules') renderRules();
+      })
+      .catch(() => {});
+  }
+
   el.innerHTML = filtered
     .map((r) => {
       const kws = r.keywords.map((k) => `<span class="kw-chip mono">${esc(k)}</span>`).join('');
@@ -698,7 +731,26 @@ function renderRules() {
       const qrs = (r.quickReplies || [])
         .map((qr) => `<span class="qr-chip">${esc(qr.title)} → <span class="mono">${esc(qr.payload)}</span></span>`)
         .join('');
-      return `<div class="rule-card">
+      const isStoryRule = (r.channels || []).includes('mention') && !(r.channels || []).includes('comment');
+      const matchedItem = r.targetMediaId
+        ? isStoryRule
+          ? cachedStories.find((s) => s.id === r.targetMediaId)
+          : cachedMedia.find((m) => m.id === r.targetMediaId)
+        : null;
+      const thumbUrl = matchedItem?.thumbnailUrl || '';
+      const isVideoItem = matchedItem && (matchedItem.mediaType === 'VIDEO' || matchedItem.productType === 'REELS');
+      const kindTag = isStoryRule ? 'Story' : matchedItem?.productType === 'REELS' ? 'Reel' : 'Post';
+      const captionPreview = matchedItem?.caption ? String(matchedItem.caption).trim().slice(0, 42) : '';
+      const thumbHtml = r.targetMediaId
+        ? `<div class="rule-media-thumb" title="${esc(captionPreview || `${kindTag} ${r.targetMediaId}`)}">
+            ${thumbUrl ? `<img src="${esc(thumbUrl)}" alt="${esc(kindTag)}" loading="lazy" />` : `<span class="rule-media-ph">${esc(kindTag)}</span>`}
+            ${isVideoItem ? '<span class="rule-media-play">&#9654;</span>' : ''}
+            <span class="rule-media-tag">${esc(kindTag)}</span>
+          </div>`
+        : '';
+      return `<div class="rule-card ${r.targetMediaId ? 'has-media' : ''}">
+        ${thumbHtml}
+        <div class="rule-card-main">
         <div class="row" style="justify-content:space-between;">
           <div class="row" style="gap:8px;">
             <strong>${esc(r.name)}</strong>
@@ -706,11 +758,7 @@ function renderRules() {
             ${chBadges}
             ${
               r.targetMediaId
-                ? (() => {
-                    const isStoryRule = (r.channels || []).includes('mention') && !(r.channels || []).includes('comment');
-                    const lbl = isStoryRule ? 'Story' : 'Reel';
-                    return `<span class="badge" title="Only matches ${lbl} ID ${esc(r.targetMediaId)}">${lbl} ${esc(r.targetMediaId.slice(-6))}</span>`;
-                  })()
+                ? `<span class="badge" title="Only matches ${kindTag} ID ${esc(r.targetMediaId)}">${esc(kindTag)} ${esc(r.targetMediaId.slice(-6))}</span>`
                 : ''
             }
             ${r.requireFollow ? '<span class="badge accent" title="Users must follow before receiving the unlocked DM">Follow gate</span>' : ''}
@@ -730,6 +778,7 @@ function renderRules() {
         ${r.publicReplyText ? `<div class="muted" style="font-size:0.8rem;"><strong>Public comment reply:</strong> ${esc(r.publicReplyText)}</div>` : ''}
         <div class="rule-reply-preview">${esc(r.replyText)}</div>
         ${qrs ? `<div class="chip-row">${qrs}</div>` : ''}
+        </div>
       </div>`;
     })
     .join('');
