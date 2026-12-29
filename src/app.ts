@@ -120,7 +120,9 @@ export function createApp(options: {
       if (lookupCache.size > 300) lookupCache.clear();
       lookupCache.set(username, { expiresAt: Date.now() + 5 * 60 * 1000, payload });
       res.json(payload);
-    } catch {
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn(`[ig-lookup] Failed for @${username}: ${msg.slice(0, 220)}`);
       res.json({ found: false });
     }
   });
@@ -220,7 +222,9 @@ export function createApp(options: {
       if (ytLookupCache.size > 300) ytLookupCache.clear();
       ytLookupCache.set(cacheKey, { expiresAt: Date.now() + 5 * 60 * 1000, payload });
       res.json(payload);
-    } catch {
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn(`[yt-lookup] Failed for @${clean}: ${msg.slice(0, 220)}`);
       res.json({ found: false });
     }
   });

@@ -198,12 +198,13 @@
       gap: 12px;
     }
     .connect-avatar {
+      position: relative;
       width: 48px;
       height: 48px;
-      border-radius: 12px;
-      background: var(--accent-soft);
-      border: 1px solid var(--accent-border);
-      color: var(--accent);
+      border-radius: 13px;
+      background: linear-gradient(45deg, #f09433, #e6683c, #dc2743, #cc2366, #bc1888);
+      border: none;
+      color: #ffffff;
       display: grid;
       place-items: center;
       font-weight: 800;
@@ -211,6 +212,7 @@
       flex-shrink: 0;
       overflow: hidden;
       text-transform: uppercase;
+      box-shadow: 0 6px 16px -6px rgba(214, 36, 159, 0.45);
     }
     .connect-avatar img {
       width: 100%;
@@ -417,6 +419,8 @@
         try { localStorage.setItem(RECENT_KEY, JSON.stringify(next)); } catch (e) {}
       }
 
+      var IG_LOGO_SVG = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="20" x="2" y="2" rx="5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.5" cy="6.5" r="1.1" fill="#FFFFFF" stroke="none"/></svg>';
+
       function setAvatar(el, handle, url) {
         el.innerHTML = '';
         if (url) {
@@ -425,11 +429,11 @@
           img.alt = '@' + handle;
           img.referrerPolicy = 'no-referrer';
           img.onerror = function () {
-            el.textContent = handle.slice(0, 2).toUpperCase();
+            el.innerHTML = IG_LOGO_SVG;
           };
           el.appendChild(img);
         } else {
-          el.textContent = handle.slice(0, 2).toUpperCase();
+          el.innerHTML = IG_LOGO_SVG;
         }
       }
 
