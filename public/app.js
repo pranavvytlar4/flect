@@ -3491,6 +3491,10 @@ document.getElementById('stageThemeToggleBtn')?.addEventListener('click', () => 
   setTheme(next);
   toast(`Switched to ${next} theme.`);
 });
+document.getElementById('gateThemeToggleBtn')?.addEventListener('click', () => {
+  const next = getTheme() === 'dark' ? 'light' : 'dark';
+  setTheme(next);
+});
 
 // Paint cached snapshot immediately (<10ms) so refresh has zero flash/lag, then revalidate live
 hydrateDashCache();
