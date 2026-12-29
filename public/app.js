@@ -375,11 +375,72 @@ function syncDashboardUrl(view) {
     if (!document.body.classList.contains('in-dashboard')) return;
     const params = new URLSearchParams();
     params.set('platform', state.platform === 'youtube' ? 'youtube' : 'instagram');
-    if (view && view !== 'builder' && VIEW_TITLES[view]) {
+    if (view && VIEW_TITLES[view]) {
       params.set('view', view);
+      if (view === 'builder') {
+        const mode = document.getElementById('builderModeInput')?.value || 'dm';
+        const ruleId = (document.getElementById('builderEditRuleId')?.value || '').trim();
+        const mediaId = (document.getElementById('builderTargetMediaId')?.value || '').trim();
+        params.set('mode', mode);
+        if (ruleId) params.set('rule', ruleId);
+        if (mediaId) params.set('media', mediaId);
+      } else if (view === 'content') {
+        const storiesActive = !document.getElementById('contentStoriesPane')?.classList.contains('hidden');
+        params.set('tab', storiesActive ? 'stories' : 'posts');
+      } else if (view === 'ytcontent') {
+        params.set('tab', state.ytContentCat || 'video');
+      }
     }
     const nextUrl = `${window.location.pathname}?${params.toString()}`;
     window.history.replaceState(null, '', nextUrl);
+  } catch {}
+}
+
+const BUILDER_DRAFT_KEY = 'flect_builder_draft_v1';
+
+function saveBuilderDraft() {
+  try {
+    if (state.activeView !== 'builder') return;
+    const mode = document.getElementById('builderModeInput')?.value || 'dm';
+    const draft = {
+      mode,
+      editRuleId: document.getElementById('builderEditRuleId')?.value || '',
+      name: document.getElementById('builderNameInput')?.value || '',
+      specificPost: Boolean(document.getElementById('builderSpecificPostToggle')?.checked),
+      targetMediaId: document.getElementById('builderTargetMediaId')?.value || '',
+      anyWord: Boolean(document.getElementById('builderAnyWordToggle')?.checked),
+      keywords: document.getElementById('builderKeywordsInput')?.value || '',
+      publicReplyOn: Boolean(document.getElementById('builderPublicReplyToggle')?.checked),
+      publicReplyText: document.getElementById('builderPublicReplyInput')?.value || '',
+      requireFollow: Boolean(document.getElementById('builderFollowGateToggle')?.checked),
+      followPromptText: document.getElementById('builderFollowPromptInput')?.value || '',
+      replyText: document.getElementById('builderReplyInput')?.value || '',
+      matchType: document.getElementById('builderMatchType')?.value || 'contains',
+      priority: document.getElementById('builderPriorityInput')?.value || '50',
+      caseSensitive: Boolean(document.getElementById('builderCaseSensitive')?.checked),
+      quickReplies: Array.from(document.querySelectorAll('#builderQrContainer .row')).map((r) => ({
+        title: r.querySelector('.b-qr-title')?.value || '',
+        payload: r.querySelector('.b-qr-payload')?.value || '',
+        url: r.querySelector('.b-qr-url')?.value || '',
+      })),
+    };
+    sessionStorage.setItem(BUILDER_DRAFT_KEY, JSON.stringify(draft));
+  } catch {}
+}
+
+function loadBuilderDraft() {
+  try {
+    const raw = sessionStorage.getItem(BUILDER_DRAFT_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+function clearBuilderDraft() {
+  try {
+    sessionStorage.removeItem(BUILDER_DRAFT_KEY);
   } catch {}
 }
 
@@ -2747,6 +2808,7 @@ async function loadYtContentGallery(force = false) {
 document.querySelectorAll('#ytContentSubTabs [data-ytc-tab]').forEach((btn) => {
   btn.addEventListener('click', () => {
     state.ytContentCat = btn.dataset.ytcTab;
+    syncDashboardUrl('ytcontent');
     void loadYtContentGallery(false);
   });
 });
@@ -3113,6 +3175,7 @@ document.querySelectorAll('#contentSubTabs .tab-btn').forEach((btn) => {
     const isPosts = btn.dataset.contentTab === 'posts';
     document.getElementById('contentPostsPane')?.classList.toggle('hidden', !isPosts);
     document.getElementById('contentStoriesPane')?.classList.toggle('hidden', isPosts);
+    syncDashboardUrl('content');
     if (!isPosts) void loadStoriesView(false);
   });
 });
@@ -3205,13 +3268,15 @@ function renderBuilderMiniPicker(items, kind = 'post') {
         : 'Click a post or reel above';
   }
 
-  box.querySelectorAll('[data-b-pick]').forEach((btn) => {
+    box.querySelectorAll('[data-b-pick]').forEach((btn) => {
     btn.addEventListener('click', () => {
       document.getElementById('builderTargetMediaId').value = btn.dataset.bPick;
       document.getElementById('builderSpecificPostToggle').checked = true;
       document.getElementById('builderAnyPostToggle').checked = false;
       renderBuilderMiniPicker(items, kind);
       updateBuilderPreview();
+      syncDashboardUrl('builder');
+      saveBuilderDraft();
     });
   });
 }
@@ -3277,6 +3342,7 @@ function updateBuilderPreview() {
   // Character counter
   const counter = document.getElementById('builderCharCount');
   if (counter) counter.textContent = `${replyRaw.length}/1000`;
+  saveBuilderDraft();
 
   // Suggested keyword active highlight
   const kwLower = new Set(kws.map((k) => k.toLowerCase()));
@@ -3443,6 +3509,7 @@ function openBuilder(mode = 'dm', existing = null, opts = {}) {
   setBuilderPreviewMode(isComment ? 'post' : isStory ? 'story' : 'dm');
   if (isComment || isStory) void loadBuilderMedia(false);
   updateBuilderPreview();
+  saveBuilderDraft();
 }
 
 async function saveBuilderRule(isActive) {
@@ -3513,6 +3580,7 @@ async function saveBuilderRule(isActive) {
       });
     }
     toast(isActive ? 'Automation started!' : 'Draft saved.');
+    clearBuilderDraft();
     await selectAccount(state.selectedAccountId);
     switchView('rules');
   } catch (err) {
@@ -3520,7 +3588,10 @@ async function saveBuilderRule(isActive) {
   }
 }
 
-document.getElementById('builderBackBtn')?.addEventListener('click', () => switchView(builderReturnView || 'rules'));
+document.getElementById('builderBackBtn')?.addEventListener('click', () => {
+  clearBuilderDraft();
+  switchView(builderReturnView || 'rules');
+});
 document.getElementById('builderSaveDraftBtn')?.addEventListener('click', () => void saveBuilderRule(false));
 document.getElementById('builderStartBtn')?.addEventListener('click', () => void saveBuilderRule(true));
 document.getElementById('builderAddQrBtn')?.addEventListener('click', () => addBuilderQrRow());
@@ -3675,7 +3746,7 @@ function selectPlatform(platform, initialView = null) {
 
   const fallbackView = state.platform === 'youtube' ? 'youtube' : 'overview';
   const targetView =
-    initialView && initialView !== 'builder' && VIEW_TITLES[initialView]
+    initialView && VIEW_TITLES[initialView]
       ? initialView
       : fallbackView;
   switchView(targetView);
@@ -3732,17 +3803,89 @@ document.getElementById('gateThemeToggleBtn')?.addEventListener('click', () => {
 // Paint cached snapshot immediately (<10ms) so refresh has zero flash/lag, then revalidate live
 hydrateDashCache();
 
-// Restore active platform & view on refresh via URL query params; plain /dashboard still opens chooser first
+// Restore active platform, view, sub-tab & live Builder draft on refresh via URL query params
+let pendingUrlRestore = null;
 try {
   const qs = new URLSearchParams(window.location.search);
   const qp = qs.get('platform');
   const qv = qs.get('view');
+  const qMode = qs.get('mode');
+  const qRule = qs.get('rule');
+  const qMedia = qs.get('media');
+  const qTab = qs.get('tab');
   if (qp === 'instagram' || qp === 'youtube') {
+    if (qv === 'ytcontent' && (qTab === 'video' || qTab === 'short' || qTab === 'live')) {
+      state.ytContentCat = qTab;
+    }
+    if (qv === 'content' && qTab === 'stories') {
+      document.querySelectorAll('#contentSubTabs .tab-btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.contentTab === 'stories');
+      });
+      document.getElementById('contentPostsPane')?.classList.add('hidden');
+      document.getElementById('contentStoriesPane')?.classList.remove('hidden');
+    }
+    if (qv === 'builder') {
+      pendingUrlRestore = {
+        mode: qMode === 'comment' || qMode === 'mention' || qMode === 'dm' ? qMode : 'dm',
+        ruleId: qRule || '',
+        mediaId: qMedia || '',
+        draft: loadBuilderDraft(),
+      };
+    }
     selectPlatform(qp, qv);
   }
 } catch {}
 
-dashboardLoadPromise = loadDashboard(true).then(() => updatePlatformGateStatus());
+dashboardLoadPromise = loadDashboard(true).then(() => {
+  updatePlatformGateStatus();
+  if (pendingUrlRestore) {
+    const r = pendingUrlRestore;
+    pendingUrlRestore = null;
+    const existing = r.ruleId ? state.rules.find((x) => x.id === r.ruleId) || null : null;
+    const mode = r.draft?.mode || r.mode;
+    const targetMediaId = r.draft?.targetMediaId || r.mediaId || '';
+    openBuilder(mode, existing, targetMediaId ? { targetMediaId } : {});
+    if (r.draft && (!r.draft.editRuleId || r.draft.editRuleId === r.ruleId)) {
+      const d = r.draft;
+      if (d.name) document.getElementById('builderNameInput').value = d.name;
+      if (d.replyText) document.getElementById('builderReplyInput').value = d.replyText;
+      document.getElementById('builderAnyWordToggle').checked = Boolean(d.anyWord);
+      document.getElementById('builderSpecificKwToggle').checked = !d.anyWord;
+      document.getElementById('builderKwWrap')?.classList.toggle('hidden', Boolean(d.anyWord));
+      if (!d.anyWord && d.keywords) document.getElementById('builderKeywordsInput').value = d.keywords;
+      if (typeof d.specificPost === 'boolean' && (mode === 'comment' || mode === 'mention')) {
+        document.getElementById('builderSpecificPostToggle').checked = d.specificPost;
+        document.getElementById('builderAnyPostToggle').checked = !d.specificPost;
+        document.getElementById('builderMediaPickWrap')?.classList.toggle('hidden', !d.specificPost);
+        if (d.specificPost && d.targetMediaId) {
+          document.getElementById('builderTargetMediaId').value = d.targetMediaId;
+        }
+      }
+      if (mode === 'comment') {
+        document.getElementById('builderPublicReplyToggle').checked = Boolean(d.publicReplyOn);
+        document.getElementById('builderPublicReplyWrap')?.classList.toggle('hidden', !d.publicReplyOn);
+        if (d.publicReplyText) document.getElementById('builderPublicReplyInput').value = d.publicReplyText;
+      }
+      document.getElementById('builderFollowGateToggle').checked = Boolean(d.requireFollow);
+      document.getElementById('builderFollowPromptWrap')?.classList.toggle('hidden', !d.requireFollow);
+      if (d.followPromptText) document.getElementById('builderFollowPromptInput').value = d.followPromptText;
+      if (d.matchType) document.getElementById('builderMatchType').value = d.matchType;
+      if (d.priority) document.getElementById('builderPriorityInput').value = String(d.priority);
+      document.getElementById('builderCaseSensitive').checked = Boolean(d.caseSensitive);
+      if (Array.isArray(d.quickReplies) && d.quickReplies.length > 0) {
+        const qrBox = document.getElementById('builderQrContainer');
+        if (qrBox) {
+          qrBox.innerHTML = '';
+          d.quickReplies.forEach((qr) => addBuilderQrRow(qr.title, qr.payload, qr.url || ''));
+        }
+      }
+      updateBuilderPreview();
+    }
+    if (mode === 'comment' || mode === 'mention') {
+      void loadBuilderMedia(false);
+    }
+  }
+});
 
 /* Mobile navigation drawer (clean 56px top bar on phones for Instagram & YouTube) */
 (function initMobileNav() {
