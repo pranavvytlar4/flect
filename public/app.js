@@ -3164,14 +3164,18 @@ function addBuilderQrRow(title = '', payload = '', url = '') {
   updateBuilderPreview();
 }
 
-function renderBuilderMiniPicker(items) {
+function renderBuilderMiniPicker(items, kind = 'post') {
   const box = document.getElementById('builderMediaPicker');
   const label = document.getElementById('builderSelectedMediaLabel');
   if (!box) return;
+  const isStory = kind === 'story';
   const curId = (document.getElementById('builderTargetMediaId')?.value || '').trim();
   const checkSvg = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>';
   if (!items || items.length === 0) {
-    box.innerHTML = `<div class="muted" style="grid-column:span 3;font-size:0.74rem;padding:6px;">No posts found yet. Click Refresh or toggle Any post.</div>`;
+    box.innerHTML = isStory
+      ? `<div class="muted" style="grid-column:span 3;font-size:0.74rem;padding:6px;">No active stories in the last 24h. Post a Story or toggle &ldquo;Any story&rdquo; to cover all Stories.</div>`
+      : `<div class="muted" style="grid-column:span 3;font-size:0.74rem;padding:6px;">No posts found yet. Click Refresh or toggle Any post.</div>`;
+    if (label) label.textContent = isStory ? 'No active stories right now' : 'Click a post or reel above';
     return;
   }
   box.innerHTML = items
@@ -3179,8 +3183,11 @@ function renderBuilderMiniPicker(items) {
       const sel = curId === m.id;
       const thumb = m.thumbnailUrl
         ? `<img src="${esc(m.thumbnailUrl)}" alt="" loading="lazy" />`
-        : `<span class="muted" style="font-size:0.65rem;">Post</span>`;
-      return `<button type="button" class="media-tile ${sel ? 'is-selected' : ''}" data-b-pick="${esc(m.id)}" title="${esc(m.caption || m.id)}">
+        : `<span class="muted" style="font-size:0.65rem;">${isStory ? 'Story' : 'Post'}</span>`;
+      const tileTitle = isStory
+        ? (m.timestamp ? `Story · ${formatRelativeTime(Date.parse(m.timestamp))}` : m.id)
+        : (m.caption || m.id);
+      return `<button type="button" class="media-tile ${sel ? 'is-selected' : ''}" data-b-pick="${esc(m.id)}" title="${esc(tileTitle)}">
         <div class="media-tile-thumb ig">${thumb}<span class="media-tile-check">${checkSvg}</span></div>
       </button>`;
     })
@@ -3189,8 +3196,12 @@ function renderBuilderMiniPicker(items) {
   if (label) {
     const found = items.find((m) => m.id === curId);
     label.textContent = found
-      ? `Selected: ${(found.caption || found.id).slice(0, 34)}`
-      : 'Click a post or reel above';
+      ? isStory
+        ? `Selected story (${found.timestamp ? formatRelativeTime(Date.parse(found.timestamp)) : found.id.slice(-6)})`
+        : `Selected: ${(found.caption || found.id).slice(0, 34)}`
+      : isStory
+        ? 'Click an active story above'
+        : 'Click a post or reel above';
   }
 
   box.querySelectorAll('[data-b-pick]').forEach((btn) => {
@@ -3198,7 +3209,7 @@ function renderBuilderMiniPicker(items) {
       document.getElementById('builderTargetMediaId').value = btn.dataset.bPick;
       document.getElementById('builderSpecificPostToggle').checked = true;
       document.getElementById('builderAnyPostToggle').checked = false;
-      renderBuilderMiniPicker(items);
+      renderBuilderMiniPicker(items, kind);
       updateBuilderPreview();
     });
   });
@@ -3207,18 +3218,36 @@ function renderBuilderMiniPicker(items) {
 async function loadBuilderMedia(force = false) {
   const accId = state.selectedAccountId;
   if (!accId) return;
+  const mode = document.getElementById('builderModeInput')?.value || 'dm';
+  if (mode === 'mention') {
+    state.igStoriesCache = state.igStoriesCache || {};
+    if (!force && state.igStoriesCache[accId]) {
+      renderBuilderMiniPicker(state.igStoriesCache[accId].stories, 'story');
+      updateBuilderPreview();
+      return;
+    }
+    try {
+      const res = await api(`/api/accounts/${encodeURIComponent(accId)}/stories`);
+      state.igStoriesCache[accId] = { stories: res.stories || [], warning: res.warning || null };
+      renderBuilderMiniPicker(state.igStoriesCache[accId].stories, 'story');
+      updateBuilderPreview();
+    } catch {
+      renderBuilderMiniPicker([], 'story');
+    }
+    return;
+  }
   if (!force && state.igMediaCache[accId]) {
-    renderBuilderMiniPicker(state.igMediaCache[accId].media);
+    renderBuilderMiniPicker(state.igMediaCache[accId].media, 'post');
     updateBuilderPreview();
     return;
   }
   try {
     const res = await api(`/api/accounts/${encodeURIComponent(accId)}/media?limit=18`);
     state.igMediaCache[accId] = { media: res.media || [], warning: res.warning || null };
-    renderBuilderMiniPicker(state.igMediaCache[accId].media);
+    renderBuilderMiniPicker(state.igMediaCache[accId].media, 'post');
     updateBuilderPreview();
   } catch {
-    renderBuilderMiniPicker([]);
+    renderBuilderMiniPicker([], 'post');
   }
 }
 
@@ -3340,11 +3369,18 @@ function openBuilder(mode = 'dm', existing = null, opts = {}) {
   // Step visibility & numbering
   const isComment = mode === 'comment';
   const isStory = mode === 'mention';
-  document.getElementById('cfStepTarget').classList.toggle('hidden', !isComment);
+  const hasTargetPicker = isComment || isStory;
+  document.getElementById('cfStepTarget').classList.toggle('hidden', !hasTargetPicker);
   document.getElementById('builderPublicReplyBox').classList.toggle('hidden', !isComment);
-  document.getElementById('cfStepNumKw').textContent = isComment ? '2' : '1';
-  document.getElementById('cfStepNumGate').textContent = isComment ? '3' : '2';
-  document.getElementById('cfStepNumReply').textContent = isComment ? '4' : '3';
+  const step1Title = document.getElementById('cfStep1Title');
+  const stepSpecLbl = document.getElementById('cfStepSpecificLabel');
+  const stepAnyLbl = document.getElementById('cfStepAnyLabel');
+  if (step1Title) step1Title.textContent = isStory ? 'When someone replies to' : 'When a user comments on';
+  if (stepSpecLbl) stepSpecLbl.textContent = isStory ? 'A specific active story' : 'A specific post or reel';
+  if (stepAnyLbl) stepAnyLbl.textContent = isStory ? 'Any story (or mention)' : 'Any post or reel';
+  document.getElementById('cfStepNumKw').textContent = hasTargetPicker ? '2' : '1';
+  document.getElementById('cfStepNumGate').textContent = hasTargetPicker ? '3' : '2';
+  document.getElementById('cfStepNumReply').textContent = hasTargetPicker ? '4' : '3';
   document.getElementById('cfStepKwTitle').textContent = isComment
     ? 'And his/her comment has'
     : isStory
@@ -3402,7 +3438,7 @@ function openBuilder(mode = 'dm', existing = null, opts = {}) {
 
   switchView('builder');
   setBuilderPreviewMode(isComment ? 'post' : isStory ? 'story' : 'dm');
-  if (isComment) void loadBuilderMedia(false);
+  if (isComment || isStory) void loadBuilderMedia(false);
   updateBuilderPreview();
 }
 
@@ -3427,8 +3463,8 @@ async function saveBuilderRule(isActive) {
   }
 
   const specPost =
-    (mode === 'comment' && document.getElementById('builderSpecificPostToggle').checked) ||
-    (mode === 'mention' && Boolean(document.getElementById('builderTargetMediaId').value.trim()));
+    (mode === 'comment' || mode === 'mention') &&
+    document.getElementById('builderSpecificPostToggle').checked;
   const targetMediaId = specPost ? document.getElementById('builderTargetMediaId').value.trim() : '';
   const pubOn = mode === 'comment' && document.getElementById('builderPublicReplyToggle').checked;
   const publicReplyText = pubOn ? document.getElementById('builderPublicReplyInput').value.trim() : '';
