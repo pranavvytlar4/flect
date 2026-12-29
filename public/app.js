@@ -1541,7 +1541,7 @@ async function loadAnalytics(days = 14) {
             }
             <div class="an-tip">
               <div class="an-tip-date">${esc(dateLabel)}</div>
-              <div class="an-tip-row"><span class="legend-dot" style="background:#5b7cff;"></span>Replied <strong>${d.replied}</strong></div>
+              <div class="an-tip-row"><span class="legend-dot" style="background:#ff6a00;"></span>Replied <strong>${d.replied}</strong></div>
               <div class="an-tip-row"><span class="legend-dot" style="background:rgba(148,163,184,0.55);"></span>Skipped <strong>${d.skipped}</strong></div>
               ${d.errors > 0 ? `<div class="an-tip-row"><span class="legend-dot" style="background:#ef4444;"></span>Error <strong>${d.errors}</strong></div>` : ''}
             </div>

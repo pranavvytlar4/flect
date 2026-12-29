@@ -99,15 +99,15 @@
     var grad = g.createRadialGradient(14, 14, 0.6, 14, 14, 14);
     grad.addColorStop(0, innerColor);
     grad.addColorStop(0.32, midColor);
-    grad.addColorStop(0.62, outerColor || 'rgba(91, 124, 255, 0.28)');
+    grad.addColorStop(0.62, outerColor || 'rgba(255, 106, 0, 0.28)');
     grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
     g.fillStyle = grad;
     g.fillRect(0, 0, 28, 28);
     return c;
   }
 
-  var limeSprite = makeDotSprite('rgba(255, 255, 255, 1)', 'rgba(130, 198, 255, 0.96)', 'rgba(91, 124, 255, 0.48)');
-  var deepLimeSprite = makeDotSprite('rgba(225, 240, 255, 1)', 'rgba(105, 165, 255, 0.9)', 'rgba(79, 110, 247, 0.38)');
+  var limeSprite = makeDotSprite('rgba(255, 255, 255, 1)', 'rgba(255, 165, 65, 0.96)', 'rgba(255, 106, 0, 0.48)');
+  var deepLimeSprite = makeDotSprite('rgba(255, 232, 200, 1)', 'rgba(255, 132, 36, 0.9)', 'rgba(234, 88, 12, 0.38)');
 
   // Canvases
   var nebulaCanvas = document.getElementById('nebula-canvas');
