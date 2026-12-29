@@ -455,14 +455,9 @@
         }
       }
 
-      function renderFallback(clean, isLoading) {
-        preview.classList.remove('is-hidden');
-        preview.classList.toggle('is-loading', Boolean(isLoading));
-        statusEl.textContent = isLoading ? 'Looking up account...' : 'Ready to connect';
-        setAvatar(avatarEl, clean, null);
-        nameEl.textContent = '@' + clean;
-        handleEl.textContent = '';
-        metaEl.textContent = 'Creator or Business · Official Meta Login';
+      function hidePreview() {
+        preview.classList.add('is-hidden');
+        preview.classList.remove('is-loading');
       }
 
       function renderFound(profile) {
@@ -481,20 +476,19 @@
 
       function runLookup(clean) {
         var mySeq = ++lookupSeq;
-        renderFallback(clean, true);
         fetch('/api/public/ig-lookup?username=' + encodeURIComponent(clean))
           .then(function (r) { return r.json(); })
           .then(function (data) {
             if (mySeq !== lookupSeq) return;
-            if (data && data.found && data.profile) {
+            if (data && data.found && data.profile && data.profile.profilePictureUrl) {
               renderFound(data.profile);
             } else {
-              renderFallback(clean, false);
+              hidePreview();
             }
           })
           .catch(function () {
             if (mySeq !== lookupSeq) return;
-            renderFallback(clean, false);
+            hidePreview();
           });
       }
 
@@ -504,12 +498,12 @@
         clearTimeout(lookupTimer);
         if (!clean) {
           lookupSeq++;
-          preview.classList.add('is-hidden');
+          hidePreview();
           ctaLabel.textContent = 'Sign in with Instagram';
           return;
         }
         ctaLabel.textContent = 'Sign in as @' + clean;
-        renderFallback(clean, true);
+        hidePreview();
         lookupTimer = setTimeout(function () {
           runLookup(clean);
         }, 320);
