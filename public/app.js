@@ -1447,6 +1447,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 document.getElementById('logoutBtn').addEventListener('click', async () => {
+  const fromPlatform = state.platform;
   try {
     await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
   } catch (e) {}
@@ -1463,15 +1464,13 @@ document.getElementById('logoutBtn').addEventListener('click', async () => {
   state.ytVideosCache = {};
   clearDashCache();
   sessionStorage.removeItem('ig_admin_key');
-  document.getElementById('headerAccountBadge').classList.add('hidden');
-  document.getElementById('headerAccountToggle').classList.add('hidden');
-  document.getElementById('unlockedPill').classList.add('hidden');
-  document.getElementById('logoutBtn').classList.add('hidden');
-  renderAccountsSidebar();
-  renderOverview();
-  renderRules();
-  renderLogs();
-  toast('Signed out.');
+  const nextUrl =
+    fromPlatform === 'instagram'
+      ? '/connect'
+      : fromPlatform === 'youtube'
+        ? '/connect-youtube'
+        : '/dashboard';
+  window.location.href = nextUrl;
 });
 
 document.querySelectorAll('#ruleChannelsGroup input[type="checkbox"]').forEach((cb) => {
