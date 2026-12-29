@@ -131,7 +131,7 @@ export function createYouTubeAuthRouter(deps: {
       const isHttps = config.publicBaseUrl.startsWith('https://') || req.secure;
       res.setHeader(
         'Set-Cookie',
-        `yt_session=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${7 * 24 * 60 * 60}${isHttps ? '; Secure' : ''}`
+        `yt_session=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${90 * 24 * 60 * 60}${isHttps ? '; Secure' : ''}`
       );
 
       res.redirect('/dashboard?platform=youtube');

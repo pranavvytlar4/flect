@@ -232,7 +232,7 @@ describe('multi-tenant OAuth, webhooks, and admin API integration', () => {
     const homeRes = await fetch(`${baseUrl}/`);
     assert.equal(homeRes.status, 200);
     const homeHtml = await homeRes.text();
-    assert.ok(homeHtml.includes('FLECT — Instagram DM Automation'));
+    assert.ok(homeHtml.includes('FLECT — Creator Automation Platform'));
     const dashRes = await fetch(`${baseUrl}/dashboard`);
     assert.equal(dashRes.status, 200);
     const dashHtml = await dashRes.text();

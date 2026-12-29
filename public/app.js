@@ -1449,21 +1449,38 @@ document.addEventListener('keydown', (e) => {
 document.getElementById('logoutBtn').addEventListener('click', async () => {
   const fromPlatform = state.platform;
   try {
-    await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+    await fetch('/api/auth/logout', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ platform: fromPlatform }),
+    });
   } catch (e) {}
-  state.apiKey = '';
-  state.authenticated = false;
-  state.role = null;
-  state.accounts = [];
-  state.selectedAccountId = null;
-  state.selectedAccount = null;
-  state.rules = [];
-  state.logs = [];
-  state.ytChannels = [];
-  state.igMediaCache = {};
-  state.ytVideosCache = {};
+  if (fromPlatform === 'instagram') {
+    state.accounts = [];
+    state.selectedAccountId = null;
+    state.selectedAccount = null;
+    state.rules = [];
+    state.logs = [];
+    state.igMediaCache = {};
+  } else if (fromPlatform === 'youtube') {
+    state.ytChannels = [];
+    state.ytVideosCache = {};
+  } else {
+    state.apiKey = '';
+    state.authenticated = false;
+    state.role = null;
+    state.accounts = [];
+    state.selectedAccountId = null;
+    state.selectedAccount = null;
+    state.rules = [];
+    state.logs = [];
+    state.ytChannels = [];
+    state.igMediaCache = {};
+    state.ytVideosCache = {};
+    sessionStorage.removeItem('ig_admin_key');
+  }
   clearDashCache();
-  sessionStorage.removeItem('ig_admin_key');
   const nextUrl =
     fromPlatform === 'instagram'
       ? '/connect'

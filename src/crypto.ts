@@ -151,7 +151,7 @@ export interface UserSessionPayload {
 export function createSessionToken(
   secret: string,
   accountIds: string[],
-  ttlMs = 7 * 24 * 60 * 60 * 1000
+  ttlMs = 90 * 24 * 60 * 60 * 1000
 ): string {
   const uniqueIds = Array.from(new Set(accountIds.map((id) => String(id).trim()).filter(Boolean)));
   const now = Date.now();

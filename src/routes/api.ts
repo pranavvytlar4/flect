@@ -92,18 +92,25 @@ export function createApiRouter(deps: {
     };
   }
 
-  function clearSessionCookie(res: Response): void {
+  function clearSessionCookie(res: Response, platform?: 'instagram' | 'youtube'): void {
     const isHttps = config.publicBaseUrl.startsWith('https://');
     const sec = isHttps ? '; Secure' : '';
-    res.setHeader('Set-Cookie', [
-      `ig_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${sec}`,
-      `yt_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${sec}`,
-    ]);
+    const cookies: string[] = [];
+    if (!platform || platform === 'instagram') {
+      cookies.push(`ig_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${sec}`);
+    }
+    if (!platform || platform === 'youtube') {
+      cookies.push(`yt_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${sec}`);
+    }
+    res.setHeader('Set-Cookie', cookies);
   }
 
-  router.post('/auth/logout', (_req: Request, res: Response) => {
-    clearSessionCookie(res);
-    res.json({ ok: true });
+  router.post('/auth/logout', (req: Request, res: Response) => {
+    const rawPlat = typeof req.body?.platform === 'string' ? req.body.platform.trim() : '';
+    const platform =
+      rawPlat === 'instagram' || rawPlat === 'youtube' ? rawPlat : undefined;
+    clearSessionCookie(res, platform);
+    res.json({ ok: true, platform: platform ?? 'all' });
   });
 
   function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
@@ -356,13 +363,13 @@ export function createApiRouter(deps: {
     if (req.auth?.role === 'user' && req.auth.allowedAccountIds) {
       const remaining = Array.from(req.auth.allowedAccountIds).filter((id) => id !== req.params.id);
       if (remaining.length === 0) {
-        clearSessionCookie(res);
+        clearSessionCookie(res, 'instagram');
       } else {
         const nextToken = createSessionToken(config.oauthStateSecret, remaining);
         const isHttps = config.publicBaseUrl.startsWith('https://') || req.secure;
         res.setHeader(
           'Set-Cookie',
-          `ig_session=${encodeURIComponent(nextToken)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${7 * 24 * 60 * 60}${isHttps ? '; Secure' : ''}`
+          `ig_session=${encodeURIComponent(nextToken)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${90 * 24 * 60 * 60}${isHttps ? '; Secure' : ''}`
         );
       }
     }
