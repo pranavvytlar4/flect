@@ -4042,6 +4042,35 @@ select option {
   background: var(--surface-hover);
 }
 
+.pg-center-heading {
+  position: fixed;
+  top: 26px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.pg-center-eyebrow {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.pg-center-title {
+  font-size: clamp(1rem, 1.8vw, 1.25rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
 .pg-split {
   position: relative;
   width: 100%;
@@ -4051,13 +4080,19 @@ select option {
   align-items: stretch;
 }
 
-.pg-half {
+.pg-half,
+.pg-half:hover,
+.pg-half:focus,
+.pg-half:focus-visible,
+.pg-half:active {
   position: relative;
   flex: 1;
   min-width: 0;
-  border: 0;
-  padding: 72px 40px 64px;
-  background: transparent;
+  border: 0 !important;
+  padding: 92px 40px 64px;
+  background: transparent !important;
+  box-shadow: none !important;
+  transform: none !important;
   color: var(--text);
   display: flex;
   align-items: center;
@@ -4065,6 +4100,7 @@ select option {
   text-align: center;
   cursor: pointer;
   overflow: hidden;
+  outline: none;
 }
 
 .pg-half-inner {
@@ -4074,7 +4110,7 @@ select option {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
 }
 
 .pg-half-logo {
@@ -4092,23 +4128,48 @@ select option {
 
 .pg-half-sub {
   margin: 0;
-  font-size: 0.98rem;
-  line-height: 1.5;
+  font-size: 0.96rem;
+  line-height: 1.48;
   color: var(--muted);
   max-width: 330px;
 }
 
+.pg-half-list {
+  list-style: none;
+  margin: 4px 0 2px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+}
+
+.pg-half-list li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 0.86rem;
+  font-weight: 500;
+  color: var(--text-soft);
+}
+
+.pg-half-list svg {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
 .pg-half-tags {
-  font-size: 0.76rem;
+  font-size: 0.74rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--accent);
+  margin-top: 2px;
 }
 
 .pg-half-cta {
   margin-top: 8px;
-  min-width: 210px;
+  min-width: 216px;
   padding: 13px 26px;
   border-radius: 999px;
   border: 1.5px solid var(--border-strong);
@@ -4186,6 +4247,9 @@ html[data-theme="light"] .pg-or {
 }
 
 @media (max-width: 760px) {
+  .pg-center-heading {
+    display: none;
+  }
   .platform-gate {
     overflow-y: auto;
   }
