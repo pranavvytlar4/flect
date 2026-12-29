@@ -34,17 +34,17 @@
     var grad = g.createRadialGradient(14, 14, 0.6, 14, 14, 14);
     grad.addColorStop(0, innerColor);
     grad.addColorStop(0.32, midColor);
-    grad.addColorStop(0.62, outerColor || 'rgba(91, 124, 255, 0.25)');
+    grad.addColorStop(0.62, outerColor || 'rgba(255, 102, 0, 0.25)');
     grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
     g.fillStyle = grad;
     g.fillRect(0, 0, 28, 28);
     return c;
   }
 
-  var limeSprite = makeDotSprite('rgba(255, 255, 255, 1)', 'rgba(130, 198, 255, 0.96)', 'rgba(91, 124, 255, 0.48)');
-  var deepSprite = makeDotSprite('rgba(225, 240, 255, 1)', 'rgba(105, 165, 255, 0.9)', 'rgba(79, 110, 247, 0.38)');
-  var lightLimeSprite = makeDotSprite('rgba(59, 91, 255, 1)', 'rgba(91, 124, 255, 0.68)', 'rgba(91, 124, 255, 0.16)');
-  var lightTealSprite = makeDotSprite('rgba(14, 165, 233, 0.96)', 'rgba(56, 189, 248, 0.58)', 'rgba(56, 189, 248, 0.14)');
+  var limeSprite = makeDotSprite('rgba(255, 255, 255, 1)', 'rgba(255, 165, 65, 0.96)', 'rgba(255, 102, 0, 0.48)');
+  var deepSprite = makeDotSprite('rgba(255, 232, 200, 1)', 'rgba(255, 132, 36, 0.9)', 'rgba(234, 88, 12, 0.4)');
+  var lightLimeSprite = makeDotSprite('rgba(234, 88, 12, 1)', 'rgba(249, 115, 22, 0.72)', 'rgba(249, 115, 22, 0.16)');
+  var lightTealSprite = makeDotSprite('rgba(245, 124, 0, 0.96)', 'rgba(251, 146, 60, 0.6)', 'rgba(251, 146, 60, 0.14)');
 
   var stars = [];
   var particles = [];
