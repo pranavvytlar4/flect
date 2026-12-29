@@ -384,6 +384,8 @@ function syncDashboardUrl(view) {
         params.set('mode', mode);
         if (ruleId) params.set('rule', ruleId);
         if (mediaId) params.set('media', mediaId);
+      } else if (view === 'rules') {
+        params.set('tab', state.ruleTypeFilter || 'all');
       } else if (view === 'content') {
         const storiesActive = !document.getElementById('contentStoriesPane')?.classList.contains('hidden');
         params.set('tab', storiesActive ? 'stories' : 'posts');
@@ -611,8 +613,32 @@ function renderRules() {
     return;
   }
 
+  const allRules = state.rules || [];
+  const counts = {
+    all: allRules.length,
+    comment: allRules.filter((r) => (r.channels || ['dm']).includes('comment')).length,
+    mention: allRules.filter((r) => (r.channels || ['dm']).includes('mention')).length,
+    dm: allRules.filter((r) => (r.channels || ['dm']).includes('dm')).length,
+  };
+  const labelMap = {
+    all: `All (${counts.all})`,
+    comment: `Posts & Reels (${counts.comment})`,
+    mention: `Stories (${counts.mention})`,
+    dm: `DM Keywords (${counts.dm})`,
+  };
+  const tabFilter = state.ruleTypeFilter || 'all';
+  document.querySelectorAll('#ruleTypeTabs [data-rule-tab]').forEach((b) => {
+    const k = b.dataset.ruleTab;
+    b.classList.toggle('active', k === tabFilter);
+    if (labelMap[k]) b.textContent = labelMap[k];
+  });
+
   const q = state.ruleSearch.trim().toLowerCase();
-  const filtered = state.rules.filter((r) => {
+  const filtered = allRules.filter((r) => {
+    if (tabFilter !== 'all') {
+      const chs = r.channels || ['dm'];
+      if (!chs.includes(tabFilter)) return false;
+    }
     if (!q) return true;
     return (
       r.name.toLowerCase().includes(q) ||
@@ -622,7 +648,15 @@ function renderRules() {
   });
 
   if (filtered.length === 0) {
-    el.innerHTML = `<div class="empty-state"><div>${state.rules.length === 0 ? 'No rules yet. Pick a starter template above or click New Rule.' : 'No rules match your filter.'}</div></div>`;
+    const emptyLabel =
+      tabFilter === 'mention'
+        ? 'No Story automations yet.'
+        : tabFilter === 'comment'
+          ? 'No Post / Reel comment automations yet.'
+          : tabFilter === 'dm'
+            ? 'No DM keyword automations yet.'
+            : 'No rules match.';
+    el.innerHTML = `<div class="empty-state">${emptyLabel}</div>`;
     return;
   }
 
@@ -641,7 +675,15 @@ function renderRules() {
             <strong>${esc(r.name)}</strong>
             <span class="badge accent">${esc(r.matchType)}</span>
             ${chBadges}
-            ${r.targetMediaId ? `<span class="badge" title="Only matches Reel/Post Media ID ${esc(r.targetMediaId)}">Reel ${esc(r.targetMediaId.slice(-6))}</span>` : ''}
+            ${
+              r.targetMediaId
+                ? (() => {
+                    const isStoryRule = (r.channels || []).includes('mention') && !(r.channels || []).includes('comment');
+                    const lbl = isStoryRule ? 'Story' : 'Reel';
+                    return `<span class="badge" title="Only matches ${lbl} ID ${esc(r.targetMediaId)}">${lbl} ${esc(r.targetMediaId.slice(-6))}</span>`;
+                  })()
+                : ''
+            }
             ${r.requireFollow ? '<span class="badge accent" title="Users must follow before receiving the unlocked DM">Follow gate</span>' : ''}
             <span class="badge">priority ${r.priority}</span>
             ${r.caseSensitive ? '<span class="badge">case-sensitive</span>' : ''}
@@ -1377,6 +1419,13 @@ document.getElementById('logChannelFilter')?.addEventListener('change', (e) => {
 document.getElementById('ruleSearchInput').addEventListener('input', (e) => {
   state.ruleSearch = e.target.value;
   renderRules();
+});
+document.querySelectorAll('#ruleTypeTabs [data-rule-tab]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    state.ruleTypeFilter = btn.dataset.ruleTab || 'all';
+    syncDashboardUrl('rules');
+    renderRules();
+  });
 });
 
 document.querySelectorAll('[data-template]').forEach((btn) => {
@@ -3814,6 +3863,9 @@ try {
   const qMedia = qs.get('media');
   const qTab = qs.get('tab');
   if (qp === 'instagram' || qp === 'youtube') {
+    if (qv === 'rules' && (qTab === 'all' || qTab === 'comment' || qTab === 'mention' || qTab === 'dm')) {
+      state.ruleTypeFilter = qTab;
+    }
     if (qv === 'ytcontent' && (qTab === 'video' || qTab === 'short' || qTab === 'live')) {
       state.ytContentCat = qTab;
     }
