@@ -2978,12 +2978,120 @@ function renderContentView(items, warning) {
   bindSetup(tableWrap);
 }
 
+function renderStoriesView(stories, warning) {
+  const grid = document.getElementById('contentStoriesGrid');
+  const emptyCard = document.getElementById('contentStoriesEmpty');
+  const emptySub = document.getElementById('contentStoriesEmptySub');
+  const rulesList = document.getElementById('contentStoriesRulesList');
+  const rulesCount = document.getElementById('contentStoriesRulesCount');
+
+  const storyRules = (state.rules || []).filter(
+    (r) => Array.isArray(r.channels) && r.channels.includes('mention')
+  );
+  if (rulesCount) rulesCount.textContent = String(storyRules.length);
+  if (rulesList) {
+    if (storyRules.length === 0) {
+      rulesList.innerHTML = `<div class="muted" style="font-size:0.84rem;padding:8px 2px;">No story rules yet. Click <strong>+ New Story Rule</strong> to auto-reply whenever someone replies to or mentions your Story.</div>`;
+    } else {
+      rulesList.innerHTML = storyRules
+        .map(
+          (r) => `<div class="rule-card" style="padding:14px 16px;">
+            <div class="row" style="justify-content:space-between;gap:10px;flex-wrap:wrap;">
+              <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;">
+                <strong>${esc(r.name)}</strong>
+                <span class="badge ${r.isActive ? 'good' : 'warn'}">${r.isActive ? 'Active' : 'Paused'}</span>
+                <span class="badge">${r.targetMediaId ? 'Specific Story' : 'All Stories'}</span>
+              </div>
+              <button type="button" class="btn-ghost btn-sm" data-edit-story-rule="${esc(r.id)}">Edit</button>
+            </div>
+            <div class="chip-row" style="margin-top:8px;">${r.keywords.map((k) => `<span class="kw-chip mono">${esc(k === '.*' ? 'Any reply' : k)}</span>`).join('')}</div>
+            <div class="rule-reply-preview" style="margin-top:8px;">${esc(r.replyText)}</div>
+          </div>`
+        )
+        .join('');
+      rulesList.querySelectorAll('[data-edit-story-rule]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const rule = state.rules.find((r) => r.id === btn.dataset.editStoryRule) || null;
+          openBuilder('mention', rule);
+        });
+      });
+    }
+  }
+
+  if (!grid || !emptyCard) return;
+  if (!stories || stories.length === 0) {
+    grid.classList.add('hidden');
+    grid.innerHTML = '';
+    emptyCard.classList.remove('hidden');
+    if (emptySub) {
+      emptySub.textContent = warning
+        ? `Could not load active stories (${warning}). You can still create a Story Reply & Mention rule right now!`
+        : 'Instagram only shares active stories from the last 24 hours. You can still set up a Story Reply & Mention automation right now!';
+    }
+    return;
+  }
+
+  emptyCard.classList.add('hidden');
+  grid.classList.remove('hidden');
+  grid.innerHTML = stories
+    .map((s) => {
+      const isAuto = storyRules.some((r) => r.isActive && (!r.targetMediaId || r.targetMediaId === s.id));
+      const ago = s.timestamp ? formatRelativeTime(Date.parse(s.timestamp)) : 'Active Story';
+      const thumb = s.thumbnailUrl
+        ? `<img src="${esc(s.thumbnailUrl)}" alt="Instagram Story" loading="lazy" />`
+        : '';
+      return `<div class="cf-story-card">
+        <div class="cf-story-thumb">
+          ${thumb}
+          ${s.mediaType === 'VIDEO' ? '<span class="cf-play-badge">&#9654;</span>' : ''}
+          <span class="cf-story-age">${esc(ago)}</span>
+        </div>
+        <div class="cf-story-body">
+          <button type="button" class="cf-home-setup-btn ${isAuto ? 'is-auto' : ''}" data-setup-story-id="${esc(s.id)}">
+            ${isAuto ? 'Edit Automation' : 'Set up Automation'}
+          </button>
+        </div>
+      </div>`;
+    })
+    .join('');
+
+  grid.querySelectorAll('[data-setup-story-id]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const storyId = btn.dataset.setupStoryId;
+      const existing = storyRules.find((r) => r.targetMediaId === storyId) || null;
+      openBuilder('mention', existing, { targetMediaId: storyId });
+    });
+  });
+}
+
+async function loadStoriesView(force = false) {
+  const accId = state.selectedAccountId;
+  if (!accId) {
+    renderStoriesView([], 'Select an Instagram account first');
+    return;
+  }
+  state.igStoriesCache = state.igStoriesCache || {};
+  if (!force && state.igStoriesCache[accId]) {
+    renderStoriesView(state.igStoriesCache[accId].stories, state.igStoriesCache[accId].warning);
+    return;
+  }
+  try {
+    const res = await api(`/api/accounts/${encodeURIComponent(accId)}/stories`);
+    state.igStoriesCache[accId] = { stories: res.stories || [], warning: res.warning || null };
+    renderStoriesView(state.igStoriesCache[accId].stories, state.igStoriesCache[accId].warning);
+  } catch (err) {
+    renderStoriesView([], err.message);
+  }
+}
+
 async function loadContentView(force = false) {
   const accId = state.selectedAccountId;
   if (!accId) {
     renderContentView([], 'Select an Instagram account first');
+    renderStoriesView([], 'Select an Instagram account first');
     return;
   }
+  void loadStoriesView(force);
   if (!force && state.igMediaCache[accId]) {
     renderContentView(state.igMediaCache[accId].media, state.igMediaCache[accId].warning);
     return;
@@ -3004,10 +3112,12 @@ document.querySelectorAll('#contentSubTabs .tab-btn').forEach((btn) => {
     const isPosts = btn.dataset.contentTab === 'posts';
     document.getElementById('contentPostsPane')?.classList.toggle('hidden', !isPosts);
     document.getElementById('contentStoriesPane')?.classList.toggle('hidden', isPosts);
+    if (!isPosts) void loadStoriesView(false);
   });
 });
 document.getElementById('refreshContentBtn')?.addEventListener('click', () => void loadContentView(true));
 document.getElementById('setupStoryAutoBtn')?.addEventListener('click', () => openBuilder('mention', null));
+document.getElementById('setupStoryAutoHeaderBtn')?.addEventListener('click', () => openBuilder('mention', null));
 
 /* Split-Screen Live Phone Builder */
 let builderReturnView = 'rules';
@@ -3316,7 +3426,9 @@ async function saveBuilderRule(isActive) {
     return;
   }
 
-  const specPost = mode === 'comment' && document.getElementById('builderSpecificPostToggle').checked;
+  const specPost =
+    (mode === 'comment' && document.getElementById('builderSpecificPostToggle').checked) ||
+    (mode === 'mention' && Boolean(document.getElementById('builderTargetMediaId').value.trim()));
   const targetMediaId = specPost ? document.getElementById('builderTargetMediaId').value.trim() : '';
   const pubOn = mode === 'comment' && document.getElementById('builderPublicReplyToggle').checked;
   const publicReplyText = pubOn ? document.getElementById('builderPublicReplyInput').value.trim() : '';

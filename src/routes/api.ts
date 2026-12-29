@@ -591,6 +591,37 @@ export function createApiRouter(deps: {
     }
   }));
 
+  router.get('/accounts/:id/stories', asyncHandler(async (req: Request, res: Response) => {
+    const account = await store.getAccountById(req.params.id);
+    if (!account) {
+      res.status(404).json({ error: 'Account not found.' });
+      return;
+    }
+
+    try {
+      const { accessToken } = await getValidAccountToken({
+        account,
+        store,
+        igApi,
+        encryptionKey,
+      });
+      const stories = await igApi.listActiveStories({
+        igUserId: account.igUserId,
+        accessToken,
+        authMode: account.authMode,
+      });
+      res.json({ stories });
+    } catch (err) {
+      res.json({
+        stories: [],
+        warning:
+          err instanceof Error
+            ? err.message
+            : 'Could not load active Instagram stories. Check that instagram_basic permission is granted.',
+      });
+    }
+  }));
+
   router.get('/accounts/:id/logs', asyncHandler(async (req: Request, res: Response) => {
     const account = await store.getAccountById(req.params.id);
     if (!account) {

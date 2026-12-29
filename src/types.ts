@@ -265,6 +265,12 @@ export interface InstagramMessagingEvent {
     is_echo?: boolean;
     is_deleted?: boolean;
     quick_reply?: { payload?: string };
+    reply_to?: {
+      story?: {
+        id?: string;
+        url?: string;
+      };
+    };
     attachments?: Array<{
       type?: string;
       payload?: { url?: string };

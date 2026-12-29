@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=53" />
+  <link rel="stylesheet" href="/styles.css?v=54" />
 </head>
 <body>
   <div class="bg-canvas" aria-hidden="true">
@@ -596,13 +596,26 @@
           </div>
 
           <div id="contentStoriesPane" class="stack hidden" style="gap:18px;">
-            <article class="bento-card cf-empty-stories">
+            <div id="contentStoriesGrid" class="cf-stories-grid hidden"></div>
+
+            <article id="contentStoriesEmpty" class="bento-card cf-empty-stories">
               <div class="cf-empty-ico">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/></svg>
               </div>
               <div style="font-size:1.05rem;font-weight:800;">No Active Stories Found</div>
-              <div class="muted" style="max-width:420px;font-size:0.84rem;">Instagram only shares active stories from the last 24 hours. You can still set up a Story Reply &amp; Mention automation right now!</div>
+              <div class="muted" id="contentStoriesEmptySub" style="max-width:440px;font-size:0.84rem;">Instagram only shares active stories from the last 24 hours. You can still set up a Story Reply &amp; Mention automation right now!</div>
               <button type="button" class="btn-primary" id="setupStoryAutoBtn">+ Set up Story Automation</button>
+            </article>
+
+            <article class="bento-card stack" id="contentStoriesRulesCard" style="gap:12px;">
+              <div class="row" style="justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+                <div class="row" style="gap:8px;align-items:center;">
+                  <strong style="font-size:0.98rem;">Story Reply &amp; Mention Automations</strong>
+                  <span class="badge" id="contentStoriesRulesCount">0</span>
+                </div>
+                <button type="button" class="btn-ghost btn-sm" id="setupStoryAutoHeaderBtn">+ New Story Rule</button>
+              </div>
+              <div id="contentStoriesRulesList" class="stack" style="gap:10px;"></div>
             </article>
           </div>
         </section>
@@ -1482,7 +1495,7 @@
 
   <script src="/bg-canvas.js?v=16"></script>
   <script src="/custom-select.js?v=1"></script>
-  <script src="/app.js?v=54"></script>
+  <script src="/app.js?v=55"></script>
   <script src="/no-copy.js?v=1"></script>
 </body>
 </html>

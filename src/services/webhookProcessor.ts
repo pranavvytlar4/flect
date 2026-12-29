@@ -51,9 +51,10 @@ export function normalizeWebhookTimestampMs(ts?: number): number {
 function extractIncomingEvent(event: InstagramMessagingEvent): {
   text: string;
   channel: MessageChannel;
+  mediaId: string | null;
 } {
   if (event.message?.is_deleted) {
-    return { text: '', channel: 'ig_dm' };
+    return { text: '', channel: 'ig_dm', mediaId: null };
   }
   const hasStoryMention = event.message?.attachments?.some(
     (att) => att.type === 'story_mention'
@@ -62,21 +63,36 @@ function extractIncomingEvent(event: InstagramMessagingEvent): {
     return {
       text: event.message?.text?.trim() || 'story_mention',
       channel: 'ig_mention',
+      mediaId: null,
+    };
+  }
+  const storyReplyId = event.message?.reply_to?.story?.id
+    ? String(event.message.reply_to.story.id)
+    : null;
+  const hasStoryReply = Boolean(storyReplyId || event.message?.reply_to?.story?.url);
+  if (hasStoryReply) {
+    return {
+      text:
+        event.message?.quick_reply?.payload ||
+        event.message?.text?.trim() ||
+        'story_reply',
+      channel: 'ig_mention',
+      mediaId: storyReplyId,
     };
   }
   if (event.message?.quick_reply?.payload) {
-    return { text: event.message.quick_reply.payload, channel: 'ig_dm' };
+    return { text: event.message.quick_reply.payload, channel: 'ig_dm', mediaId: null };
   }
   if (event.message?.text) {
-    return { text: event.message.text, channel: 'ig_dm' };
+    return { text: event.message.text, channel: 'ig_dm', mediaId: null };
   }
   if (event.postback?.payload) {
-    return { text: event.postback.payload, channel: 'ig_dm' };
+    return { text: event.postback.payload, channel: 'ig_dm', mediaId: null };
   }
   if (event.postback?.title) {
-    return { text: event.postback.title, channel: 'ig_dm' };
+    return { text: event.postback.title, channel: 'ig_dm', mediaId: null };
   }
-  return { text: '', channel: 'ig_dm' };
+  return { text: '', channel: 'ig_dm', mediaId: null };
 }
 
 export async function processInstagramWebhook(options: {
@@ -135,7 +151,7 @@ export async function processInstagramWebhook(options: {
           continue;
         }
 
-        const { text: incomingText, channel } = extractIncomingEvent(event);
+        const { text: incomingText, channel, mediaId: storyMediaId } = extractIncomingEvent(event);
         if (!incomingText.trim()) {
           continue;
         }
@@ -304,6 +320,7 @@ export async function processInstagramWebhook(options: {
         const rules = await store.listRules(account.id);
         const match = matchRule(incomingText, rules, account, {
           channel: channel === 'ig_mention' ? 'mention' : 'dm',
+          targetMediaId: storyMediaId,
         });
         if (!match) {
           summary.skippedNoMatch += 1;
