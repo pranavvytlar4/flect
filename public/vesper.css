@@ -209,12 +209,11 @@ body {
 
 .v-hero-title {
   margin: 0;
-  font-family: var(--font-serif);
-  font-weight: 400;
-  font-variation-settings: 'opsz' 96, 'SOFT' 30;
-  font-size: clamp(2.15rem, 3.85vw, 3.7rem);
-  line-height: 1.1;
-  letter-spacing: 0.02em;
+  font-family: 'Space Grotesk', var(--font-sans);
+  font-weight: 700;
+  font-size: clamp(2.25rem, 4.1vw, 4rem);
+  line-height: 1.04;
+  letter-spacing: -0.025em;
   text-transform: uppercase;
   max-width: 1080px;
   color: var(--v-white);
