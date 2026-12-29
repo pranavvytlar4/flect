@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=47" />
+  <link rel="stylesheet" href="/styles.css?v=48" />
 </head>
 <body>
   <div class="bg-canvas" aria-hidden="true">
@@ -42,17 +42,26 @@
         </div>
         <span class="brand-name dock-wordmark">FLECT</span>
       </a>
+      <a href="/" class="pg-home-link" style="text-decoration:none;">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+        <span>Home</span>
+      </a>
     </div>
 
     <div class="platform-gate-center">
+      <span class="pg-eyebrow">
+        <span class="pg-eyebrow-dot" aria-hidden="true"></span>
+        <span>Automation Workspaces</span>
+      </span>
       <h1 class="platform-gate-title">Choose your workspace</h1>
-      <p class="platform-gate-sub">Select a platform to manage its automations separately.</p>
+      <p class="platform-gate-sub">Pick a platform to launch its dedicated studio &mdash; Instagram and YouTube stay completely separate.</p>
 
       <div class="platform-grid">
-        <button type="button" class="platform-card" data-select-platform="instagram">
+        <button type="button" class="platform-card is-ig" data-select-platform="instagram">
+          <div class="platform-card-glow" aria-hidden="true"></div>
           <div class="platform-card-head">
             <span class="platform-icon is-ig" aria-hidden="true">
-              <svg width="52" height="52" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <svg width="56" height="56" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
                 <defs>
                   <radialGradient id="igGrad1" cx="30%" cy="107%" r="150%">
                     <stop offset="0%" stop-color="#fdf497" />
@@ -70,32 +79,90 @@
             </span>
             <span class="badge" id="gateIgStatus">Checking...</span>
           </div>
-          <div class="platform-card-title">Instagram</div>
-          <div class="platform-card-desc">DM auto-replies, Reel &amp; Post comments, Story replies, Follow Gate, and My Content studio.</div>
+
+          <div class="pg-title-group">
+            <div class="platform-card-title">Instagram</div>
+            <div class="pg-card-tagline">DMs, Reels, Posts &amp; Stories</div>
+          </div>
+
+          <ul class="pg-features">
+            <li>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+              <span>Instant DM &amp; comment keyword auto-replies</span>
+            </li>
+            <li>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+              <span>Clickable link buttons, Story triggers &amp; Follow Gate</span>
+            </li>
+            <li>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+              <span>Automation Inbox, live test phone &amp; analytics</span>
+            </li>
+          </ul>
+
+          <div class="pg-chip-row">
+            <span class="pg-chip">DMs</span>
+            <span class="pg-chip">Reels</span>
+            <span class="pg-chip">Posts</span>
+            <span class="pg-chip">Stories</span>
+          </div>
+
           <div class="platform-card-cta">
             <span>Open Instagram</span>
-            <span>&rarr;</span>
+            <span class="pg-cta-arrow">&rarr;</span>
           </div>
         </button>
 
-        <button type="button" class="platform-card" data-select-platform="youtube">
+        <button type="button" class="platform-card is-yt" data-select-platform="youtube">
+          <div class="platform-card-glow" aria-hidden="true"></div>
           <div class="platform-card-head">
             <span class="platform-icon is-yt" aria-hidden="true">
-              <svg width="52" height="52" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <svg width="56" height="56" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
                 <path d="M44.5 14.3a5.4 5.4 0 0 0-3.8-3.8C37.4 9.6 24 9.6 24 9.6s-13.4 0-16.7.9a5.4 5.4 0 0 0-3.8 3.8C2.6 17.6 2.6 24 2.6 24s0 6.4.9 9.7a5.4 5.4 0 0 0 3.8 3.8c3.3.9 16.7.9 16.7.9s13.4 0 16.7-.9a5.4 5.4 0 0 0 3.8-3.8c.9-3.3.9-9.7.9-9.7s0-6.4-.9-9.7Z" fill="#FF0000" />
                 <path d="M19.7 30.1V17.9L30.8 24 19.7 30.1Z" fill="#FFFFFF" />
               </svg>
             </span>
             <span class="badge" id="gateYtStatus">Checking...</span>
           </div>
-          <div class="platform-card-title">YouTube</div>
-          <div class="platform-card-desc">Automatic comment replies separated by Videos, Shorts &amp; Lives with live background checking.</div>
+
+          <div class="pg-title-group">
+            <div class="platform-card-title">YouTube</div>
+            <div class="pg-card-tagline">Videos, Shorts &amp; Live streams</div>
+          </div>
+
+          <ul class="pg-features">
+            <li>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+              <span>Separate auto-replies for Videos, Shorts &amp; Lives</span>
+            </li>
+            <li>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+              <span>One-click starter reply templates &amp; keyword rules</span>
+            </li>
+            <li>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+              <span>Dedicated Logs, background checking &amp; analytics</span>
+            </li>
+          </ul>
+
+          <div class="pg-chip-row">
+            <span class="pg-chip">Videos</span>
+            <span class="pg-chip">Shorts</span>
+            <span class="pg-chip">Lives</span>
+            <span class="pg-chip">Comments</span>
+          </div>
+
           <div class="platform-card-cta">
             <span>Open YouTube</span>
-            <span>&rarr;</span>
+            <span class="pg-cta-arrow">&rarr;</span>
           </div>
         </button>
       </div>
+    </div>
+
+    <div class="platform-gate-foot">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>
+      <span>Official Meta &amp; Google OAuth &middot; We never see your password &middot; Switch workspaces anytime</span>
     </div>
   </div>
 
