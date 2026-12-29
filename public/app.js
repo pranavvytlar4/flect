@@ -1416,7 +1416,7 @@ document.getElementById('logChannelFilter')?.addEventListener('change', (e) => {
   renderLogs();
 });
 
-document.getElementById('ruleSearchInput').addEventListener('input', (e) => {
+document.getElementById('ruleSearchInput')?.addEventListener('input', (e) => {
   state.ruleSearch = e.target.value;
   renderRules();
 });
@@ -1435,7 +1435,7 @@ document.querySelectorAll('[data-template]').forEach((btn) => {
   });
 });
 
-document.getElementById('openNewRuleBtn').addEventListener('click', () => openTriggerPicker());
+document.getElementById('openNewRuleBtn')?.addEventListener('click', () => openTriggerPicker());
 document.getElementById('closeRuleModalBtn').addEventListener('click', closeRuleModal);
 document.getElementById('cancelRuleModalBtn').addEventListener('click', closeRuleModal);
 document.getElementById('addQuickReplyRowBtn').addEventListener('click', () => addQuickReplyRow());
