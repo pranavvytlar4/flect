@@ -3410,11 +3410,13 @@ function openBuilder(mode = 'dm', existing = null, opts = {}) {
         ? tpl.keywords
         : '';
 
-  // Public reply
-  const pubVal = existing?.publicReplyText || tpl?.publicReplyText || '';
-  document.getElementById('builderPublicReplyToggle').checked = Boolean(pubVal);
+  // Public comment reply (ON by default for new Instagram Comment rules, editable!)
+  const defaultPub = isComment && !existing ? 'Check your DMs! Just sent it over 👋' : '';
+  const pubVal = existing?.publicReplyText || tpl?.publicReplyText || defaultPub;
+  const pubOn = Boolean(pubVal);
+  document.getElementById('builderPublicReplyToggle').checked = pubOn;
   document.getElementById('builderPublicReplyInput').value = pubVal;
-  document.getElementById('builderPublicReplyInput').classList.toggle('hidden', !pubVal);
+  document.getElementById('builderPublicReplyWrap')?.classList.toggle('hidden', !pubOn);
 
   // Follow Gate
   const fgOn = Boolean(existing?.requireFollow);
@@ -3551,8 +3553,22 @@ document.getElementById('builderAnyWordToggle')?.addEventListener('change', (e) 
   updateBuilderPreview();
 });
 document.getElementById('builderPublicReplyToggle')?.addEventListener('change', (e) => {
-  document.getElementById('builderPublicReplyInput').classList.toggle('hidden', !e.target.checked);
+  const on = e.target.checked;
+  document.getElementById('builderPublicReplyWrap')?.classList.toggle('hidden', !on);
+  if (on && !document.getElementById('builderPublicReplyInput').value.trim()) {
+    document.getElementById('builderPublicReplyInput').value = 'Check your DMs! Just sent it over 👋';
+  }
   updateBuilderPreview();
+});
+document.querySelectorAll('[data-pub-preset]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const inp = document.getElementById('builderPublicReplyInput');
+    if (inp) inp.value = btn.dataset.pubPreset || '';
+    const tog = document.getElementById('builderPublicReplyToggle');
+    if (tog) tog.checked = true;
+    document.getElementById('builderPublicReplyWrap')?.classList.remove('hidden');
+    updateBuilderPreview();
+  });
 });
 document.getElementById('builderFollowGateToggle')?.addEventListener('change', (e) => {
   document.getElementById('builderFollowPromptWrap').classList.toggle('hidden', !e.target.checked);
@@ -3584,7 +3600,7 @@ document.querySelectorAll('[data-b-tpl]').forEach((btn) => {
     if (tpl.publicReplyText) {
       document.getElementById('builderPublicReplyToggle').checked = true;
       document.getElementById('builderPublicReplyInput').value = tpl.publicReplyText;
-      document.getElementById('builderPublicReplyInput').classList.remove('hidden');
+      document.getElementById('builderPublicReplyWrap')?.classList.remove('hidden');
     }
     updateBuilderPreview();
   });

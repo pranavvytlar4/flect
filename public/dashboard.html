@@ -791,17 +791,25 @@
                   </div>
                 </div>
                 <div class="cf-opt-box hidden" id="builderPublicReplyBox">
-                  <div class="row" style="justify-content:space-between;">
+                  <div class="row" style="justify-content:space-between;gap:10px;">
                     <div>
-                      <div style="font-size:0.82rem;font-weight:600;">Public comment reply</div>
-                      <div class="muted" style="font-size:0.71rem;">Boost engagement under the post</div>
+                      <div style="font-size:0.84rem;font-weight:700;">Reply to comment publicly</div>
+                      <div class="muted" style="font-size:0.72rem;">Posts automatically under their comment &mdash; edit the message below</div>
                     </div>
                     <label class="switch">
-                      <input type="checkbox" id="builderPublicReplyToggle" />
+                      <input type="checkbox" id="builderPublicReplyToggle" checked />
                       <span class="switch-track"><span class="switch-thumb"></span></span>
                     </label>
                   </div>
-                  <input class="input hidden" id="builderPublicReplyInput" placeholder="e.g. Just sent you a DM!" style="margin-top:8px;" />
+                  <div id="builderPublicReplyWrap" class="stack" style="gap:7px;margin-top:10px;">
+                    <textarea class="input" id="builderPublicReplyInput" rows="2" placeholder="e.g. Check your DMs! Just sent it over." style="resize:vertical;"></textarea>
+                    <div class="chip-row" style="gap:6px;">
+                      <button type="button" class="kw-chip" data-pub-preset="Check your DMs! Just sent it over 👋" style="cursor:pointer;">Check your DMs!</button>
+                      <button type="button" class="kw-chip" data-pub-preset="Sent you the link in DM!" style="cursor:pointer;">Sent you the link!</button>
+                      <button type="button" class="kw-chip" data-pub-preset="Just replied in your DMs ✨" style="cursor:pointer;">Just replied in DM!</button>
+                      <button type="button" class="kw-chip" data-pub-preset="Thank you for commenting! ❤️" style="cursor:pointer;">Thank you!</button>
+                    </div>
+                  </div>
                 </div>
               </div>
 
@@ -1495,7 +1503,7 @@
 
   <script src="/bg-canvas.js?v=16"></script>
   <script src="/custom-select.js?v=1"></script>
-  <script src="/app.js?v=56"></script>
+  <script src="/app.js?v=57"></script>
   <script src="/no-copy.js?v=1"></script>
 </body>
 </html>
