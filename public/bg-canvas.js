@@ -181,11 +181,11 @@
     var morphT = Math.min(1, Math.max(0, (rawT - 0.68) / 0.32));
     morphT = morphT * morphT * (3 - 2 * morphT);
 
-    // Anchored softly in the lower-right/center
+    // Centered cleanly in the viewport
     var fov = 3.8;
-    var radius = Math.min(width * 0.44, height * 0.68);
-    var centerX = width * 0.6 + (mouse.sx - 0.5) * 24;
-    var centerY = height * 0.6 + radius * 0.18;
+    var radius = Math.min(width * 0.36, height * 0.46);
+    var centerX = width * 0.5 + (mouse.sx - 0.5) * 24;
+    var centerY = height * 0.5 + (mouse.sy - 0.5) * 18;
 
     var rotY = t * 0.18 + (mouse.sx - 0.5) * 0.35;
     var rotX = 0.3 + (mouse.sy - 0.5) * 0.18;
