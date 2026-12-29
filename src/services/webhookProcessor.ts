@@ -52,9 +52,26 @@ function extractIncomingEvent(event: InstagramMessagingEvent): {
   text: string;
   channel: MessageChannel;
   mediaId: string | null;
+  reactionMid: string | null;
 } {
   if (event.message?.is_deleted) {
-    return { text: '', channel: 'ig_dm', mediaId: null };
+    return { text: '', channel: 'ig_dm', mediaId: null, reactionMid: null };
+  }
+  if (event.reaction) {
+    if (event.reaction.action !== 'react') {
+      return { text: '', channel: 'ig_mention', mediaId: null, reactionMid: null };
+    }
+    const label = [event.reaction.emoji, event.reaction.reaction]
+      .map((s) => (s || '').trim())
+      .filter(Boolean)
+      .join(' ');
+    const text = label || 'like';
+    return {
+      text: `${text} like`.trim(),
+      channel: 'ig_mention',
+      mediaId: null,
+      reactionMid: event.reaction.mid ? `rx:${event.reaction.mid}` : null,
+    };
   }
   const hasStoryMention = event.message?.attachments?.some(
     (att) => att.type === 'story_mention'
@@ -64,6 +81,7 @@ function extractIncomingEvent(event: InstagramMessagingEvent): {
       text: event.message?.text?.trim() || 'story_mention',
       channel: 'ig_mention',
       mediaId: null,
+      reactionMid: null,
     };
   }
   const storyReplyId = event.message?.reply_to?.story?.id
@@ -78,21 +96,22 @@ function extractIncomingEvent(event: InstagramMessagingEvent): {
         'story_reply',
       channel: 'ig_mention',
       mediaId: storyReplyId,
+      reactionMid: null,
     };
   }
   if (event.message?.quick_reply?.payload) {
-    return { text: event.message.quick_reply.payload, channel: 'ig_dm', mediaId: null };
+    return { text: event.message.quick_reply.payload, channel: 'ig_dm', mediaId: null, reactionMid: null };
   }
   if (event.message?.text) {
-    return { text: event.message.text, channel: 'ig_dm', mediaId: null };
+    return { text: event.message.text, channel: 'ig_dm', mediaId: null, reactionMid: null };
   }
   if (event.postback?.payload) {
-    return { text: event.postback.payload, channel: 'ig_dm', mediaId: null };
+    return { text: event.postback.payload, channel: 'ig_dm', mediaId: null, reactionMid: null };
   }
   if (event.postback?.title) {
-    return { text: event.postback.title, channel: 'ig_dm', mediaId: null };
+    return { text: event.postback.title, channel: 'ig_dm', mediaId: null, reactionMid: null };
   }
-  return { text: '', channel: 'ig_dm', mediaId: null };
+  return { text: '', channel: 'ig_dm', mediaId: null, reactionMid: null };
 }
 
 export async function processInstagramWebhook(options: {
@@ -151,14 +170,14 @@ export async function processInstagramWebhook(options: {
           continue;
         }
 
-        const { text: incomingText, channel, mediaId: storyMediaId } = extractIncomingEvent(event);
+        const { text: incomingText, channel, mediaId: storyMediaId, reactionMid } = extractIncomingEvent(event);
         if (!incomingText.trim()) {
           continue;
         }
 
-        const incomingMid = event.message?.mid || event.postback?.mid || null;
+        const incomingMid = event.message?.mid || event.postback?.mid || reactionMid || null;
         const eventKey = incomingMid
-          ? `mid:${account.id}:${incomingMid}`
+          ? `mid:${account.id}:${senderId}:${incomingMid}`
           : `evt:${account.id}:${channel}:${senderId}:${event.timestamp ?? ''}:${incomingText}`;
 
         if (!(await store.markEventProcessedIfNew(eventKey, account.id))) {

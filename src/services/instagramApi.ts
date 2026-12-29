@@ -412,7 +412,7 @@ export class InstagramApiClient {
     authMode: AuthMode = this.authMode
   ): Promise<boolean> {
     const params = new URLSearchParams({
-      subscribed_fields: 'messages',
+      subscribed_fields: 'messages,message_reactions',
       access_token: accessToken,
     });
 

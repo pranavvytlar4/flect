@@ -281,4 +281,10 @@ export interface InstagramMessagingEvent {
     title?: string;
     payload?: string;
   };
+  reaction?: {
+    mid?: string;
+    action?: string;
+    reaction?: string;
+    emoji?: string;
+  };
 }
