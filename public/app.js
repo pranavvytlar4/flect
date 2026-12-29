@@ -3096,7 +3096,7 @@ document.querySelectorAll('[data-home-mode]').forEach((btn) => {
 function renderContentView(items, warning) {
   const carousel = document.getElementById('contentCarousel');
   const tableWrap = document.getElementById('contentTableWrap');
-  if (!carousel || !tableWrap) return;
+  if (!carousel) return;
 
   const handle = state.selectedAccount?.username || 'account';
   const av = handle.slice(0, 2).toUpperCase();
@@ -3106,7 +3106,7 @@ function renderContentView(items, warning) {
       ? `Could not load Instagram content (${esc(warning)}).`
       : 'No Instagram posts or Reels found yet.';
     carousel.innerHTML = `<div class="empty-state" style="width:100%;">${msg}</div>`;
-    tableWrap.innerHTML = `<div style="padding:18px;"><div class="empty-state">${msg}</div></div>`;
+    if (tableWrap) tableWrap.innerHTML = `<div style="padding:18px;"><div class="empty-state">${msg}</div></div>`;
     return;
   }
 
@@ -3138,7 +3138,8 @@ function renderContentView(items, warning) {
     })
     .join('');
 
-  tableWrap.innerHTML = `<table class="cf-table">
+  if (tableWrap) {
+    tableWrap.innerHTML = `<table class="cf-table">
     <thead>
       <tr>
         <th>Post</th>
@@ -3176,8 +3177,10 @@ function renderContentView(items, warning) {
         .join('')}
     </tbody>
   </table>`;
+  }
 
   const bindSetup = (root) => {
+    if (!root) return;
     root.querySelectorAll('[data-setup-media]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const mediaId = btn.dataset.setupMedia;
