@@ -414,7 +414,7 @@ function syncDashboardUrl(view) {
         if (ruleId) params.set('rule', ruleId);
         if (mediaId) params.set('media', mediaId);
       } else if (view === 'rules') {
-        params.set('tab', state.ruleTypeFilter || 'all');
+        params.set('tab', state.ruleTypeFilter || 'comment');
       } else if (view === 'content') {
         const storiesActive = !document.getElementById('contentStoriesPane')?.classList.contains('hidden');
         params.set('tab', storiesActive ? 'stories' : 'posts');
@@ -644,18 +644,20 @@ function renderRules() {
 
   const allRules = state.rules || [];
   const counts = {
-    all: allRules.length,
     comment: allRules.filter((r) => (r.channels || ['dm']).includes('comment')).length,
     mention: allRules.filter((r) => (r.channels || ['dm']).includes('mention')).length,
     dm: allRules.filter((r) => (r.channels || ['dm']).includes('dm')).length,
   };
   const labelMap = {
-    all: `All (${counts.all})`,
     comment: `Posts & Reels (${counts.comment})`,
     mention: `Stories (${counts.mention})`,
     dm: `DM Keywords (${counts.dm})`,
   };
-  const tabFilter = state.ruleTypeFilter || 'all';
+  const tabFilter =
+    state.ruleTypeFilter === 'mention' || state.ruleTypeFilter === 'dm'
+      ? state.ruleTypeFilter
+      : 'comment';
+  state.ruleTypeFilter = tabFilter;
   document.querySelectorAll('#ruleTypeTabs [data-rule-tab]').forEach((b) => {
     const k = b.dataset.ruleTab;
     b.classList.toggle('active', k === tabFilter);
@@ -664,10 +666,8 @@ function renderRules() {
 
   const q = state.ruleSearch.trim().toLowerCase();
   const filtered = allRules.filter((r) => {
-    if (tabFilter !== 'all') {
-      const chs = r.channels || ['dm'];
-      if (!chs.includes(tabFilter)) return false;
-    }
+    const chs = r.channels || ['dm'];
+    if (!chs.includes(tabFilter)) return false;
     if (!q) return true;
     return (
       r.name.toLowerCase().includes(q) ||
@@ -1462,7 +1462,7 @@ document.getElementById('ruleSearchInput')?.addEventListener('input', (e) => {
 });
 document.querySelectorAll('#ruleTypeTabs [data-rule-tab]').forEach((btn) => {
   btn.addEventListener('click', () => {
-    state.ruleTypeFilter = btn.dataset.ruleTab || 'all';
+    state.ruleTypeFilter = btn.dataset.ruleTab || 'comment';
     syncDashboardUrl('rules');
     renderRules();
   });
@@ -3908,7 +3908,7 @@ try {
   const qMedia = qs.get('media');
   const qTab = qs.get('tab');
   if (qp === 'instagram' || qp === 'youtube') {
-    if (qv === 'rules' && (qTab === 'all' || qTab === 'comment' || qTab === 'mention' || qTab === 'dm')) {
+    if (qv === 'rules' && (qTab === 'comment' || qTab === 'mention' || qTab === 'dm')) {
       state.ruleTypeFilter = qTab;
     }
     if (qv === 'ytcontent' && (qTab === 'video' || qTab === 'short' || qTab === 'live')) {
