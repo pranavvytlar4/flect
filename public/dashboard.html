@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=63" />
+  <link rel="stylesheet" href="/styles.css?v=64" />
 </head>
 <body>
   <div class="bg-canvas" aria-hidden="true">
@@ -1268,32 +1268,27 @@
           </details>
         </section>
 
-        <!-- VIEW: SIMPLE & CLEAN VIDEO THUMBNAIL GENERATOR -->
+        <!-- VIEW: PRO GAMING THUMBNAIL STUDIO (One-Concept Pipeline First) -->
         <section id="view-thumbnails" class="view-panel hidden tg-root">
-          <!-- Minimal top header -->
           <div class="tg-topbar">
             <div class="tg-topbar-left">
               <strong class="tg-heading">Thumbnail Studio</strong>
-              <span class="badge accent" id="tgModelStatus">Ready</span>
+              <span class="badge tg-badge-warn" id="tgStatusBadge">Checking&hellip;</span>
+              <span class="badge" id="tgQuotaPill">20 / 20 left today</span>
             </div>
-            <div class="tabs tg-format-tabs" id="tgFormatTabs" role="tablist" aria-label="Thumbnail size">
-              <button type="button" class="tab-btn active" data-tg-format="16:9">YouTube 16:9</button>
-              <button type="button" class="tab-btn" data-tg-format="9:16">Shorts 9:16</button>
-            </div>
+            <span class="muted" style="font-size:0.76rem;">1280 &times; 720 &middot; Concept #1 Preview</span>
           </div>
 
-          <!-- One clean source + title studio card -->
+          <!-- Source Card: Pick YouTube video or Upload MP4/MOV/WebM -->
           <article class="bento-card tg-studio-card">
             <div class="tg-source-bar">
-              <div class="tabs tg-source-tabs" id="tgSourceTabs" role="tablist" aria-label="Input source">
+              <div class="tabs tg-source-tabs" id="tgSourceTabs" role="tablist">
                 <button type="button" class="tab-btn active" data-tg-src="youtube" id="tgSrcTabYt">My YouTube</button>
                 <button type="button" class="tab-btn" data-tg-src="upload" id="tgSrcTabUpload">Upload Video</button>
-                <button type="button" class="tab-btn" data-tg-src="ai" id="tgSrcTabAi">AI Scene</button>
               </div>
-              <span id="tgFileName" class="muted tg-selected-note">Pick a video or upload MP4, MOV, WebM</span>
+              <span id="tgFileName" class="muted tg-selected-note">Pick a video to pull 3&ndash;5 strong reference frames</span>
             </div>
 
-            <!-- Panel: Upload Video -->
             <div class="tg-src-panel hidden" data-tg-panel="upload">
               <label id="tgDropzone" class="tg-dropzone" for="tgVideoInput">
                 <input id="tgVideoInput" type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm,.m4v" style="display:none;" />
@@ -1302,12 +1297,11 @@
                 </div>
                 <div class="tg-drop-copy">
                   <strong>Drop a video or browse</strong>
-                  <span class="muted">MP4, MOV, or WebM &middot; Stays on your device</span>
+                  <span class="muted">MP4, MOV, or WebM &middot; Strong action frames picked automatically</span>
                 </div>
               </label>
             </div>
 
-            <!-- Panel: My YouTube Videos (strictly hidden on Instagram) -->
             <div class="tg-src-panel" data-tg-panel="youtube" id="tgYtPicker">
               <div class="tg-yt-head">
                 <div class="tabs tg-mini-tabs" id="tgYtTypeTabs">
@@ -1326,41 +1320,11 @@
               </div>
             </div>
 
-            <!-- Panel: AI Scene (provider & keys stay strictly server-side) -->
-            <div class="tg-src-panel hidden" data-tg-panel="ai" id="tgAiBox">
-              <div class="tg-ai-head">
-                <span class="muted" style="font-size:0.78rem;">Describe a scene to generate fresh thumbnail artwork</span>
-                <span id="tgAiBadge" class="badge tg-badge-warn">Checking&hellip;</span>
-              </div>
-              <div class="tg-ai-row">
-                <input id="tgAiPromptInput" class="input" type="text" maxlength="550" placeholder="e.g. GTA 5 intense supercar chase at night, bright orange neon glow" />
-                <button type="button" id="tgAiGenBtn" class="btn-primary tg-ai-btn">
-                  <span id="tgAiGenLabel">Generate</span>
-                </button>
-              </div>
-              <div id="tgAiSetupHint" class="tg-ai-hint hidden">
-                AI generation is currently unavailable. Try again shortly or pick a video above.
-              </div>
-            </div>
-
-            <!-- Clean single-line action bar -->
             <div class="tg-action-bar">
-              <input id="tgTopicInput" class="input" type="text" maxlength="120" placeholder="Thumbnail title or topic (e.g. Insane 1v4 Clutch)" />
-              <button type="button" id="tgConceptsBtn" class="btn-ghost tg-concepts-btn">
-                <span>Suggest Concepts</span>
+              <input id="tgTopicInput" class="input" type="text" maxlength="160" placeholder="Video title (e.g. Playing Hide and Seek in Clock Tower)" />
+              <button type="button" id="tgRunPipelineBtn" class="btn-primary tg-gen-btn">
+                <span>Build Concept #1</span>
               </button>
-              <button type="button" id="tgAnalyzeBtn" class="btn-primary tg-gen-btn">
-                <span>Generate 6 Designs</span>
-              </button>
-            </div>
-
-            <!-- 3 Smart High-CTR Thumbnail Concepts -->
-            <div id="tgConceptsWrap" class="tg-concepts-wrap hidden">
-              <div class="tg-concepts-head">
-                <span class="muted" style="font-size:0.74rem;font-weight:600;">3 High-CTR Concepts &mdash; click one to apply</span>
-                <span id="tgConceptsBadge" class="badge accent">Smart</span>
-              </div>
-              <div id="tgConceptGrid" class="tg-concept-grid"></div>
             </div>
 
             <div id="tgProgressWrap" class="tg-progress-wrap hidden">
@@ -1369,39 +1333,43 @@
               </div>
               <span id="tgProgressText" class="muted" style="font-size:0.76rem;">Working&hellip;</span>
             </div>
+
+            <div id="tgErrorBox" class="tg-error-box hidden" role="alert"></div>
           </article>
 
-          <!-- Results: 6 Designs + Compact Frame Switcher -->
-          <div id="tgResultsSection" class="tg-results hidden">
-            <article class="bento-card tg-section-card">
-              <div class="tg-section-head">
-                <strong>6 Designs</strong>
-                <button type="button" id="tgRefreshGalleryBtn" class="btn-ghost btn-sm">Refresh</button>
-              </div>
-              <div id="tgGalleryGrid" class="tg-gallery-grid"></div>
-            </article>
+          <!-- Step 1 Output: Select 3-5 Strong Action/Character Reference Frames -->
+          <article id="tgRefSection" class="bento-card tg-section-card hidden">
+            <div class="tg-section-head">
+              <strong>Reference Frames</strong>
+              <span id="tgRefCount" class="muted" style="font-size:0.76rem;">0 selected (use 3&ndash;5)</span>
+            </div>
+            <div id="tgFrameStrip" class="tg-frame-strip"></div>
+          </article>
 
-            <article class="bento-card tg-section-card">
-              <div class="tg-section-head">
-                <strong>Best Frames</strong>
-                <span class="muted" style="font-size:0.74rem;">Tap to swap frame</span>
-              </div>
-              <div id="tgFrameStrip" class="tg-frame-strip"></div>
-            </article>
-          </div>
+          <!-- Step 2 Output: Analysis + 3 Hook Choices + 4 Distinct Concepts (Concept #1 Built First) -->
+          <article id="tgAnalysisSection" class="bento-card tg-section-card hidden">
+            <div class="tg-section-head">
+              <strong>Frame Analysis &amp; 4 Distinct Concepts</strong>
+              <span class="muted" style="font-size:0.74rem;">Building Concept #1 first &mdash; approve before generating #2&ndash;#4</span>
+            </div>
+            <div id="tgAnalysisGrid" class="tg-analysis-grid"></div>
+            <div class="tg-hook-row-wrap">
+              <span class="muted" style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;">3 Hook Choices</span>
+              <div id="tgHookChoices" class="tg-hook-choices"></div>
+            </div>
+            <div id="tgConceptPlan" class="tg-concept-plan"></div>
+          </article>
 
-          <!-- Clean 2-column Editor Studio -->
-          <div id="tgEditorSection" class="tg-editor-grid hidden">
+          <!-- Step 3 Output: Concept #1 Final Repainted Artwork + Clean Controls -->
+          <div id="tgResultSection" class="tg-editor-grid hidden">
             <article class="bento-card tg-canvas-card">
               <div class="tg-section-head">
-                <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;">
-                  <strong>Preview</strong>
-                  <span class="badge accent" id="tgDimBadge">1280 &times; 720</span>
-                  <span class="badge tg-badge-ok" id="tgCutoutBadge">Full Frame</span>
+                <div class="row" style="gap:8px;align-items:center;">
+                  <strong>Concept #1 Preview</strong>
+                  <span class="badge accent">1280 &times; 720</span>
                 </div>
                 <div class="row" style="gap:6px;flex-wrap:wrap;">
-                  <button type="button" id="tgUndoBtn" class="btn-ghost btn-sm" disabled>Undo</button>
-                  <button type="button" id="tgResetBtn" class="btn-ghost btn-sm">Reset</button>
+                  <button type="button" id="tgRegenBtn" class="btn-ghost btn-sm">Regenerate</button>
                   <button type="button" id="tgExportJpgBtn" class="btn-primary btn-sm">Download JPEG</button>
                 </div>
               </div>
@@ -1410,133 +1378,56 @@
                 <canvas id="tgMainCanvas" width="1280" height="720"></canvas>
               </div>
 
+              <div class="tg-edit-row">
+                <input id="tgEditPromptInput" class="input" type="text" maxlength="240" placeholder="Edit scene (e.g. make it night, add rain & red sirens)" />
+                <button type="button" id="tgApplyEditBtn" class="btn-ghost">Apply Edit</button>
+              </div>
+
               <div class="tg-preview-footer">
                 <div class="tg-mobile-preview-box">
                   <canvas id="tgMobileCanvas" width="186" height="105"></canvas>
                   <div class="tg-mobile-meta">
-                    <strong id="tgMobileLabel">Phone preview</strong>
-                    <span class="muted">Feed size check</span>
+                    <strong>Phone preview</strong>
+                    <span class="muted">Feed readability check</span>
                   </div>
                 </div>
-                <span class="muted" id="tgExportSizeNote" style="font-size:0.74rem;">YouTube JPEG &lt; 2 MB</span>
+                <span class="muted" id="tgExportSizeNote" style="font-size:0.74rem;">1280&times;720 JPEG &lt; 2 MB</span>
               </div>
             </article>
 
-            <!-- Single clean tabbed Inspector -->
             <article class="bento-card tg-inspector">
-              <div class="tabs tg-ed-tabs" id="tgInspectorTabs" role="tablist">
-                <button type="button" class="tab-btn active" data-tg-ed-tab="text" style="flex:1;">Text</button>
-                <button type="button" class="tab-btn" data-tg-ed-tab="look" style="flex:1;">Look</button>
-                <button type="button" class="tab-btn" data-tg-ed-tab="brand" style="flex:1;">Brand</button>
+              <strong style="font-size:0.9rem;">Headline Style</strong>
+              <label class="field">
+                <span class="field-label">Hook text (2&ndash;4 words)</span>
+                <input id="tgHeadlineInput" class="input" type="text" maxlength="36" placeholder="FOUND ME?!" />
+              </label>
+              <label class="field">
+                <span class="field-label">Font</span>
+                <select id="tgFontSelect" class="input">
+                  <option value="Anton">Anton (Heavy)</option>
+                  <option value="Oswald">Oswald (Condensed)</option>
+                  <option value="Montserrat">Montserrat (Black)</option>
+                </select>
+              </label>
+              <div class="tg-color-row">
+                <label class="tg-color-chip"><span>Accent Color</span><input id="tgAccentColor" type="color" value="#ff6a00" /></label>
               </div>
-
-              <!-- Inspector: Text -->
-              <div class="tg-ed-panel" data-tg-ed-panel="text">
-                <div class="tg-quick-tpls" id="tgQuickTemplates">
-                  <button type="button" class="th-preset-btn active" data-tg-q-tpl="bold-creator">Bold Creator</button>
-                  <button type="button" class="th-preset-btn" data-tg-q-tpl="clean-minimal">Clean Minimal</button>
-                  <button type="button" class="th-preset-btn" data-tg-q-tpl="tutorial">Tutorial</button>
-                  <button type="button" class="th-preset-btn" data-tg-q-tpl="before-after">Before/After</button>
-                  <button type="button" class="th-preset-btn" data-tg-q-tpl="podcast">Podcast</button>
-                  <button type="button" class="th-preset-btn" data-tg-q-tpl="reaction">Reaction</button>
-                </div>
-                <label class="field">
-                  <span class="field-label">Headline <span class="inline-hint"><code>*word*</code> highlights</span></span>
-                  <textarea id="tgHeadlineInput" class="input" rows="2" placeholder="STOP *LOSING* VIEWS"></textarea>
-                </label>
-                <div class="form-2col">
-                  <label class="field">
-                    <span class="field-label">Badge</span>
-                    <input id="tgBadgeInput" class="input" type="text" maxlength="18" placeholder="MUST WATCH" />
-                  </label>
-                  <label class="field">
-                    <span class="field-label">Subtext</span>
-                    <input id="tgSubtextInput" class="input" type="text" maxlength="44" placeholder="Optional" />
-                  </label>
-                </div>
-                <div class="field">
-                  <span class="field-label">Position</span>
-                  <div class="tabs" id="tgPosTabs" style="width:100%;">
-                    <button type="button" class="tab-btn active" data-tg-pos="auto" style="flex:1;">Auto</button>
-                    <button type="button" class="tab-btn" data-tg-pos="left" style="flex:1;">Left</button>
-                    <button type="button" class="tab-btn" data-tg-pos="center" style="flex:1;">Center</button>
-                    <button type="button" class="tab-btn" data-tg-pos="right" style="flex:1;">Right</button>
-                  </div>
-                </div>
-                <div class="th-slider-row">
-                  <span>Text Size</span>
-                  <input id="tgSizeSlider" type="range" min="65" max="135" value="100" />
+              <div class="field">
+                <span class="field-label">Text side (auto avoids faces)</span>
+                <div class="tabs" id="tgSideTabs" style="width:100%;">
+                  <button type="button" class="tab-btn active" data-tg-side="auto" style="flex:1;">Auto</button>
+                  <button type="button" class="tab-btn" data-tg-side="left" style="flex:1;">Left</button>
+                  <button type="button" class="tab-btn" data-tg-side="right" style="flex:1;">Right</button>
                 </div>
               </div>
-
-              <!-- Inspector: Look -->
-              <div class="tg-ed-panel hidden" data-tg-ed-panel="look">
-                <label class="field">
-                  <span class="field-label">Font</span>
-                  <select id="tgFontSelect" class="input">
-                    <option value="Anton">Anton (Ultra Bold)</option>
-                    <option value="Oswald">Oswald (Condensed)</option>
-                    <option value="Montserrat">Montserrat (Heavy)</option>
-                    <option value="Space Grotesk">Space Grotesk (Modern)</option>
-                    <option value="Plus Jakarta Sans">Jakarta Sans (Clean)</option>
-                  </select>
-                </label>
-                <div class="tg-color-row">
-                  <label class="tg-color-chip"><span>Text</span><input id="tgTextColor" type="color" value="#ffffff" /></label>
-                  <label class="tg-color-chip"><span>Accent</span><input id="tgAccentColor" type="color" value="#ff6a00" /></label>
-                  <label class="tg-color-chip"><span>Tint</span><input id="tgBgTintColor" type="color" value="#0b0806" /></label>
-                </div>
-                <div class="tg-toggle-row">
-                  <label class="tg-check"><input id="tgCutoutToggle" type="checkbox" checked /><span>Person cutout</span></label>
-                  <label class="tg-check"><input id="tgLogoToggle" type="checkbox" checked /><span>Brand logo</span></label>
-                </div>
-                <div class="th-slider-row">
-                  <span>BG Blur</span>
-                  <input id="tgBlurSlider" type="range" min="0" max="36" value="10" />
-                </div>
-                <div class="th-slider-row">
-                  <span>Darken</span>
-                  <input id="tgDarkenSlider" type="range" min="0" max="85" value="26" />
-                </div>
-                <div class="th-slider-row">
-                  <span>Glow</span>
-                  <input id="tgGlowSlider" type="range" min="0" max="100" value="78" />
-                </div>
-              </div>
-
-              <!-- Inspector: Brand Kit -->
-              <div class="tg-ed-panel hidden" data-tg-ed-panel="brand">
-                <div class="tg-color-row">
-                  <label class="tg-color-chip"><span>Primary</span><input id="tgBkPrimary" type="color" value="#111114" /></label>
-                  <label class="tg-color-chip"><span>Accent</span><input id="tgBkAccent" type="color" value="#ff6a00" /></label>
-                </div>
-                <label class="field">
-                  <span class="field-label">Default font</span>
-                  <select id="tgBkFont" class="input">
-                    <option value="Anton">Anton (Ultra Bold)</option>
-                    <option value="Oswald">Oswald (Condensed)</option>
-                    <option value="Montserrat">Montserrat (Heavy)</option>
-                    <option value="Space Grotesk">Space Grotesk (Modern)</option>
-                    <option value="Plus Jakarta Sans">Jakarta Sans (Clean)</option>
-                  </select>
-                </label>
-                <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;">
-                  <label class="btn-ghost btn-sm" style="cursor:pointer;">
-                    <span>Upload Logo</span>
-                    <input id="tgBkLogoInput" type="file" accept="image/png,image/webp,image/svg+xml,image/jpeg" style="display:none;" />
-                  </label>
-                  <button type="button" id="tgBkClearLogoBtn" class="btn-ghost btn-sm">Clear</button>
-                  <span id="tgBkLogoStatus" class="muted" style="font-size:0.74rem;">No logo</span>
-                </div>
-                <div class="row" style="gap:8px;">
-                  <button type="button" id="tgBkSaveBtn" class="btn-ghost btn-sm" style="flex:1;">Save Kit</button>
-                  <button type="button" id="tgBkApplyBtn" class="btn-primary btn-sm" style="flex:1;">Apply</button>
-                </div>
+              <div class="th-slider-row">
+                <span>Text Size</span>
+                <input id="tgSizeSlider" type="range" min="65" max="130" value="100" />
               </div>
             </article>
           </div>
 
-          <div class="muted tg-license-note">MediaPipe Tasks Vision (Apache 2.0) &middot; On-device processing</div>
+          <div class="muted tg-license-note">Only user-uploaded, connected-channel, or generated artwork is used &middot; No scraped images.</div>
         </section>
       </main>
     </div>
@@ -1744,7 +1635,7 @@
 
   <script src="/bg-canvas.js?v=18"></script>
   <script src="/custom-select.js?v=1"></script>
-  <script src="/app.js?v=81"></script>
+  <script src="/app.js?v=82"></script>
   <script src="/no-copy.js?v=1"></script>
 </body>
 </html>

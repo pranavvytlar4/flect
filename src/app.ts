@@ -1,6 +1,18 @@
 import express, { type Express, type Request, type Response } from 'express';
 import path from 'node:path';
-import { buildProArtPrompt, generateThumbnailConceptsWithAgent } from './services/thumbnailAgent';
+import {
+  ThumbnailImageProvider,
+  ThumbnailImageProviderError,
+  parseReferenceFrames,
+  parseSafeDataUrl,
+} from './services/imageProvider';
+import { ThumbnailRateLimiter } from './services/rateLimit';
+import {
+  analyzeFramesAndTitle,
+  buildFallbackAnalysis,
+  buildStrictGamingArtPrompt,
+  type FrameAnalysis,
+} from './services/thumbnailAgent';
 import type { AppConfig } from './config';
 import { parseCookies, parseEncryptionKey, verifySessionToken } from './crypto';
 import { getValidAccountToken } from './services/tokenRefresher';
@@ -382,26 +394,98 @@ export function createApp(options: {
     }
   });
 
-  // Lightweight availability check (never exposes provider names, keys, or model details to the client)
-  app.get('/api/thumbnails/status', (_req: Request, res: Response) => {
-    res.json({
-      configured: Boolean(config.geminiApiKey || config.customImageApiUrl),
-    });
-  });
+  const imageProvider = new ThumbnailImageProvider(
+    {
+      imageProvider: config.imageProvider,
+      geminiApiKey: config.geminiApiKey,
+      geminiImageModel: config.geminiImageModel,
+      geminiTextModel: config.geminiTextModel,
+      openaiApiKey: config.openaiApiKey,
+      openaiImageModel: config.openaiImageModel,
+      openaiTextModel: config.openaiTextModel,
+      customImageApiUrl: config.customImageApiUrl,
+      customImageApiKey: config.customImageApiKey,
+    },
+    options.fetchImpl ?? fetch
+  );
+  const thumbLimiter = new ThumbnailRateLimiter(
+    config.thumbnailDailyLimit ?? 20,
+    config.thumbnailBurstLimit ?? 5
+  );
 
-  // Stage 1: Thumbnail Designer Agent — returns 3 high-CTR thumbnail concepts (headline, badge, style, artPrompt)
-  app.post('/api/thumbnails/concepts', async (req: Request, res: Response) => {
+  const resolveThumbUserKey = (req: Request): string | null => {
     const cookies = parseCookies(req.headers.cookie);
     const igSess = verifySessionToken(cookies.ig_session ?? '', config.oauthStateSecret);
     const ytSess = verifySessionToken(cookies.yt_session ?? '', config.oauthStateSecret);
     const adminHdr = req.header('x-api-key') || '';
-    const hasAdmin = Boolean(config.adminApiKey && adminHdr && adminHdr === config.adminApiKey);
-    const hasUser = Boolean((igSess && igSess.accountIds.length > 0) || (ytSess && ytSess.accountIds.length > 0));
-    if (!hasAdmin && !hasUser) {
-      res.status(401).json({ error: 'Sign in to generate thumbnail concepts.' });
+    if (config.adminApiKey && adminHdr && adminHdr === config.adminApiKey) {
+      return 'admin';
+    }
+    if (ytSess && ytSess.accountIds.length > 0) {
+      return `yt:${ytSess.accountIds[0]}`;
+    }
+    if (igSess && igSess.accountIds.length > 0) {
+      return `ig:${igSess.accountIds[0]}`;
+    }
+    return null;
+  };
+
+  // Lightweight availability & quota check (never exposes provider names, keys, or model details)
+  app.get('/api/thumbnails/status', (req: Request, res: Response) => {
+    const userKey = resolveThumbUserKey(req);
+    const q = userKey ? thumbLimiter.status(userKey) : null;
+    res.json({
+      configured: imageProvider.isConfigured(),
+      authenticated: Boolean(userKey),
+      limit: q?.limit ?? config.thumbnailDailyLimit ?? 20,
+      remaining: q?.remaining ?? config.thumbnailDailyLimit ?? 20,
+      resetInSec: q?.resetInSec ?? 0,
+    });
+  });
+
+  // Stage 1: Analyze 3–5 strong reference frames + title -> game, hero, mood, 3 hooks & 4 distinct concepts
+  app.post('/api/thumbnails/analyze', async (req: Request, res: Response) => {
+    const userKey = resolveThumbUserKey(req);
+    if (!userKey) {
+      res.status(401).json({ error: 'Please sign in to analyze frames and generate thumbnails.' });
       return;
     }
 
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const title = typeof body.title === 'string'
+      ? body.title.trim().slice(0, 180)
+      : typeof body.topic === 'string'
+        ? body.topic.trim().slice(0, 180)
+        : '';
+    if (!title || title.length < 2) {
+      res.status(400).json({ error: 'Enter a video title or pick a YouTube video first.' });
+      return;
+    }
+    const format: '16:9' | '9:16' = body.format === '9:16' ? '9:16' : '16:9';
+    const referenceFrames = parseReferenceFrames(body.referenceFrames, 5);
+
+    const result = await analyzeFramesAndTitle({
+      provider: imageProvider,
+      title,
+      format,
+      referenceFrames,
+    });
+    res.json({
+      analysis: result.analysis,
+      hooks: result.hooks,
+      concepts: result.concepts,
+      activeConcept: result.concepts[0],
+      mode: result.mode,
+    });
+  });
+
+  // Backward-compatible concepts alias
+  app.post('/api/thumbnails/concepts', async (req: Request, res: Response) => {
+    const userKey = resolveThumbUserKey(req);
+    if (!userKey) {
+      res.status(401).json({ error: 'Please sign in to generate thumbnail concepts.' });
+      return;
+    }
     const body = (req.body ?? {}) as Record<string, unknown>;
     const topic = typeof body.topic === 'string' ? body.topic.trim().slice(0, 180) : '';
     if (!topic || topic.length < 2) {
@@ -409,186 +493,101 @@ export function createApp(options: {
       return;
     }
     const format: '16:9' | '9:16' = body.format === '9:16' ? '9:16' : '16:9';
-    const result = await generateThumbnailConceptsWithAgent({
-      apiKey: config.geminiApiKey,
-      textModel: config.geminiTextModel,
-      topic,
+    const result = await analyzeFramesAndTitle({
+      provider: imageProvider,
+      title: topic,
       format,
-      fetchImpl: options.fetchImpl,
+      referenceFrames: parseReferenceFrames(body.referenceFrames, 5),
     });
     res.json({
+      analysis: result.analysis,
+      hooks: result.hooks,
       concepts: result.concepts,
-      mode: result.source === 'agent' ? 'ai' : 'smart',
+      mode: result.mode,
     });
   });
 
-  // Server-side AI thumbnail generator (API key & provider stay strictly private on the server)
+  // Stage 2: Generate a repainted cinematic thumbnail from 3–5 reference frames (rate-limited per user)
   app.post('/api/thumbnails/generate', async (req: Request, res: Response) => {
-    const cookies = parseCookies(req.headers.cookie);
-    const igSess = verifySessionToken(cookies.ig_session ?? '', config.oauthStateSecret);
-    const ytSess = verifySessionToken(cookies.yt_session ?? '', config.oauthStateSecret);
-    const adminHdr = req.header('x-api-key') || '';
-    const hasAdmin = Boolean(config.adminApiKey && adminHdr && adminHdr === config.adminApiKey);
-    const hasUser = Boolean((igSess && igSess.accountIds.length > 0) || (ytSess && ytSess.accountIds.length > 0));
-    if (!hasAdmin && !hasUser) {
-      res.status(401).json({ error: 'Sign in to generate AI thumbnails.' });
+    const userKey = resolveThumbUserKey(req);
+    if (!userKey) {
+      res.status(401).json({ error: 'Please sign in to generate AI thumbnails.' });
       return;
     }
 
-    if (!config.geminiApiKey && !config.customImageApiUrl) {
+    if (!imageProvider.isConfigured()) {
       res.status(503).json({
-        error: 'AI scene generation is temporarily unavailable.',
+        error:
+          'AI thumbnail generation is not active on this server yet. Add your server image generation key in Vercel and redeploy.',
+      });
+      return;
+    }
+
+    const quota = thumbLimiter.status(userKey);
+    if (!quota.allowed) {
+      res.status(429).json({
+        error: quota.reason || 'Generation limit reached. Please try again later.',
+        remaining: quota.remaining,
+        limit: quota.limit,
+        resetInSec: quota.resetInSec,
       });
       return;
     }
 
     const body = (req.body ?? {}) as Record<string, unknown>;
-    const prompt = typeof body.prompt === 'string' ? body.prompt.trim().slice(0, 600) : '';
-    if (!prompt || prompt.length < 2) {
-      res.status(400).json({ error: 'Enter a thumbnail scene description first.' });
+    const rawConceptPrompt = typeof body.prompt === 'string' ? body.prompt.trim().slice(0, 800) : '';
+    if (!rawConceptPrompt || rawConceptPrompt.length < 4) {
+      res.status(400).json({ error: 'Missing scene concept prompt. Analyze your frames first.' });
       return;
     }
+
     const format: '16:9' | '9:16' = body.format === '9:16' ? '9:16' : '16:9';
+    const textSide: 'left' | 'right' = body.textSide === 'right' ? 'right' : 'left';
+    const editInstruction = typeof body.editInstruction === 'string' ? body.editInstruction.trim().slice(0, 260) : '';
     const style = typeof body.style === 'string' ? body.style : 'bold-creator';
-    const textSide = typeof body.textSide === 'string' ? body.textSide : undefined;
-    const fullPrompt = buildProArtPrompt(prompt, style, format, textSide);
-    const fetchFn = options.fetchImpl ?? fetch;
 
-    // Primary private server-side generator (hidden from frontend)
-    if (config.geminiApiKey) {
-      try {
-        const model = encodeURIComponent(config.geminiImageModel || 'gemini-2.5-flash-image');
-        const parts: Array<Record<string, unknown>> = [{ text: fullPrompt }];
-
-        // Optional visual reference frame (capped safely to ~1.5 MB base64)
-        const refRaw = typeof body.referenceImageDataUrl === 'string' ? body.referenceImageDataUrl.trim() : '';
-        if (refRaw && refRaw.length < 2_000_000) {
-          const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(refRaw);
-          if (match) {
-            parts.unshift({
-              text: 'Use this video frame only as inspiration for the subject/game/topic. Create a brand-new, dramatically lit, professional YouTube thumbnail artwork — do NOT copy the raw screenshot.',
-            });
-            parts.push({
-              inlineData: { mimeType: match[1], data: match[2] },
-            });
-          }
-        }
-
-        const upstream = await fetchFn(
-          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'x-goog-api-key': config.geminiApiKey,
-            },
-            body: JSON.stringify({
-              contents: [{ parts }],
-              generationConfig: {
-                responseModalities: ['IMAGE'],
-                imageConfig: { aspectRatio: format },
-              },
-            }),
-          }
-        );
-
-        const data = (await upstream.json().catch(() => ({}))) as {
-          candidates?: Array<{
-            content?: {
-              parts?: Array<{
-                inlineData?: { mimeType?: string; data?: string };
-                inline_data?: { mime_type?: string; data?: string };
-              }>;
-            };
-          }>;
-          error?: { message?: string };
-        };
-
-        if (!upstream.ok) {
-          if (!config.customImageApiUrl) {
-            res.status(upstream.status >= 400 && upstream.status < 600 ? upstream.status : 502).json({
-              error: 'Could not generate thumbnail right now. Please try again.',
-            });
-            return;
-          }
-        } else {
-          const outParts = data.candidates?.[0]?.content?.parts ?? [];
-          let b64 = '';
-          let mime = 'image/png';
-          for (const p of outParts) {
-            const idata = p.inlineData;
-            const idataSnake = p.inline_data;
-            if (idata?.data) {
-              b64 = idata.data;
-              if (idata.mimeType?.startsWith('image/')) mime = idata.mimeType;
-              break;
-            }
-            if (idataSnake?.data) {
-              b64 = idataSnake.data;
-              if (idataSnake.mime_type?.startsWith('image/')) mime = idataSnake.mime_type;
-              break;
-            }
-          }
-          if (b64) {
-            res.json({
-              imageDataUrl: `data:${mime};base64,${b64}`,
-            });
-            return;
-          }
-          if (!config.customImageApiUrl) {
-            res.status(502).json({ error: 'Could not generate an image for that description. Try rephrasing.' });
-            return;
-          }
-        }
-      } catch {
-        if (!config.customImageApiUrl) {
-          res.status(502).json({ error: 'AI generation failed. Please try again.' });
-          return;
-        }
-      }
+    // Accept 3–5 referenceFrames (and legacy single referenceImageDataUrl)
+    let referenceFrames = parseReferenceFrames(body.referenceFrames, 5);
+    if (referenceFrames.length === 0 && body.referenceImageDataUrl) {
+      const single = parseSafeDataUrl(body.referenceImageDataUrl);
+      if (single) referenceFrames = [single];
     }
 
-    // Optional secondary server-side generator fallback
-    if (!config.customImageApiUrl) {
-      res.status(503).json({ error: 'AI scene generation is temporarily unavailable.' });
-      return;
-    }
+    const rawA = (body.analysis ?? {}) as Record<string, unknown>;
+    const fallbackA = buildFallbackAnalysis(rawConceptPrompt).analysis;
+    const analysis: Partial<FrameAnalysis> = {
+      game: typeof rawA.game === 'string' ? rawA.game.slice(0, 60) : fallbackA.game,
+      mainCharacter: typeof rawA.mainCharacter === 'string' ? rawA.mainCharacter.slice(0, 260) : undefined,
+      mood: typeof rawA.mood === 'string' ? rawA.mood.slice(0, 80) : undefined,
+    };
 
-    const width = format === '9:16' ? 576 : 1024;
-    const height = format === '9:16' ? 1024 : 576;
+    const fullPrompt = buildStrictGamingArtPrompt({
+      conceptPrompt: rawConceptPrompt,
+      analysis,
+      format,
+      textSide,
+      editInstruction,
+    });
 
     try {
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (config.customImageApiKey) {
-        headers.Authorization = `Bearer ${config.customImageApiKey}`;
-      }
-      const upstream = await fetchFn(`${config.customImageApiUrl}/generate`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ prompt, style, width, height }),
+      const result = await imageProvider.generateImage({
+        prompt: fullPrompt,
+        format,
+        referenceFrames,
+        style,
       });
-      const data = (await upstream.json().catch(() => ({}))) as Record<string, unknown>;
-      if (!upstream.ok) {
-        res.status(upstream.status).json({
-          error: 'Could not generate thumbnail right now. Please try again.',
-        });
-        return;
-      }
-      const b64 = typeof data.imageBase64 === 'string' ? data.imageBase64 : '';
-      const mime = typeof data.mimeType === 'string' && data.mimeType.startsWith('image/')
-        ? data.mimeType
-        : 'image/png';
-      if (!b64) {
-        res.status(502).json({ error: 'Could not generate an image. Please try again.' });
-        return;
-      }
+      const updated = thumbLimiter.consume(userKey);
       res.json({
-        imageDataUrl: `data:${mime};base64,${b64}`,
+        imageDataUrl: result.imageDataUrl,
+        remaining: updated.remaining,
+        limit: updated.limit,
       });
-    } catch {
-      res.status(502).json({
-        error: 'AI generation failed. Please try again.',
-      });
+    } catch (err) {
+      if (err instanceof ThumbnailImageProviderError) {
+        res.status(err.statusCode).json({ error: err.message });
+        return;
+      }
+      res.status(502).json({ error: 'Thumbnail generation failed. Please try again.' });
     }
   });
 

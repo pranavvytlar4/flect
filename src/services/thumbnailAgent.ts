@@ -1,54 +1,54 @@
 /**
- * FLECT Thumbnail Designer Agent
+ * FLECT Pro Gaming Thumbnail Agent
+ * Stage 1: Analyze 3–5 reference frames + title (game, hero character, mood, exciting moment,
+ *          3 punchy 2–4 word hook choices, and 4 genuinely different story concepts).
+ * Stage 2: Build strict zero-HUD, zero-text cinematic thumbnail prompts keeping character outfits
+ *          and game art style faithful to the supplied reference frames.
+ *
  * Inspired by the Thumbnail Designer Agent pattern in darkzOGx/youtube-automation-agent (MIT License).
- * Runs 100% server-side so provider names, models, and API keys are never exposed to the frontend.
  */
 
-export type ThumbnailTemplateId =
-  | 'bold-creator'
-  | 'clean-minimal'
-  | 'tutorial'
-  | 'before-after'
-  | 'podcast'
-  | 'reaction';
+import type { ReferenceImagePart, ThumbnailImageProvider } from './imageProvider';
 
 export type ThumbnailFormat = '16:9' | '9:16';
+
+export interface FrameAnalysis {
+  game: string;
+  mainCharacter: string;
+  mood: string;
+  excitingMoment: string;
+}
 
 export interface ThumbnailConcept {
   id: string;
   label: string;
+  angle: string;
+  sceneSummary: string;
   headline: string;
-  badge: string;
-  templateId: ThumbnailTemplateId;
   accentColor: string;
-  textSide: 'left' | 'right' | 'center';
+  textSide: 'left' | 'right';
   artPrompt: string;
 }
 
-const VALID_TEMPLATES = new Set<ThumbnailTemplateId>([
-  'bold-creator',
-  'clean-minimal',
-  'tutorial',
-  'before-after',
-  'podcast',
-  'reaction',
-]);
+export interface AnalyzePipelineResult {
+  analysis: FrameAnalysis;
+  hooks: string[];
+  concepts: ThumbnailConcept[];
+  mode: 'ai' | 'fallback';
+}
 
-const VALID_SIDES = new Set<'left' | 'right' | 'center'>(['left', 'right', 'center']);
+const VALID_SIDES = new Set<'left' | 'right'>(['left', 'right']);
 
 function sanitizeHex(raw: unknown, fallback: string): string {
   return typeof raw === 'string' && /^#[0-9a-fA-F]{6}$/.test(raw.trim()) ? raw.trim() : fallback;
 }
 
-function clampWords(raw: string, fallback: string): string {
-  const cleaned = raw.replace(/\s+/g, ' ').trim();
+function cleanHook(raw: unknown, fallback: string): string {
+  if (typeof raw !== 'string') return fallback;
+  const cleaned = raw.replace(/\*/g, '').replace(/\s+/g, ' ').trim();
   if (!cleaned) return fallback;
   const words = cleaned.split(' ').slice(0, 4);
-  if (!words.some((w) => /\*[^*]+\*/.test(w))) {
-    const idx = Math.min(words.length - 1, words.length > 1 ? 1 : 0);
-    words[idx] = `*${words[idx].replace(/\*/g, '')}*`;
-  }
-  return words.join(' ').slice(0, 42);
+  return words.join(' ').toUpperCase().slice(0, 32);
 }
 
 function extractCoreSubject(topic: string): string {
@@ -58,346 +58,397 @@ function extractCoreSubject(topic: string): string {
       .replace(/\|+/g, ' ')
       .replace(/[^\p{L}\p{N}\s'&!-]/gu, ' ')
       .replace(/\s+/g, ' ')
-      .trim() || 'epic creator moment'
+      .trim() || 'intense gaming showdown'
   );
 }
 
 /**
- * Deterministic, niche-aware CTR concepts used when no server-side LLM key is set
- * or as a safe fallback if the model call fails.
+ * Niche-aware 4-concept fallback (clearly different story scenes, NOT color variants).
  */
-export function buildRuleBasedConcepts(topic: string, format: ThumbnailFormat): ThumbnailConcept[] {
+export function buildFallbackAnalysis(topic: string): AnalyzePipelineResult {
   const core = extractCoreSubject(topic);
   const low = core.toLowerCase();
-  const isVertical = format === '9:16';
-  const framing = isVertical ? 'vertical 9:16 portrait composition' : 'widescreen 16:9 composition';
 
-  const isVs = /\bvs\b|\bversus\b|\bbattle\b|\bfight\b/.test(low);
-  const isGaming =
-    /\b(gta|rp|bgmi|pubg|free ?fire|ff|clutch|1v4|crate|m416|glacier|valorant|minecraft|cod|gaming|game|kill|sniper|rank)\b/.test(
-      low
-    );
-  const isTutorial = /\b(how|guide|tips|tutorial|settings|trick|secret|fix|setup|learn|build|step)\b/.test(low);
-  const isCrate = /\b(crate|open|opening|spin|drop|loot|lucky|luckiest|unbox|giveaway|skin)\b/.test(low);
+  let game = 'Action Video Game';
+  if (/\b(gta|grand ?rp|los santos|rp)\b/.test(low)) game = 'GTA 5 Roleplay';
+  else if (/\b(free ?fire|ff|clock ?tower|gloo)\b/.test(low)) game = 'Free Fire';
+  else if (/\b(bgmi|pubg|m416|glacier|erangel)\b/.test(low)) game = 'BGMI / PUBG';
+  else if (/\bvalorant\b/.test(low)) game = 'Valorant';
+  else if (/\bminecraft\b/.test(low)) game = 'Minecraft';
+
+  const isHideSeek = /\b(hide|seek|clock|timer|found|hiding)\b/.test(low);
+  const isVs = /\b(vs|versus|batman|human|battle|fight)\b/.test(low);
+  const isCrate = /\b(crate|opening|lucky|luckiest|spin|drop|glacier|m416)\b/.test(low);
+
+  if (isHideSeek) {
+    return {
+      analysis: {
+        game,
+        mainCharacter: 'Hero character wearing the exact outfit, colors, and gear shown in the reference frames',
+        mood: 'high-tension stealth suspense',
+        excitingMoment: 'Hiding inches away while a seeker closes in as time runs out',
+      },
+      hooks: ['FOUND ME?!', '1 SECOND LEFT!', 'SO CLOSE!'],
+      concepts: [
+        {
+          id: 'hiding-close',
+          label: 'Hiding Near Enemy',
+          angle: 'Extreme tension stealth close-up',
+          sceneSummary: 'Hero crouches behind cover in the foreground holding breath while a seeker flashlight sweeps right behind them.',
+          headline: 'FOUND ME?!',
+          accentColor: '#ff6a00',
+          textSide: 'left',
+          artPrompt:
+            'Close-up tense stealth moment: the hero character matching the exact outfit and style from the reference frames crouches tightly in foreground shadow on the right (occupying 52% of frame height) with wide nervous eyes glancing sideways, while an ominous glowing seeker silhouette with a bright volumetric flashlight beam searches just behind the concrete pillar in the blurred moody background',
+        },
+        {
+          id: 'giant-clock',
+          label: 'Giant Clock',
+          angle: 'Time-running-out dread',
+          sceneSummary: 'Hero sprints beneath a towering glowing clock face (hands only, no numbers/text) casting dramatic orange light.',
+          headline: '1 SECOND LEFT!',
+          accentColor: '#facc15',
+          textSide: 'right',
+          artPrompt:
+            'Dramatic low-angle cinematic shot: the hero character from the reference frames on the left (50% frame height) looking panicked and sprinting forward as a towering monumental glowing clock face with bright sweeping hands (NO numbers, NO digits, NO text) looms through thick volumetric fog in the background',
+        },
+        {
+          id: 'high-chase',
+          label: 'Rooftop Chase',
+          angle: 'Dynamic motion pursuit',
+          sceneSummary: 'Hero leaps past flying debris toward camera while chasing silhouettes close in through glowing smoke.',
+          headline: 'RUN NOW!',
+          accentColor: '#ef4444',
+          textSide: 'left',
+          artPrompt:
+            'High-speed dynamic chase action shot: the hero character from the reference frames lunges toward the camera on the right (55% frame height) with explosive speed streaks, flying dust particles, and pursuing dark silhouettes emerging from blinding amber and teal smoke behind',
+        },
+        {
+          id: 'shocked-closeup',
+          label: 'Shocked Close-Up',
+          angle: 'Pure facial reaction',
+          sceneSummary: 'Tight dramatic hero close-up illuminated by stark red danger light on the face against dark blurred depth.',
+          headline: 'CAUGHT LIVE!',
+          accentColor: '#22d3ee',
+          textSide: 'left',
+          artPrompt:
+            'Ultra-expressive tight portrait close-up of the hero character from the reference frames positioned on the right (58% frame height) reacting in total shock as harsh crimson warning light illuminates one side of the face and cool cyan rim light traces the shoulders over a heavily blurred cinematic night background',
+        },
+      ],
+      mode: 'fallback',
+    };
+  }
 
   if (isVs) {
-    const parts = core.split(/\bvs\.?\b|\bversus\b/i).map((p) => p.trim()).filter(Boolean);
-    const a = parts[0] || 'Hero';
-    const b = parts[1] || 'Rival';
-    const shortA = a.split(' ').slice(0, 2).join(' ').toUpperCase();
-    const shortB = b.split(' ').slice(0, 1).join(' ').toUpperCase();
-    return [
-      {
-        id: 'showdown',
-        label: 'Epic Showdown',
-        headline: `${shortA} *VS* ${shortB}`,
-        badge: 'SHOWDOWN',
-        templateId: 'before-after',
-        accentColor: '#facc15',
-        textSide: 'center',
-        artPrompt: `Dramatic cinematic split showdown between ${a} and ${b}, intense blue vs warm orange rim lighting, dynamic sparks flying across the center clash line, ultra-detailed viral YouTube thumbnail art, ${framing}, zero text, zero HUD`,
+    return {
+      analysis: {
+        game,
+        mainCharacter: 'Lead rival/hero matching the exact armor, mask, vehicle, or outfit in the reference frames',
+        mood: 'epic high-stakes rivalry',
+        excitingMoment: 'Face-to-face showdown before impact',
       },
-      {
-        id: 'drama',
-        label: 'High Drama',
-        headline: `WHO *WINS* THIS?`,
-        badge: 'INSANE',
-        templateId: 'bold-creator',
-        accentColor: '#ff6a00',
-        textSide: isVertical ? 'center' : 'left',
-        artPrompt: `High-contrast cinematic night action scene featuring ${core}, glowing fiery orange rim lighting on the right side, cool cyan shadow atmosphere, clean dark open negative space on the left for bold title text, ${framing}, photorealistic game art, zero text, zero watermark`,
-      },
-      {
-        id: 'reaction',
-        label: 'Pure Chaos',
-        headline: `UNBELIEVABLE *ENDING*`,
-        badge: 'NO WAY!',
-        templateId: 'reaction',
-        accentColor: '#ef4444',
-        textSide: isVertical ? 'center' : 'right',
-        artPrompt: `Explosive viral YouTube reaction artwork of ${core}, dramatic wide-angle low camera shot, blazing crimson and gold volumetric light rays, flying debris and ember sparks, crisp sharp focal subject on the left with open space on the right, ${framing}, zero text, zero UI`,
-      },
-    ];
+      hooks: ['WHO WINS?!', 'NO MERCY!', 'EPIC CLASH!'],
+      concepts: [
+        {
+          id: 'faceoff-showdown',
+          label: 'Face-Off Clash',
+          angle: 'Hero vs rival confrontation',
+          sceneSummary: 'Hero looms large in foreground facing off against the rival silhouette with blazing teal vs orange backlight.',
+          headline: 'WHO WINS?!',
+          accentColor: '#ff6a00',
+          textSide: 'left',
+          artPrompt:
+            'Epic cinematic showdown inspired by the reference frames: the main hero character matching the exact outfit and game art style stands large and defiant on the right (55% frame height) angled toward a menacing rival silhouette glowing in the blurred background with dramatic split cool-blue and fiery-orange rim lights and floating ember sparks',
+        },
+        {
+          id: 'vehicle-chase',
+          label: 'Night Chase',
+          angle: 'High-speed vehicle pursuit',
+          sceneSummary: 'Hero vehicle bursts out of wet neon mist with headlights blazing and dramatic sparks flying.',
+          headline: 'NO ESCAPE!',
+          accentColor: '#22d3ee',
+          textSide: 'left',
+          artPrompt:
+            'Intense cinematic night pursuit matching the vehicles and character style from the reference frames: the main character dominates the right foreground (52% height) leaning dynamically in action as sleek dark armored headlights pierce rain-soaked neon street haze and fiery sparks trail across the heavily blurred background',
+        },
+        {
+          id: 'ambush-shadow',
+          label: 'Hidden Ambush',
+          angle: 'Suspenseful stealth trap',
+          sceneSummary: 'Hero lurks silently above glowing spotlights waiting to strike the target below.',
+          headline: 'TRAP SET!',
+          accentColor: '#facc15',
+          textSide: 'right',
+          artPrompt:
+            'Suspenseful ambush scene faithful to the reference outfits and game style: the hero character stands large on the left side (52% height) half-lit by golden rim light peering down into a moody fog-filled garage with sweeping security beams and deep cinematic shadows',
+        },
+        {
+          id: 'shocked-impact',
+          label: 'Shocked Reaction',
+          angle: 'Explosive turning point',
+          sceneSummary: 'Close-up expressive pose as bright red-gold shockwave erupts behind the character.',
+          headline: 'IMPOSSIBLE!',
+          accentColor: '#ef4444',
+          textSide: 'left',
+          artPrompt:
+            'Dramatic close-up reaction frame keeping exact reference character details: the hero on the right (58% frame height) turns sharply toward the camera in disbelief as a blazing crimson-and-gold shockwave bursts through the blurred dark background',
+        },
+      ],
+      mode: 'fallback',
+    };
   }
 
   if (isCrate) {
-    return [
+    return {
+      analysis: {
+        game,
+        mainCharacter: 'Player character wearing the exact outfit/weapon skin shown in the reference frames',
+        mood: 'electrifying jackpot excitement',
+        excitingMoment: 'The instant a mythic rare item erupts from the glowing crate',
+      },
+      hooks: ['JACKPOT!', 'FIRST TRY?!', 'MYTHIC DROP!'],
+      concepts: [
+        {
+          id: 'crate-burst',
+          label: 'Glowing Reveal',
+          angle: 'Erupting treasure drop',
+          sceneSummary: 'Hero gazes in awe as blinding icy-blue and golden energy erupts from a weapon crate.',
+          headline: 'JACKPOT!',
+          accentColor: '#22d3ee',
+          textSide: 'left',
+          artPrompt:
+            'Electrifying mythic weapon drop scene matching the exact character outfit and weapon style from the reference frames: the hero stands large on the right (52% height) in amazed celebratory pose holding/reaching toward blinding icy-cyan energy beams erupting out of a cracked crate in a richly blurred dark arena with drifting crystal sparks',
+        },
+        {
+          id: 'shocked-drop',
+          label: 'Shocked Close-Up',
+          angle: 'Pure disbelief reaction',
+          sceneSummary: 'Tight hero portrait bathed in dazzling gold light from off-screen rare pull.',
+          headline: 'FIRST TRY?!',
+          accentColor: '#facc15',
+          textSide: 'left',
+          artPrompt:
+            'Tight dramatic close-up of the hero character from the reference frames on the right (58% height) hands raised in total disbelief, warm golden jackpot glow washing across the face and rim lighting shoulders over a smooth dark blurred background filled with glowing bokeh embers',
+        },
+        {
+          id: 'vault-hero',
+          label: 'Power Pose',
+          angle: 'Mythic gear showcase',
+          sceneSummary: 'Hero dominates foreground brandishing the glowing mythic item in dramatic moody rain.',
+          headline: 'MYTHIC DROP!',
+          accentColor: '#ff6a00',
+          textSide: 'right',
+          artPrompt:
+            'Cinematic low-angle hero showcase faithful to the reference game style and character outfit: the hero stands powerfully on the left (55% height) silhouetted by bright orange and electric blue rim lights with dramatic atmospheric fog and sparkling reflections',
+        },
+        {
+          id: 'last-spin',
+          label: 'Final Gamble',
+          angle: 'All-or-nothing suspense',
+          sceneSummary: 'Glowing mystery orb floats inches from hero fingers against deep crimson shadow.',
+          headline: 'ALL IN!',
+          accentColor: '#ef4444',
+          textSide: 'left',
+          artPrompt:
+            'High-tension suspense scene featuring the character from the reference frames on the right (52% height) staring intensely at a blinding floating mystery sphere radiating fiery crimson light through deep cinematic shadows and heavy background blur',
+        },
+      ],
+      mode: 'fallback',
+    };
+  }
+
+  return {
+    analysis: {
+      game,
+      mainCharacter: 'Hero character wearing the exact outfit, gear, and colors shown in the reference frames',
+      mood: 'bold high-energy gaming action',
+      excitingMoment: `Peak dramatic moment from "${core}"`,
+    },
+    hooks: ['NO WAY!', 'INSANE PLAY!', 'HOW?!'],
+    concepts: [
       {
-        id: 'jackpot',
-        label: 'Mega Luck',
-        headline: `JACKPOT *DROP*!`,
-        badge: 'SO LUCKY',
-        templateId: 'reaction',
+        id: 'hero-action',
+        label: 'Hero Action',
+        angle: 'Explosive foreground leap',
+        sceneSummary: 'Large expressive hero charging into action with blazing rim light and flying sparks.',
+        headline: 'INSANE PLAY!',
+        accentColor: '#ff6a00',
+        textSide: 'left',
+        artPrompt: `Explosive cinematic gaming thumbnail artwork faithful to the exact character outfit, gear, and art style in the reference frames: one large hero character positioned on the right (54% frame height) mid-action with intense determined pose, dramatic fiery orange rim light and cool teal shadow fill, rich depth-of-field blurred cinematic background with glowing embers`,
+      },
+      {
+        id: 'close-danger',
+        label: 'Close Call',
+        angle: 'Enemy right behind hero',
+        sceneSummary: 'Hero looks back nervously while a looming threat closes in through volumetric fog.',
+        headline: 'NO WAY!',
+        accentColor: '#ef4444',
+        textSide: 'left',
+        artPrompt: `High-tension stealth danger frame matching the reference character and game style: hero crouched large on the right (52% height) glancing nervously over shoulder while a looming menacing silhouette sweeps a bright crimson light beam through thick misty blurred ruins behind`,
+      },
+      {
+        id: 'shocked-face',
+        label: 'Shocked Close-Up',
+        angle: 'Tight reaction portrait',
+        sceneSummary: 'Expressive tight hero close-up lit by stark neon cyan and gold contrast.',
+        headline: 'HOW?!',
+        accentColor: '#22d3ee',
+        textSide: 'right',
+        artPrompt: `Tight ultra-expressive close-up reaction of the exact hero character from the reference frames positioned on the left (58% height) with dramatic astonished expression, razor-sharp cyan key light and warm gold rim outline against a deeply blurred dark neon background`,
+      },
+      {
+        id: 'boss-standoff',
+        label: 'Epic Standoff',
+        angle: 'Calm before the storm',
+        sceneSummary: 'Low-angle hero facing towering glowing threat through smoke and backlight.',
+        headline: 'GAME OVER?',
         accentColor: '#facc15',
-        textSide: isVertical ? 'center' : 'right',
-        artPrompt: `Hyper-vibrant glowing treasure crate bursting open with golden electric energy beams and neon ice-blue aura inspired by ${core}, floating sparks and crisp studio reflections, hero object framed on the left with dark clean space on the right, ${framing}, zero text, zero UI`,
+        textSide: 'left',
+        artPrompt: `Epic low-angle standoff scene faithful to the reference outfits and style: hero stands commanding on the right (50% height) bathed in brilliant golden backlight piercing volumetric smoke and dark cinematic debris in the heavily blurred background`,
       },
-      {
-        id: 'cinema',
-        label: 'Hero Reveal',
-        headline: `FINALLY *GOT* IT`,
-        badge: 'MYTHIC',
-        templateId: 'bold-creator',
-        accentColor: '#22d3ee',
-        textSide: isVertical ? 'center' : 'left',
-        artPrompt: `Cinematic close-up hero reveal inspired by ${core}, dramatic icy cyan and fiery orange rim lights, moody dark studio backdrop, glowing volumetric haze, clean dark negative space on the left, ${framing}, 8k glossy render, zero text, zero HUD`,
-      },
-      {
-        id: 'compare',
-        label: 'Odds Twist',
-        headline: `BEST *LUCK* EVER`,
-        badge: 'EPIC',
-        templateId: 'before-after',
-        accentColor: '#ff6a00',
-        textSide: 'center',
-        artPrompt: `High-contrast cinematic transformation scene of ${core}, dim empty dark side transforming into radiant blazing gold and neon aura side, dramatic spotlight rays, ultra crisp professional YouTube art, ${framing}, zero text`,
-      },
-    ];
-  }
+    ],
+    mode: 'fallback',
+  };
+}
 
-  if (isTutorial) {
-    return [
-      {
-        id: 'secret',
-        label: 'Pro Secret',
-        headline: `THE *PRO* SECRET`,
-        badge: 'PRO GUIDE',
-        templateId: 'tutorial',
-        accentColor: '#22d3ee',
-        textSide: isVertical ? 'center' : 'right',
-        artPrompt: `Sleek modern studio scene representing ${core}, crisp electric cyan and deep navy rim lighting, dramatic shallow depth of field, sharp hero object on the left with uncluttered dark space on the right for title card, ${framing}, zero text, zero watermark`,
-      },
-      {
-        id: 'mistake',
-        label: 'Stop Doing This',
-        headline: `STOP *DOING* THIS`,
-        badge: 'MUST KNOW',
-        templateId: 'bold-creator',
-        accentColor: '#ef4444',
-        textSide: isVertical ? 'center' : 'left',
-        artPrompt: `High-contrast dramatic warning-mood YouTube studio visual illustrating ${core}, blazing red and orange accent lighting, sharp dramatic focal point on the right, clean dark negative space on the left, ${framing}, zero text`,
-      },
-      {
-        id: 'clean',
-        label: 'Clean Editorial',
-        headline: `MASTER *THIS* FAST`,
-        badge: '',
-        templateId: 'clean-minimal',
-        accentColor: '#ff6a00',
-        textSide: 'center',
-        artPrompt: `Clean minimalist Apple-grade studio photography for ${core}, soft cinematic key light, rich neutral dark charcoal background with subtle warm orange accent flare, centered hero subject with room at the bottom for title, ${framing}, zero text`,
-      },
-    ];
-  }
+/**
+ * Enforces every mandatory visual rule for professional YouTube gaming thumbnails.
+ */
+export function buildStrictGamingArtPrompt(params: {
+  conceptPrompt: string;
+  analysis?: Partial<FrameAnalysis>;
+  format: ThumbnailFormat;
+  textSide: 'left' | 'right';
+  editInstruction?: string;
+}): string {
+  const isVertical = params.format === '9:16';
+  const sideRule = isVertical
+    ? 'vertical 9:16 portrait composition: place the large hero character in the lower 55% and reserve completely clean, dark, uncluttered negative space in the upper 38% for the headline'
+    : params.textSide === 'right'
+      ? 'widescreen 16:9 composition: place the ONE large hero character (45-60% of frame height) on the LEFT half of the frame, facing slightly inward/camera, and reserve clean, dark, atmospheric uncluttered negative space on the RIGHT half for the headline'
+      : 'widescreen 16:9 composition: place the ONE large hero character (45-60% of frame height) on the RIGHT half of the frame, facing slightly inward/camera, and reserve clean, dark, atmospheric uncluttered negative space on the LEFT half for the headline';
 
-  if (isGaming) {
-    return [
-      {
-        id: 'hype',
-        label: 'Cinema Action',
-        headline: `INSANE *CLUTCH*!`,
-        badge: 'MUST WATCH',
-        templateId: 'bold-creator',
-        accentColor: '#ff6a00',
-        textSide: isVertical ? 'center' : 'left',
-        artPrompt: `Ultra-vivid cinematic gaming artwork inspired by ${core}, dramatic neon orange and cool teal rim lighting, glowing ember sparks, dynamic action pose framed on the right side with clean dark negative space on the left for bold title text, ${framing}, zero text, zero HUD, zero minimap`,
-      },
-      {
-        id: 'shock',
-        label: 'Viral Reaction',
-        headline: `NO *WAY* THIS WORKED`,
-        badge: 'NO WAY!',
-        templateId: 'reaction',
-        accentColor: '#ef4444',
-        textSide: isVertical ? 'center' : 'right',
-        artPrompt: `Explosive high-energy YouTube gaming thumbnail artwork of ${core}, dramatic low-angle shot, intense crimson and gold volumetric backlight, speed energy blur behind subject, razor-sharp hero on the left with open space on the right, ${framing}, zero text, zero UI`,
-      },
-      {
-        id: 'spotlight',
-        label: 'Studio Focus',
-        headline: `TOP *LEVEL* PLAY`,
-        badge: 'EPIC',
-        templateId: 'podcast',
-        accentColor: '#ff8c2e',
-        textSide: isVertical ? 'center' : 'left',
-        artPrompt: `Moody dramatic spotlight studio render inspired by ${core}, warm amber circular rim light halo behind central hero subject, rich dark atmospheric shadows, crisp contrast, clean negative space on the left, ${framing}, zero text`,
-      },
-    ];
+  const contextLines: string[] = [];
+  if (params.analysis?.game) contextLines.push(`Game/universe: ${params.analysis.game}.`);
+  if (params.analysis?.mainCharacter) {
+    contextLines.push(`Main hero character appearance (stay faithful to reference frames): ${params.analysis.mainCharacter}.`);
   }
+  if (params.analysis?.mood) contextLines.push(`Mood: ${params.analysis.mood}.`);
+
+  const editLine = params.editInstruction?.trim()
+    ? `USER EDIT REQUEST (apply prominently): ${params.editInstruction.trim()}.`
+    : '';
 
   return [
-    {
-      id: 'curiosity',
-      label: 'Bold Hook',
-      headline: `THIS *CHANGED* EVERYTHING`,
-      badge: 'MUST WATCH',
-      templateId: 'bold-creator',
-      accentColor: '#ff6a00',
-      textSide: isVertical ? 'center' : 'left',
-      artPrompt: `Dramatic cinematic YouTube thumbnail artwork illustrating ${core}, rich orange rim lighting and cool teal shadow fill, shallow depth of field, focal subject on the right with clean dark negative space on the left for headline, ${framing}, ultra sharp, zero text, zero watermark`,
-    },
-    {
-      id: 'minimal',
-      label: 'Clean Studio',
-      headline: `THE *REAL* TRUTH`,
-      badge: '',
-      templateId: 'clean-minimal',
-      accentColor: '#ff6a00',
-      textSide: 'center',
-      artPrompt: `Clean modern studio photograph representing ${core}, crisp directional lighting, uncluttered dark charcoal backdrop with generous bottom negative space for editorial typography, vivid natural colors, ${framing}, zero text`,
-    },
-    {
-      id: 'contrast',
-      label: 'Split Drama',
-      headline: `BEFORE *VS* AFTER`,
-      badge: 'VS',
-      templateId: 'before-after',
-      accentColor: '#facc15',
-      textSide: 'center',
-      artPrompt: `Dramatic high-contrast split-lighting visual representing ${core}, cool desaturated shadow side contrasting against blazing warm golden highlight side, crisp central hero subject, energetic depth, ${framing}, zero text`,
-    },
-  ];
+    'Create a studio-quality, viral YouTube gaming thumbnail artwork.',
+    params.conceptPrompt,
+    ...contextLines,
+    editLine,
+    `COMPOSITION: ${sideRule}.`,
+    'MANDATORY QUALITY RULES:',
+    '- ONE large hero character filling roughly 45-60% of frame height with a bold, expressive, readable pose and crisp facial/helmet detail.',
+    '- Keep character outfit, mask, helmet, colors, weapons, and game art style strictly faithful to the provided reference frames.',
+    '- COMPLETELY repaint the background into a cinematic, atmospheric environment with strong depth, creamy background blur (shallow depth of field), volumetric fog/light beams, and dramatic lighting.',
+    '- Strong glowing rim light outlining the hero shoulders/head, rich vivid color grading, and unmistakable contrast separating the hero from the darker background.',
+    '- COMPLETELY REMOVE ALL game UI, HUD, health bars, minimaps, chat boxes, buttons, banners, speedometers, kill feeds, logos, watermarks, and software icons (such as Photoshop Ps icons).',
+    '- STRICTLY ZERO TEXT: do not draw any letters, words, captions, numbers, subtitles, digits, or typography anywhere in the image.',
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
-export function buildProArtPrompt(
-  rawPrompt: string,
-  style: string,
-  format: ThumbnailFormat,
-  textSide?: string
-): string {
-  const hints: Record<string, string> = {
-    'bold-creator':
-      'dramatic cinematic orange rim lighting, cool teal shadow fill, glowing ember sparks, Hollywood color grading, ultra high contrast',
-    'clean-minimal':
-      'clean modern studio lighting, uncluttered minimalist backdrop, crisp editorial framing, sharp focus',
-    tutorial:
-      'sharp tech studio atmosphere, electric cyan and deep navy rim lighting, crisp depth of field, sleek high-tech mood',
-    'before-after':
-      'dramatic high-contrast transformation scene, split cool blue vs warm gold lighting, sharp central focal subject, energetic glow',
-    podcast:
-      'warm moody studio lighting, soft amber ring light glow behind subject, shallow depth of field bokeh background, rich shadows',
-    reaction:
-      'explosive high-energy YouTube gaming reaction artwork, intense crimson and gold rim light, dynamic angle, speed energy, ultra vivid colors',
-  };
-  const spaceHint =
-    format === '9:16'
-      ? 'vertical 9:16 portrait composition, keep clean dark negative space in the upper third for bold title text'
-      : textSide === 'right'
-        ? 'widescreen 16:9 composition, place main hero subject on the left half and leave clean dark negative space on the right half for bold title text'
-        : textSide === 'center'
-          ? 'widescreen 16:9 composition, place main hero subject cleanly centered with moody space along the bottom edge for bold title text'
-          : 'widescreen 16:9 composition, place main hero subject on the right half and leave clean dark negative space on the left half for bold title text';
-
-  const hint = hints[style] || hints['bold-creator'];
-  return `${rawPrompt}, ${hint}, ${spaceHint}, professional viral YouTube thumbnail artwork, studio lighting, hyper-detailed, crisp sharp focus, vivid saturated colors, no text, no letters, no words, no watermark, no logo, no UI HUD, no chat overlay, no speedometer`;
-}
-
-export async function generateThumbnailConceptsWithAgent(params: {
-  apiKey?: string;
-  textModel?: string;
-  topic: string;
+/**
+ * Runs Stage 1 multimodal analysis using 3–5 selected reference frames + video title.
+ */
+export async function analyzeFramesAndTitle(params: {
+  provider: ThumbnailImageProvider;
+  title: string;
   format: ThumbnailFormat;
-  fetchImpl?: typeof fetch;
-}): Promise<{ concepts: ThumbnailConcept[]; source: 'agent' | 'smart' }> {
-  const fallback = buildRuleBasedConcepts(params.topic, params.format);
-  const apiKey = (params.apiKey || '').trim();
-  if (!apiKey) {
-    return { concepts: fallback, source: 'smart' };
+  referenceFrames: ReferenceImagePart[];
+}): Promise<AnalyzePipelineResult> {
+  const fallback = buildFallbackAnalysis(params.title);
+  if (!params.provider.isConfigured()) {
+    return fallback;
   }
-
-  const fetchFn = params.fetchImpl ?? fetch;
-  const model = encodeURIComponent((params.textModel || 'gemini-2.5-flash').trim());
-  const isVertical = params.format === '9:16';
 
   const systemPrompt = [
-    'You are an elite YouTube Thumbnail Designer Agent specializing in high-CTR viral thumbnails (gaming, creator vlogs, tech, tutorials).',
-    'Given a video topic/title and target format, design 3 DISTINCT high-CTR thumbnail concepts with completely different psychological angles (e.g., Epic Showdown, Curiosity/Drama, Shock/Reaction, Pro Secret, Clean Studio).',
-    'Rules:',
-    '- Each headline must be 2 to 4 punchy words (never repeat the full raw title), wrapping EXACTLY ONE power word in *asterisks* for highlight.',
-    '- Keep badge to 0-2 short uppercase words.',
-    '- templateId must be one of: bold-creator, clean-minimal, tutorial, before-after, podcast, reaction (pick 3 DIFFERENT templates).',
-    '- textSide must be one of: left, right, center (on 9:16 prefer center).',
-    '- accentColor must be a vivid hex code like #ff6a00, #facc15, #ef4444, #22d3ee, #ff8c2e, #a855f7.',
-    '- artPrompt must describe a brand-new, studio-lit, photorealistic/cinematic artwork scene with NO text, NO letters, NO watermark, NO game UI/chat/minimap HUD, and open negative space matching textSide.',
-    'Return ONLY valid JSON: { "concepts": [ { "id": "c1", "label": "...", "headline": "...", "badge": "...", "templateId": "...", "accentColor": "#...", "textSide": "...", "artPrompt": "..." } ] }',
+    'You are an elite YouTube gaming thumbnail director.',
+    'Carefully inspect the provided gameplay reference frames and video title.',
+    'Identify:',
+    '1. game: exact game/universe name',
+    '2. mainCharacter: precise description of the main hero outfit, mask/helmet, colors, proportions, and game art style from the frames',
+    '3. mood: the emotional tone (e.g., tense stealth suspense, high-speed chaos, triumphant jackpot)',
+    '4. excitingMoment: the single most clickable dramatic idea combining the title and what is visible',
+    '5. hooks: EXACTLY 3 ultra-punchy 2-4 word thumbnail hooks (uppercase, e.g. "FOUND ME?!", "1 SECOND LEFT!", "WHO WINS?!"). NEVER just shorten or repeat the raw title verbatim.',
+    '6. concepts: EXACTLY 4 clearly DIFFERENT story/composition concepts (NOT color variants!) — e.g., intense chase, hiding inches from a close enemy, giant glowing countdown clock (no numbers!), shocked close-up reaction.',
+    'Rules for each concept:',
+    '- id: short slug',
+    '- label: 2-3 word name',
+    '- angle: short psychological hook',
+    '- sceneSummary: 1 crisp sentence explaining the visual scene',
+    '- headline: one of the 2-4 word hooks (uppercase, NO asterisks)',
+    '- accentColor: vivid hex code (#ff6a00, #facc15, #ef4444, #22d3ee, #a855f7)',
+    '- textSide: "left" or "right" (opposite the hero character)',
+    '- artPrompt: detailed cinematic repaint scene keeping exact reference outfits/game style, ONE hero 45-60% frame height, repainted blurred dramatic background, rim lighting, NO game HUD/chat/buttons/speedometer/watermarks/icons, NO text/letters/numbers anywhere.',
+    'Return ONLY strict JSON matching: { "analysis": { "game": "...", "mainCharacter": "...", "mood": "...", "excitingMoment": "..." }, "hooks": ["...", "...", "..."], "concepts": [ { "id": "...", "label": "...", "angle": "...", "sceneSummary": "...", "headline": "...", "accentColor": "#...", "textSide": "left|right", "artPrompt": "..." } ] }',
   ].join('\n');
 
-  try {
-    const upstream = await fetchFn(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': apiKey,
-        },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [
-                {
-                  text: `${systemPrompt}\n\nTarget format: ${isVertical ? '9:16 vertical Short/Reel' : '16:9 horizontal YouTube video'}\nVideo topic: ${params.topic}`,
-                },
-              ],
-            },
-          ],
-          generationConfig: {
-            responseMimeType: 'application/json',
-            temperature: 0.85,
-          },
-        }),
-      }
-    );
+  const userPrompt = `Video title: "${params.title}"\nTarget format: ${params.format === '9:16' ? '9:16 vertical Short' : '16:9 horizontal YouTube thumbnail (1280x720)'}\nNumber of reference frames attached: ${params.referenceFrames.length}.`;
 
-    if (!upstream.ok) {
-      return { concepts: fallback, source: 'smart' };
-    }
+  const parsed = await params.provider.analyzeJson({
+    systemPrompt,
+    userPrompt,
+    referenceFrames: params.referenceFrames,
+  });
 
-    const data = (await upstream.json().catch(() => ({}))) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+  if (!parsed) return fallback;
+
+  const rawA = (parsed.analysis ?? {}) as Record<string, unknown>;
+  const analysis: FrameAnalysis = {
+    game: typeof rawA.game === 'string' && rawA.game.trim() ? rawA.game.trim().slice(0, 60) : fallback.analysis.game,
+    mainCharacter:
+      typeof rawA.mainCharacter === 'string' && rawA.mainCharacter.trim()
+        ? rawA.mainCharacter.trim().slice(0, 260)
+        : fallback.analysis.mainCharacter,
+    mood: typeof rawA.mood === 'string' && rawA.mood.trim() ? rawA.mood.trim().slice(0, 80) : fallback.analysis.mood,
+    excitingMoment:
+      typeof rawA.excitingMoment === 'string' && rawA.excitingMoment.trim()
+        ? rawA.excitingMoment.trim().slice(0, 180)
+        : fallback.analysis.excitingMoment,
+  };
+
+  const hooksRaw = Array.isArray(parsed.hooks) ? parsed.hooks : [];
+  const hooks = [0, 1, 2].map((i) => cleanHook(hooksRaw[i], fallback.hooks[i]));
+
+  const conceptsRaw = Array.isArray(parsed.concepts) ? parsed.concepts : [];
+  const concepts: ThumbnailConcept[] = [0, 1, 2, 3].map((idx) => {
+    const obj = (conceptsRaw[idx] ?? {}) as Record<string, unknown>;
+    const fb = fallback.concepts[idx];
+    const side = typeof obj.textSide === 'string' && VALID_SIDES.has(obj.textSide as 'left' | 'right')
+      ? (obj.textSide as 'left' | 'right')
+      : fb.textSide;
+    return {
+      id: typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim().slice(0, 28) : fb.id,
+      label: typeof obj.label === 'string' && obj.label.trim() ? obj.label.trim().slice(0, 26) : fb.label,
+      angle: typeof obj.angle === 'string' && obj.angle.trim() ? obj.angle.trim().slice(0, 48) : fb.angle,
+      sceneSummary:
+        typeof obj.sceneSummary === 'string' && obj.sceneSummary.trim()
+          ? obj.sceneSummary.trim().slice(0, 160)
+          : fb.sceneSummary,
+      headline: cleanHook(obj.headline, hooks[idx % hooks.length] || fb.headline),
+      accentColor: sanitizeHex(obj.accentColor, fb.accentColor),
+      textSide: side,
+      artPrompt:
+        typeof obj.artPrompt === 'string' && obj.artPrompt.trim().length > 25
+          ? obj.artPrompt.trim().slice(0, 650)
+          : fb.artPrompt,
     };
-    const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    const jsonMatch = /\{[\s\S]*\}/.exec(rawText);
-    if (!jsonMatch) return { concepts: fallback, source: 'smart' };
+  });
 
-    const parsed = JSON.parse(jsonMatch[0]) as { concepts?: unknown[] };
-    if (!Array.isArray(parsed.concepts) || parsed.concepts.length === 0) {
-      return { concepts: fallback, source: 'smart' };
-    }
-
-    const out: ThumbnailConcept[] = [];
-    const usedTemplates = new Set<string>();
-    parsed.concepts.slice(0, 3).forEach((raw, idx) => {
-      const obj = (raw ?? {}) as Record<string, unknown>;
-      const fb = fallback[idx] || fallback[0];
-      let tpl = typeof obj.templateId === 'string' && VALID_TEMPLATES.has(obj.templateId as ThumbnailTemplateId)
-        ? (obj.templateId as ThumbnailTemplateId)
-        : fb.templateId;
-      if (usedTemplates.has(tpl)) tpl = fb.templateId;
-      usedTemplates.add(tpl);
-
-      const side = typeof obj.textSide === 'string' && VALID_SIDES.has(obj.textSide as 'left' | 'right' | 'center')
-        ? (obj.textSide as 'left' | 'right' | 'center')
-        : fb.textSide;
-
-      out.push({
-        id: typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim().slice(0, 24) : `c-${idx + 1}`,
-        label: typeof obj.label === 'string' && obj.label.trim() ? obj.label.trim().slice(0, 22) : fb.label,
-        headline: clampWords(typeof obj.headline === 'string' ? obj.headline : '', fb.headline),
-        badge: typeof obj.badge === 'string' ? obj.badge.trim().toUpperCase().slice(0, 16) : fb.badge,
-        templateId: tpl,
-        accentColor: sanitizeHex(obj.accentColor, fb.accentColor),
-        textSide: isVertical ? 'center' : side,
-        artPrompt:
-          typeof obj.artPrompt === 'string' && obj.artPrompt.trim().length > 15
-            ? obj.artPrompt.trim().slice(0, 520)
-            : fb.artPrompt,
-      });
-    });
-
-    if (out.length < 2) return { concepts: fallback, source: 'smart' };
-    return { concepts: out, source: 'agent' };
-  } catch {
-    return { concepts: fallback, source: 'smart' };
-  }
+  return {
+    analysis,
+    hooks,
+    concepts,
+    mode: 'ai',
+  };
 }

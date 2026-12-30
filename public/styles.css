@@ -5630,6 +5630,162 @@ html[data-theme="light"] .pg-or {
   gap: 10px;
 }
 
+.tg-error-box {
+  padding: 10px 13px;
+  border-radius: 10px;
+  border: 1px solid rgba(239, 68, 68, 0.42);
+  background: rgba(239, 68, 68, 0.1);
+  color: #f87171;
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.tg-frame-check {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.72);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tg-frame-btn.active .tg-frame-check {
+  background: var(--accent);
+}
+
+.tg-analysis-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.tg-meta-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--input-bg);
+}
+
+.tg-meta-cell.tg-meta-wide {
+  grid-column: 1 / -1;
+}
+
+.tg-meta-cell span {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-soft);
+}
+
+.tg-meta-cell strong {
+  font-size: 0.84rem;
+  color: var(--text);
+  line-height: 1.35;
+}
+
+.tg-hook-row-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.tg-hook-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tg-hook-pill {
+  padding: 8px 14px !important;
+  height: auto !important;
+  border-radius: 999px !important;
+  border: 1.5px solid var(--border-strong) !important;
+  background: var(--input-bg) !important;
+  color: var(--text) !important;
+  font-size: 0.82rem !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.02em;
+}
+
+.tg-hook-pill:hover {
+  border-color: var(--accent-border) !important;
+}
+
+.tg-hook-pill.active {
+  border-color: var(--accent) !important;
+  background: var(--accent-soft) !important;
+  color: var(--accent) !important;
+}
+
+.tg-concept-plan {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.tg-plan-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border);
+  background: var(--input-bg);
+}
+
+.tg-plan-card.is-active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.tg-plan-card.is-locked {
+  opacity: 0.7;
+}
+
+.tg-plan-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tg-plan-hl {
+  font-size: 0.94rem;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.tg-edit-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.tg-edit-row .input {
+  flex: 1;
+  min-width: 220px;
+}
+
+@media (max-width: 720px) {
+  .tg-analysis-grid,
+  .tg-concept-plan {
+    grid-template-columns: 1fr;
+  }
+}
+
 .tg-concept-card {
   display: flex;
   flex-direction: column;

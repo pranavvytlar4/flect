@@ -1561,4 +1561,164 @@ describe('multi-tenant OAuth, webhooks, and admin API integration', () => {
       await store.close();
     }
   });
+
+  it('enforces auth, rate limits, multi-frame analyze, and swappable provider in Thumbnail pipeline', async () => {
+    let sawRefCount = 0;
+    let sawNoHudRule = false;
+    let sawEdit = false;
+
+    const fakeFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      const bodyText = typeof init?.body === 'string' ? init.body : '';
+      if (url.includes('gemini-2.5-flash:generateContent')) {
+        return new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        analysis: {
+                          game: 'Free Fire',
+                          mainCharacter: 'Hero in red scarf and black mask',
+                          mood: 'tense stealth suspense',
+                          excitingMoment: 'Hiding behind Clock Tower pillar inches from seeker',
+                        },
+                        hooks: ['FOUND ME?!', '1 SECOND LEFT!', 'SO CLOSE!'],
+                        concepts: [
+                          { id: 'c1', label: 'Hiding Near Enemy', angle: 'Stealth tension', sceneSummary: 'Crouching behind cover', headline: 'FOUND ME?!', accentColor: '#ff6a00', textSide: 'left', artPrompt: 'Hero crouching behind pillar' },
+                          { id: 'c2', label: 'Giant Clock', angle: 'Countdown dread', sceneSummary: 'Towering clock', headline: '1 SECOND LEFT!', accentColor: '#facc15', textSide: 'right', artPrompt: 'Giant glowing clock face no digits' },
+                          { id: 'c3', label: 'High Chase', angle: 'Pursuit action', sceneSummary: 'Sprinting through smoke', headline: 'RUN NOW!', accentColor: '#ef4444', textSide: 'left', artPrompt: 'Hero sprinting in smoke' },
+                          { id: 'c4', label: 'Shocked Face', angle: 'Reaction closeup', sceneSummary: 'Close-up panic', headline: 'SO CLOSE!', accentColor: '#22d3ee', textSide: 'left', artPrompt: 'Close-up panic lighting' },
+                        ],
+                      }),
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.includes('gemini-2.5-flash-image:generateContent')) {
+        const parsed = JSON.parse(bodyText) as { contents: Array<{ parts: Array<{ inlineData?: unknown; text?: string }> }> };
+        const parts = parsed.contents[0]?.parts ?? [];
+        sawRefCount = parts.filter((p) => Boolean(p.inlineData)).length;
+        const promptText = parts.map((p) => p.text || '').join('\n');
+        sawNoHudRule = promptText.includes('COMPLETELY REMOVE ALL game UI') && promptText.includes('STRICTLY ZERO TEXT');
+        sawEdit = promptText.includes('make it night');
+        return new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    { inlineData: { mimeType: 'image/png', data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=' } },
+                  ],
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response('not found', { status: 404 });
+    };
+
+    const config = makeTestConfig({
+      geminiApiKey: 'test-gemini-secret',
+      thumbnailDailyLimit: 2,
+      thumbnailBurstLimit: 2,
+    });
+    const { app, store } = createApp({ config, fetchImpl: fakeFetch });
+    await store.init();
+    const server = app.listen(0);
+    await new Promise<void>((resolve) => server.once('listening', resolve));
+    try {
+      const addr = server.address() as AddressInfo;
+      const baseUrl = `http://127.0.0.1:${addr.port}`;
+      const fakeFrame = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/';
+
+      // Status never leaks provider names or secrets
+      const stRaw = await (await fetch(`${baseUrl}/api/thumbnails/status`)).text();
+      assert.equal(stRaw.toLowerCase().includes('gemini'), false);
+      assert.equal(stRaw.includes('test-gemini-secret'), false);
+      const st = JSON.parse(stRaw) as { configured: boolean; limit: number };
+      assert.equal(st.configured, true);
+      assert.equal(st.limit, 2);
+
+      // Auth required
+      const unauth = await fetch(`${baseUrl}/api/thumbnails/generate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: 'test scene' }),
+      });
+      assert.equal(unauth.status, 401);
+
+      // Analyze 3 frames + title
+      const aRes = await fetch(`${baseUrl}/api/thumbnails/analyze`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': config.adminApiKey },
+        body: JSON.stringify({
+          title: 'Playing Hide and Seek in Clock Tower',
+          format: '16:9',
+          referenceFrames: [fakeFrame, fakeFrame, fakeFrame],
+        }),
+      });
+      assert.equal(aRes.status, 200);
+      const aData = (await aRes.json()) as {
+        analysis: { game: string };
+        hooks: string[];
+        concepts: Array<{ artPrompt: string; textSide: string }>;
+        mode: string;
+      };
+      assert.equal(aData.mode, 'ai');
+      assert.equal(aData.analysis.game, 'Free Fire');
+      assert.equal(aData.hooks.length, 3);
+      assert.equal(aData.hooks[0], 'FOUND ME?!');
+      assert.equal(aData.concepts.length, 4);
+
+      // Generate Concept #1 with 3 reference frames + edit instruction
+      const g1 = await fetch(`${baseUrl}/api/thumbnails/generate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': config.adminApiKey },
+        body: JSON.stringify({
+          prompt: aData.concepts[0].artPrompt,
+          format: '16:9',
+          textSide: aData.concepts[0].textSide,
+          analysis: aData.analysis,
+          editInstruction: 'make it night',
+          referenceFrames: [fakeFrame, fakeFrame, fakeFrame],
+        }),
+      });
+      assert.equal(g1.status, 200);
+      const g1Data = (await g1.json()) as { imageDataUrl: string; remaining: number };
+      assert.ok(g1Data.imageDataUrl.startsWith('data:image/png;base64,'));
+      assert.equal(g1Data.remaining, 1);
+      assert.equal(sawRefCount, 3);
+      assert.equal(sawNoHudRule, true);
+      assert.equal(sawEdit, true);
+
+      // Consume 2nd allowed generation
+      const g2 = await fetch(`${baseUrl}/api/thumbnails/generate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': config.adminApiKey },
+        body: JSON.stringify({ prompt: 'second take', format: '16:9', referenceFrames: [fakeFrame] }),
+      });
+      assert.equal(g2.status, 200);
+
+      // 3rd generation hits per-user rate limit (429)
+      const g3 = await fetch(`${baseUrl}/api/thumbnails/generate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': config.adminApiKey },
+        body: JSON.stringify({ prompt: 'third take', format: '16:9', referenceFrames: [fakeFrame] }),
+      });
+      assert.equal(g3.status, 429);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await store.close();
+    }
+  });
 });
