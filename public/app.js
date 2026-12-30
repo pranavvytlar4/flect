@@ -515,7 +515,17 @@ function switchView(view) {
     void loadYtContentGallery(false);
   }
   if (view === 'thumbnails') {
-    void loadThumbnailStudio(false);
+    void (async () => {
+      try {
+        const mod = await import('/thumbnail-gen.js?v=1');
+        if (typeof mod.initThumbnailGenerator === 'function') {
+          await mod.initThumbnailGenerator();
+        }
+      } catch (err) {
+        console.error('Failed to load thumbnail generator:', err);
+        toast('Could not load Thumbnail Generator.', 'bad');
+      }
+    })();
   }
 }
 

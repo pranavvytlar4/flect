@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=57" />
+  <link rel="stylesheet" href="/styles.css?v=58" />
 </head>
 <body>
   <div class="bg-canvas" aria-hidden="true">
@@ -1268,132 +1268,239 @@
           </details>
         </section>
 
-        <!-- VIEW: THUMBNAIL STUDIO (works for YouTube Videos/Shorts/Lives & Instagram Reels/Posts) -->
-        <section id="view-thumbnails" class="view-panel hidden stack" style="gap:16px;">
-          <div class="th-studio-grid">
-            <!-- Left: Live High-Res Canvas Preview -->
-            <article class="bento-card th-canvas-card">
-              <div class="row" style="justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-                <div class="row" style="gap:8px;align-items:center;">
-                  <strong style="font-size:0.98rem;">Thumbnail Preview</strong>
-                  <span class="badge accent" id="thDimBadge">1280 &times; 720</span>
-                </div>
-                <div class="row" style="gap:8px;flex-wrap:wrap;">
-                  <button type="button" id="thAutoGenBtn" class="btn-primary btn-sm" style="display:inline-flex;align-items:center;gap:6px;">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>
-                    <span>Auto-Generate</span>
-                  </button>
-                  <button type="button" id="thShuffleBtn" class="btn-ghost btn-sm" style="display:inline-flex;align-items:center;gap:6px;">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
-                    <span>Another Look</span>
-                  </button>
-                  <label class="btn-ghost btn-sm" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-                    <span>Upload Photo</span>
-                    <input id="thUploadInput" type="file" accept="image/*" style="display:none;" />
-                  </label>
-                  <button type="button" id="thDownloadBtn" class="btn btn-shimmer btn-sm">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                    <span>Download PNG</span>
-                  </button>
-                </div>
+        <!-- VIEW: ON-DEVICE VIDEO THUMBNAIL GENERATOR (MP4, MOV, WebM) -->
+        <section id="view-thumbnails" class="view-panel hidden stack tg-root" style="gap:16px;">
+          <!-- Step 1: Upload video + topic/title -->
+          <article class="bento-card tg-upload-card">
+            <div class="tg-upload-top">
+              <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;">
+                <strong style="font-size:1.02rem;">Video Thumbnail Generator</strong>
+                <span class="badge accent" id="tgModelStatus">Ready to load AI</span>
               </div>
+              <div class="tabs" id="tgFormatTabs" role="tablist" aria-label="Thumbnail size">
+                <button type="button" class="tab-btn active" data-tg-format="16:9">YouTube 16:9</button>
+                <button type="button" class="tab-btn" data-tg-format="9:16">Reels / Shorts 9:16</button>
+              </div>
+            </div>
 
-              <div class="th-canvas-stage">
-                <canvas id="thCanvas" width="1280" height="720"></canvas>
-              </div>
-              <div id="thFrameRow" class="row hidden" style="gap:8px;align-items:center;flex-wrap:wrap;">
-                <span class="muted" style="font-size:0.76rem;font-weight:700;">Video Frames:</span>
-                <button type="button" class="btn-ghost btn-sm" data-th-frame="1">Frame 1</button>
-                <button type="button" class="btn-ghost btn-sm" data-th-frame="2">Frame 2</button>
-                <button type="button" class="btn-ghost btn-sm" data-th-frame="3">Frame 3</button>
-                <button type="button" class="btn-ghost btn-sm" data-th-frame="hq">Original Thumb</button>
-              </div>
-              <div class="row" style="gap:8px;align-items:stretch;flex-wrap:wrap;">
-                <input id="thAiPromptInput" class="input" type="text" maxlength="600" placeholder="Describe a brand-new AI thumbnail scene from this video..." style="flex:1;min-width:220px;" />
-                <button type="button" id="thAiGenerateBtn" class="btn btn-shimmer btn-sm" style="white-space:nowrap;">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>
-                  <span id="thAiGenerateLabel">Generate AI Thumbnail</span>
+            <div class="tg-upload-grid">
+              <label id="tgDropzone" class="tg-dropzone" for="tgVideoInput">
+                <input id="tgVideoInput" type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm,.m4v" style="display:none;" />
+                <div class="tg-drop-icon" aria-hidden="true">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                </div>
+                <div class="tg-drop-copy">
+                  <strong>Drop a video or click to upload</strong>
+                  <span id="tgFileName" class="muted">MP4, MOV, or WebM &middot; Processed 100% in your browser</span>
+                </div>
+              </label>
+
+              <div class="tg-topic-col">
+                <label class="field" style="flex:1;">
+                  <span class="field-label">Video title or topic</span>
+                  <input id="tgTopicInput" class="input" type="text" maxlength="120" placeholder="e.g. How I edited 30 Reels in 1 Hour" />
+                </label>
+                <button type="button" id="tgAnalyzeBtn" class="btn-primary tg-gen-btn">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>
+                  <span>Generate 6 Designs</span>
                 </button>
               </div>
-              <div class="muted" id="thSourceNote" style="font-size:0.78rem;">Pick any video or reel on the right, or upload your own photo. Wrap any word in <code>*asterisks*</code> to highlight it.</div>
+            </div>
+
+            <div id="tgProgressWrap" class="tg-progress-wrap hidden">
+              <div class="tg-progress-track">
+                <div id="tgProgressBar" class="tg-progress-bar" style="width:0%;"></div>
+              </div>
+              <span id="tgProgressText" class="muted" style="font-size:0.78rem;">Preparing&hellip;</span>
+            </div>
+          </article>
+
+          <!-- Step 2: Best frames + 6 Auto-Generated Designs -->
+          <div id="tgResultsSection" class="stack hidden" style="gap:16px;">
+            <article class="bento-card" style="padding:14px 16px;">
+              <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap;">
+                <strong style="font-size:0.9rem;">Best Video Frames</strong>
+                <span class="muted" style="font-size:0.74rem;">Scored by sharpness, lighting, eyes open &amp; free text space</span>
+              </div>
+              <div id="tgFrameStrip" class="tg-frame-strip"></div>
             </article>
 
-            <!-- Right: Scrollable Controls Panel -->
-            <div class="th-controls-pane">
-              <div class="cf-step-card">
-                <div class="row" style="justify-content:space-between;align-items:center;">
-                  <div class="cf-step-head"><span class="cf-step-num">1</span><span>Pick a video or reel</span></div>
-                  <button type="button" class="btn-ghost btn-sm" id="thRefreshMediaBtn">Refresh</button>
+            <article class="bento-card" style="padding:16px;">
+              <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:12px;gap:8px;flex-wrap:wrap;">
+                <div class="row" style="gap:8px;align-items:center;">
+                  <strong style="font-size:0.94rem;">6 Ready-to-Post Designs</strong>
+                  <span class="muted" style="font-size:0.76rem;">Click any design to edit</span>
                 </div>
-                <div id="thMediaGrid" class="th-media-grid">
-                  <div class="muted" style="grid-column:1 / -1;font-size:0.78rem;padding:8px;">Loading your content&hellip;</div>
+                <button type="button" id="tgRefreshGalleryBtn" class="btn-ghost btn-sm">Refresh Gallery</button>
+              </div>
+              <div id="tgGalleryGrid" class="tg-gallery-grid"></div>
+            </article>
+          </div>
+
+          <!-- Step 3: Live Canvas Editor + Mobile Preview + Brand Kit -->
+          <div id="tgEditorSection" class="tg-editor-grid hidden">
+            <article class="bento-card tg-canvas-card">
+              <div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;">
+                  <strong style="font-size:0.96rem;">Editor Preview</strong>
+                  <span class="badge accent" id="tgDimBadge">1280 &times; 720</span>
+                  <span class="badge tg-badge-ok" id="tgCutoutBadge">Cutout ON</span>
+                </div>
+                <div class="row" style="gap:8px;flex-wrap:wrap;">
+                  <button type="button" id="tgUndoBtn" class="btn-ghost btn-sm" disabled>Undo</button>
+                  <button type="button" id="tgResetBtn" class="btn-ghost btn-sm">Reset</button>
+                  <button type="button" id="tgExportJpgBtn" class="btn-primary btn-sm">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    <span>Download JPEG</span>
+                  </button>
                 </div>
               </div>
 
-              <div class="cf-step-card">
-                <div class="cf-step-head"><span class="cf-step-num">2</span><span>Format &amp; Style</span></div>
-                <div class="tabs" id="thFormatTabs" style="width:100%;">
-                  <button type="button" class="tab-btn active" data-th-format="16:9" style="flex:1;">YouTube 16:9</button>
-                  <button type="button" class="tab-btn" data-th-format="9:16" style="flex:1;">Short / Reel 9:16</button>
-                </div>
-                <div class="th-preset-grid" id="thPresetGrid">
-                  <button type="button" class="th-preset-btn active" data-th-preset="bold-fire">Bold Fire</button>
-                  <button type="button" class="th-preset-btn" data-th-preset="creator-pro">Creator Pro</button>
-                  <button type="button" class="th-preset-btn" data-th-preset="impact-center">Impact Center</button>
-                  <button type="button" class="th-preset-btn" data-th-preset="clean-split">Clean Split</button>
-                </div>
+              <div class="tg-canvas-stage">
+                <canvas id="tgMainCanvas" width="1280" height="720"></canvas>
               </div>
 
+              <div class="tg-preview-footer">
+                <div class="tg-mobile-preview-box">
+                  <canvas id="tgMobileCanvas" width="186" height="105"></canvas>
+                  <div class="tg-mobile-meta">
+                    <strong id="tgMobileLabel">Mobile feed preview (16:9)</strong>
+                    <span class="muted">Check text readability at phone feed size</span>
+                  </div>
+                </div>
+                <div class="muted" id="tgExportSizeNote" style="font-size:0.76rem;text-align:right;">YouTube exports are guaranteed under 2 MB.</div>
+              </div>
+            </article>
+
+            <!-- Right controls pane -->
+            <div class="tg-controls-pane">
               <div class="cf-step-card">
-                <div class="cf-step-head"><span class="cf-step-num">3</span><span>Text &amp; Badge</span></div>
+                <div class="cf-step-head"><span class="cf-step-num">1</span><span>Template &amp; Headline</span></div>
+                <div class="tg-quick-tpls" id="tgQuickTemplates">
+                  <button type="button" class="th-preset-btn active" data-tg-q-tpl="bold-creator">Bold Creator</button>
+                  <button type="button" class="th-preset-btn" data-tg-q-tpl="clean-minimal">Clean Minimal</button>
+                  <button type="button" class="th-preset-btn" data-tg-q-tpl="tutorial">Tutorial</button>
+                  <button type="button" class="th-preset-btn" data-tg-q-tpl="before-after">Before/After</button>
+                  <button type="button" class="th-preset-btn" data-tg-q-tpl="podcast">Podcast</button>
+                  <button type="button" class="th-preset-btn" data-tg-q-tpl="reaction">Reaction</button>
+                </div>
                 <label class="field">
-                  <span class="field-label">Headline <span class="inline-hint">Use <code>*word*</code> to highlight</span></span>
-                  <textarea id="thHeadlineInput" class="input" rows="2" placeholder="e.g. *PRO* SETTINGS FOR 2026"></textarea>
+                  <span class="field-label">Headline <span class="inline-hint">Wrap 1 word in <code>*word*</code> to highlight</span></span>
+                  <textarea id="tgHeadlineInput" class="input" rows="2" placeholder="e.g. STOP *LOSING* VIEWS"></textarea>
                 </label>
                 <div class="form-2col">
                   <label class="field">
-                    <span class="field-label">Corner badge</span>
-                    <input id="thBadgeInput" class="input" type="text" maxlength="16" placeholder="e.g. NEW, LIVE, TIPS" />
+                    <span class="field-label">Badge</span>
+                    <input id="tgBadgeInput" class="input" type="text" maxlength="18" placeholder="NEW, HOW TO" />
                   </label>
                   <label class="field">
                     <span class="field-label">Subtext</span>
-                    <input id="thSubtextInput" class="input" type="text" maxlength="40" placeholder="Optional caption" />
+                    <input id="tgSubtextInput" class="input" type="text" maxlength="44" placeholder="Optional caption" />
                   </label>
                 </div>
               </div>
 
               <div class="cf-step-card">
-                <div class="cf-step-head"><span class="cf-step-num">4</span><span>Color &amp; Polish</span></div>
-                <div class="th-swatches" id="thSwatches">
-                  <button type="button" class="th-swatch active" data-th-color="#ff6a00" style="background:#ff6a00;" title="Bright Orange"></button>
-                  <button type="button" class="th-swatch" data-th-color="#facc15" style="background:#facc15;" title="Electric Yellow"></button>
-                  <button type="button" class="th-swatch" data-th-color="#ef4444" style="background:#ef4444;" title="Crimson Red"></button>
-                  <button type="button" class="th-swatch" data-th-color="#22d3ee" style="background:#22d3ee;" title="Cyan"></button>
-                  <button type="button" class="th-swatch" data-th-color="#22c55e" style="background:#22c55e;" title="Emerald Green"></button>
-                  <button type="button" class="th-swatch" data-th-color="#a855f7" style="background:#a855f7;" title="Purple"></button>
-                  <button type="button" class="th-swatch" data-th-color="#ffffff" style="background:#ffffff;" title="Pure White"></button>
+                <div class="cf-step-head"><span class="cf-step-num">2</span><span>Font, Colors &amp; Position</span></div>
+                <label class="field">
+                  <span class="field-label">Font</span>
+                  <select id="tgFontSelect" class="input">
+                    <option value="Anton">Anton (Ultra Bold)</option>
+                    <option value="Oswald">Oswald (Condensed)</option>
+                    <option value="Montserrat">Montserrat (Heavy)</option>
+                    <option value="Space Grotesk">Space Grotesk (Modern)</option>
+                    <option value="Plus Jakarta Sans">Jakarta Sans (Clean)</option>
+                  </select>
+                </label>
+                <div class="tg-color-row">
+                  <label class="tg-color-chip">
+                    <span>Text</span>
+                    <input id="tgTextColor" type="color" value="#ffffff" />
+                  </label>
+                  <label class="tg-color-chip">
+                    <span>Highlight</span>
+                    <input id="tgAccentColor" type="color" value="#ff6a00" />
+                  </label>
+                  <label class="tg-color-chip">
+                    <span>Backdrop</span>
+                    <input id="tgBgTintColor" type="color" value="#0e0a08" />
+                  </label>
                 </div>
-                <div class="th-preset-grid" id="thFxGrid" style="margin-top:6px;">
-                  <button type="button" class="th-preset-btn active" data-th-fx="glow-orbs">Glow Orbs</button>
-                  <button type="button" class="th-preset-btn" data-th-fx="speed-rays">Speed Rays</button>
-                  <button type="button" class="th-preset-btn" data-th-fx="tech-grid">Tech Grid</button>
-                  <button type="button" class="th-preset-btn" data-th-fx="clean">Clean FX</button>
+                <div class="field">
+                  <span class="field-label">Text position</span>
+                  <div class="tabs" id="tgPosTabs" style="width:100%;">
+                    <button type="button" class="tab-btn active" data-tg-pos="auto" style="flex:1;">Auto</button>
+                    <button type="button" class="tab-btn" data-tg-pos="left" style="flex:1;">Left</button>
+                    <button type="button" class="tab-btn" data-tg-pos="center" style="flex:1;">Center</button>
+                    <button type="button" class="tab-btn" data-tg-pos="right" style="flex:1;">Right</button>
+                  </div>
                 </div>
-                <div class="th-slider-row">
-                  <span>Zoom</span>
-                  <input id="thZoomSlider" type="range" min="100" max="180" value="106" />
-                </div>
-                <div class="th-slider-row">
-                  <span>Darken</span>
-                  <input id="thDarkenSlider" type="range" min="0" max="80" value="40" />
+              </div>
+
+              <div class="cf-step-card">
+                <div class="cf-step-head"><span class="cf-step-num">3</span><span>Subject &amp; Background</span></div>
+                <div class="tg-toggle-row">
+                  <label class="tg-check"><input id="tgCutoutToggle" type="checkbox" checked /><span>Person cutout</span></label>
+                  <label class="tg-check"><input id="tgLogoToggle" type="checkbox" checked /><span>Show brand logo</span></label>
                 </div>
                 <div class="th-slider-row">
                   <span>Text Size</span>
-                  <input id="thSizeSlider" type="range" min="65" max="135" value="100" />
+                  <input id="tgSizeSlider" type="range" min="65" max="135" value="100" />
+                </div>
+                <div class="th-slider-row">
+                  <span>BG Blur</span>
+                  <input id="tgBlurSlider" type="range" min="0" max="36" value="14" />
+                </div>
+                <div class="th-slider-row">
+                  <span>BG Darken</span>
+                  <input id="tgDarkenSlider" type="range" min="0" max="85" value="44" />
+                </div>
+                <div class="th-slider-row">
+                  <span>Rim Glow</span>
+                  <input id="tgGlowSlider" type="range" min="0" max="100" value="68" />
+                </div>
+              </div>
+
+              <div class="cf-step-card">
+                <div class="cf-step-head"><span class="cf-step-num">4</span><span>Brand Kit</span></div>
+                <div class="tg-color-row">
+                  <label class="tg-color-chip">
+                    <span>Primary</span>
+                    <input id="tgBkPrimary" type="color" value="#111114" />
+                  </label>
+                  <label class="tg-color-chip">
+                    <span>Accent</span>
+                    <input id="tgBkAccent" type="color" value="#ff6a00" />
+                  </label>
+                </div>
+                <label class="field">
+                  <span class="field-label">Brand font</span>
+                  <select id="tgBkFont" class="input">
+                    <option value="Anton">Anton (Ultra Bold)</option>
+                    <option value="Oswald">Oswald (Condensed)</option>
+                    <option value="Montserrat">Montserrat (Heavy)</option>
+                    <option value="Space Grotesk">Space Grotesk (Modern)</option>
+                    <option value="Plus Jakarta Sans">Jakarta Sans (Clean)</option>
+                  </select>
+                </label>
+                <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;">
+                  <label class="btn-ghost btn-sm" style="cursor:pointer;">
+                    <span>Upload Logo</span>
+                    <input id="tgBkLogoInput" type="file" accept="image/png,image/webp,image/svg+xml,image/jpeg" style="display:none;" />
+                  </label>
+                  <button type="button" id="tgBkClearLogoBtn" class="btn-ghost btn-sm">Clear</button>
+                  <span id="tgBkLogoStatus" class="muted" style="font-size:0.74rem;">No logo</span>
+                </div>
+                <div class="row" style="gap:8px;">
+                  <button type="button" id="tgBkSaveBtn" class="btn-ghost btn-sm" style="flex:1;">Save Kit</button>
+                  <button type="button" id="tgBkApplyBtn" class="btn-primary btn-sm" style="flex:1;">Apply to Design</button>
                 </div>
               </div>
             </div>
+          </div>
+
+          <div class="muted tg-license-note">
+            On-device face detection &amp; person cutout powered by <strong>MediaPipe Tasks Vision</strong> (Apache License 2.0). Everything runs locally in your browser &mdash; your videos are never uploaded to a server.
           </div>
         </section>
       </main>
@@ -1602,7 +1709,7 @@
 
   <script src="/bg-canvas.js?v=18"></script>
   <script src="/custom-select.js?v=1"></script>
-  <script src="/app.js?v=74"></script>
+  <script src="/app.js?v=75"></script>
   <script src="/no-copy.js?v=1"></script>
 </body>
 </html>
