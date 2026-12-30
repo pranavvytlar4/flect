@@ -334,6 +334,29 @@ function makeRefDataUrl(srcCanvas) {
   return c.toDataURL('image/jpeg', 0.78);
 }
 
+function makeFrameSignature(canvas) {
+  const c = document.createElement('canvas');
+  c.width = 16;
+  c.height = 9;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(canvas, 0, 0, 16, 9);
+  const { data } = ctx.getImageData(0, 0, 16, 9);
+  const vec = new Uint8Array(16 * 9 * 3);
+  for (let i = 0, p = 0; i < data.length; i += 4) {
+    vec[p++] = data[i];
+    vec[p++] = data[i + 1];
+    vec[p++] = data[i + 2];
+  }
+  return vec;
+}
+
+function signatureDistance(a, b) {
+  if (!a || !b || a.length !== b.length) return 255;
+  let sum = 0;
+  for (let i = 0; i < a.length; i++) sum += Math.abs(a[i] - b[i]);
+  return sum / a.length;
+}
+
 function makeThumbDataUrl(srcCanvas) {
   const w = 240;
   const h = Math.max(135, Math.round((srcCanvas.height / Math.max(1, srcCanvas.width)) * w));
@@ -704,12 +727,18 @@ async function loadFramesFromYouTube(item) {
       c.getContext('2d').drawImage(u.img, 0, 0, c.width, c.height);
 
       const sc = scoreActionFrame(c);
+      const sig = makeFrameSignature(c);
+      // Skip visually identical YouTube cover duplicates (e.g. sddefault/hqdefault matching Scene 2)
+      if (candidates.some((ex) => signatureDistance(ex.sig, sig) < 12)) {
+        continue;
+      }
       const isRaw = u.key !== 'sddefault' && u.key !== 'hqdefault';
       candidates.push({
         id: `yt-${u.key}`,
         time: i,
         label: u.label,
         canvas: c,
+        sig,
         thumbUrl: makeThumbDataUrl(c),
         dataUrl: makeRefDataUrl(c),
         score: Math.min(100, sc.score + (isRaw ? 6 : 0)),
