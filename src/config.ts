@@ -26,8 +26,6 @@ export interface AppConfig {
   openaiApiKey?: string;
   openaiImageModel?: string;
   openaiTextModel?: string;
-  hfToken?: string;
-  hfImageModel?: string;
   cloudflareAccountId?: string;
   cloudflareApiToken?: string;
   cloudflareImageModel?: string;
@@ -90,8 +88,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     openaiApiKey: (env.OPENAI_API_KEY || '').trim(),
     openaiImageModel: (env.OPENAI_IMAGE_MODEL || 'gpt-image-1').trim(),
     openaiTextModel: (env.OPENAI_TEXT_MODEL || 'gpt-4o-mini').trim(),
-    hfToken: (env.HF_TOKEN || '').trim(),
-    hfImageModel: (env.HF_IMAGE_MODEL || 'black-forest-labs/FLUX.1-schnell').trim(),
     cloudflareAccountId: (env.CLOUDFLARE_ACCOUNT_ID || '').trim(),
     cloudflareApiToken: (env.CLOUDFLARE_API_TOKEN || '').trim(),
     cloudflareImageModel: (env.CLOUDFLARE_IMAGE_MODEL || '@cf/black-forest-labs/flux-2-klein-4b').trim(),

@@ -2,13 +2,12 @@
  * Swappable Server-Side AI Image & Frame Analysis Provider.
  *
  * Provider selection via env var `IMAGE_PROVIDER`:
- *   - `auto`        (default): uses Gemini/OpenAI for frame analysis; for images tries Cloudflare -> custom (THUMBNAIL_API_URL) -> Gemini -> MuAPI -> HF -> OpenAI
- *   - `cloudflare`  : Cloudflare Workers AI (@cf/black-forest-labs/flux-2-klein-4b, dedicated file cloudflareProvider.ts)
- *   - `custom`      : Self-hosted FastAPI service (THUMBNAIL_API_URL, THUMBNAIL_API_KEY)
- *   - `gemini`      : Google Gemini API (GEMINI_API_KEY, GEMINI_IMAGE_MODEL default gemini-2.5-flash-image)
- *   - `muapi`       : MuAPI backend used by Anil-matcha/Open-Generative-AI (MUAPI_API_KEY, MUAPI_IMAGE_MODEL default flux-dev)
- *   - `huggingface` : Hugging Face Inference Router (HF_TOKEN, HF_IMAGE_MODEL default black-forest-labs/FLUX.1-schnell)
- *   - `openai`      : OpenAI Images & Vision (OPENAI_API_KEY, OPENAI_IMAGE_MODEL default gpt-image-1)
+ *   - `auto`       (default): uses Gemini/OpenAI for frame analysis; for images tries Cloudflare -> custom (THUMBNAIL_API_URL) -> Gemini -> MuAPI -> OpenAI
+ *   - `cloudflare` : Cloudflare Workers AI (@cf/black-forest-labs/flux-2-klein-4b, dedicated file cloudflareProvider.ts)
+ *   - `custom`     : Self-hosted FastAPI service (THUMBNAIL_API_URL, THUMBNAIL_API_KEY)
+ *   - `gemini`     : Google Gemini API (GEMINI_API_KEY, GEMINI_IMAGE_MODEL default gemini-2.5-flash-image)
+ *   - `muapi`      : MuAPI backend used by Anil-matcha/Open-Generative-AI (MUAPI_API_KEY, MUAPI_IMAGE_MODEL default flux-dev)
+ *   - `openai`     : OpenAI Images & Vision (OPENAI_API_KEY, OPENAI_IMAGE_MODEL default gpt-image-1)
  *
  * Security rule: Provider names, API keys, model IDs, and raw upstream errors stay
  * strictly server-side and are never serialized to frontend responses.
@@ -16,7 +15,7 @@
 
 import { CloudflareWorkersAIProvider, CloudflareProviderError } from './cloudflareProvider';
 
-export type ProviderId = 'cloudflare' | 'gemini' | 'muapi' | 'huggingface' | 'openai' | 'custom' | 'none';
+export type ProviderId = 'cloudflare' | 'gemini' | 'muapi' | 'openai' | 'custom' | 'none';
 
 export interface ReferenceImagePart {
   mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
@@ -49,13 +48,11 @@ export interface ProviderConfig {
   openaiApiKey?: string;
   openaiImageModel?: string;
   openaiTextModel?: string;
-  hfToken?: string;
-  hfImageModel?: string;
-  muapiApiKey?: string;
-  muapiImageModel?: string;
   cloudflareAccountId?: string;
   cloudflareApiToken?: string;
   cloudflareImageModel?: string;
+  muapiApiKey?: string;
+  muapiImageModel?: string;
   customImageApiUrl?: string;
   customImageApiKey?: string;
 }
@@ -67,15 +64,13 @@ export function resolveActiveProvider(cfg: ProviderConfig): ProviderId {
   if (pref === 'custom' || pref === 'selfhosted' || pref === 'local') return cfg.customImageApiUrl ? 'custom' : 'none';
   if (pref === 'gemini') return cfg.geminiApiKey ? 'gemini' : 'none';
   if (pref === 'muapi') return cfg.muapiApiKey ? 'muapi' : 'none';
-  if (pref === 'huggingface' || pref === 'hf') return cfg.hfToken ? 'huggingface' : 'none';
   if (pref === 'openai') return cfg.openaiApiKey ? 'openai' : 'none';
 
-  // auto priority: Cloudflare Workers AI first, then self-hosted THUMBNAIL_API_URL, then Gemini -> MuAPI -> HF -> OpenAI
+  // auto priority: Cloudflare Workers AI first, then self-hosted THUMBNAIL_API_URL, then Gemini -> MuAPI -> OpenAI
   if (hasCf) return 'cloudflare';
   if (cfg.customImageApiUrl) return 'custom';
   if (cfg.geminiApiKey) return 'gemini';
   if (cfg.muapiApiKey) return 'muapi';
-  if (cfg.hfToken) return 'huggingface';
   if (cfg.openaiApiKey) return 'openai';
   return 'none';
 }
@@ -130,8 +125,7 @@ export class ThumbnailImageProvider {
 
   /**
    * Multimodal JSON analysis of 3–5 reference video frames + title.
-   * Uses Gemini Vision (works on free tier!) or OpenAI Vision whenever a key exists,
-   * even when image generation is routed to Hugging Face FLUX.1-schnell!
+   * Uses Gemini Vision (works on free tier!) or OpenAI Vision whenever a key exists.
    */
   async analyzeJson(req: AnalyzeJsonRequest): Promise<Record<string, unknown> | null> {
     if (this.cfg.geminiApiKey) {
@@ -146,8 +140,6 @@ export class ThumbnailImageProvider {
 
   /**
    * Generates a brand-new cinematic thumbnail image guided by 3–5 reference frames.
-   * In `auto` mode, if Gemini returns 429 (free-tier quota 0), automatically falls back
-   * to Hugging Face (`HF_TOKEN`) when configured!
    */
   async generateImage(req: GenerateImageRequest): Promise<GenerateImageResult> {
     const provider = this.activeId;
@@ -160,7 +152,6 @@ export class ThumbnailImageProvider {
     }
     if (provider === 'cloudflare') return this.generateWithCloudflare(req);
     if (provider === 'muapi') return this.generateWithMuApi(req);
-    if (provider === 'huggingface') return this.generateWithHuggingFace(req);
     if (provider === 'openai') return this.generateWithOpenAI(req);
     if (provider === 'custom') return this.generateWithCustom(req);
 
@@ -177,9 +168,6 @@ export class ThumbnailImageProvider {
         }
         if (this.cfg.muapiApiKey) {
           return this.generateWithMuApi(req);
-        }
-        if (this.cfg.hfToken) {
-          return this.generateWithHuggingFace(req);
         }
         if (this.cfg.openaiApiKey) {
           return this.generateWithOpenAI(req);
@@ -436,135 +424,6 @@ export class ThumbnailImageProvider {
     } catch {
       throw new ThumbnailImageProviderError('Could not retrieve generated artwork. Please retry.', 502);
     }
-  }
-
-  // ---------------- Hugging Face Inference Providers Adapter (SDK auto-routing) ----------------
-  private async generateWithHuggingFace(req: GenerateImageRequest): Promise<GenerateImageResult> {
-    const primaryModel = (this.cfg.hfImageModel || 'black-forest-labs/FLUX.1-schnell').trim();
-    const isVertical = req.format === '9:16';
-    const width = isVertical ? 576 : 1024;
-    const height = isVertical ? 1024 : 576;
-
-    // Production path: use official @huggingface/inference SDK with provider: "auto"
-    // so retired/410 hf-inference models automatically route to live partners.
-    if (this.fetchImpl === fetch) {
-      const models =
-        primaryModel === 'stabilityai/stable-diffusion-xl-base-1.0'
-          ? [primaryModel]
-          : [primaryModel, 'stabilityai/stable-diffusion-xl-base-1.0'];
-
-      let lastStatus = 0;
-      let lastMsg = '';
-      try {
-        const { InferenceClient } = await import('@huggingface/inference');
-        const client = new InferenceClient(this.cfg.hfToken!);
-
-        for (const model of models) {
-          try {
-            const out = await client.textToImage(
-              {
-                model,
-                provider: 'auto',
-                inputs: req.prompt.slice(0, 1400),
-                parameters: {
-                  width,
-                  height,
-                  num_inference_steps: model.toLowerCase().includes('schnell') ? 4 : 20,
-                },
-              },
-              { outputType: 'blob' }
-            );
-            if (out && typeof (out as Blob).arrayBuffer === 'function') {
-              const buf = Buffer.from(await (out as Blob).arrayBuffer());
-              if (buf.length > 256) {
-                const mime = (out as Blob).type && (out as Blob).type.startsWith('image/')
-                  ? (out as Blob).type
-                  : 'image/png';
-                return {
-                  imageDataUrl: `data:${mime};base64,${buf.toString('base64')}`,
-                  mimeType: mime,
-                };
-              }
-            }
-          } catch (innerErr) {
-            const msg = innerErr instanceof Error ? innerErr.message : String(innerErr);
-            lastMsg = msg;
-            const statusMatch = /\b(400|401|402|403|404|410|422|429|500|502|503)\b/.exec(msg);
-            lastStatus = statusMatch ? Number(statusMatch[1]) : 0;
-            console.error(`[thumbnail-provider] sdk ${model} error (${lastStatus || 'net'}): ${msg.slice(0, 180)}`);
-            if (lastStatus === 401 || lastStatus === 403 || lastStatus === 402 || lastStatus === 429) {
-              break;
-            }
-          }
-        }
-      } catch (loadErr) {
-        console.error('[thumbnail-provider] sdk load failed:', loadErr instanceof Error ? loadErr.message : String(loadErr));
-      }
-
-      if (lastStatus === 402 || /credit|payment|depleted/i.test(lastMsg)) {
-        throw new ThumbnailImageProviderError('Monthly free image generation credits are exhausted.', 402);
-      }
-      if (lastStatus === 429) {
-        throw new ThumbnailImageProviderError('Generator quota reached for now. Please wait a moment and retry.', 429);
-      }
-      if (lastStatus === 401 || lastStatus === 403) {
-        throw new ThumbnailImageProviderError(
-          'Image generator token lacks Inference Providers permission. Check server settings.',
-          502
-        );
-      }
-      if (lastStatus === 503) {
-        throw new ThumbnailImageProviderError('Generator model is warming up. Click Regenerate in 15 seconds.', 503);
-      }
-      throw new ThumbnailImageProviderError(
-        `Could not generate artwork right now${lastStatus ? ` (code ${lastStatus})` : ''}. Try retrying.`,
-        502
-      );
-    }
-
-    // Test-injected fetch path (offline unit tests)
-    const url = `https://router.huggingface.co/hf-inference/models/${primaryModel}`;
-    const headers = {
-      Authorization: `Bearer ${this.cfg.hfToken!}`,
-      'Content-Type': 'application/json',
-      Accept: '*/*',
-    };
-
-    let res: Response;
-    try {
-      res = await this.fetchImpl(url, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          inputs: req.prompt.slice(0, 1500),
-          parameters: { width, height, num_inference_steps: 4 },
-        }),
-      });
-    } catch {
-      throw new ThumbnailImageProviderError('Could not reach the thumbnail generator. Please retry.', 502);
-    }
-
-    if (!res.ok) {
-      throw new ThumbnailImageProviderError(
-        `Could not generate artwork right now (code ${res.status}). Try adjusting your edit or retrying.`,
-        502
-      );
-    }
-
-    const ct = (res.headers.get('content-type') || '').toLowerCase();
-    if (ct.startsWith('image/') || ct === 'application/octet-stream') {
-      const buf = Buffer.from(await res.arrayBuffer());
-      if (buf.length < 256) {
-        throw new ThumbnailImageProviderError('Generator returned an empty image. Try again.', 502);
-      }
-      const mime = ct.startsWith('image/') ? ct.split(';')[0].trim() : 'image/png';
-      return {
-        imageDataUrl: `data:${mime};base64,${buf.toString('base64')}`,
-        mimeType: mime,
-      };
-    }
-
-    throw new ThumbnailImageProviderError('Generator did not return valid image data. Please retry.', 502);
   }
 
   // ---------------- OpenAI Adapter (swappable alternative) ----------------

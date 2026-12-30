@@ -403,8 +403,6 @@ export function createApp(options: {
       openaiApiKey: config.openaiApiKey,
       openaiImageModel: config.openaiImageModel,
       openaiTextModel: config.openaiTextModel,
-      hfToken: config.hfToken,
-      hfImageModel: config.hfImageModel,
       cloudflareAccountId: config.cloudflareAccountId,
       cloudflareApiToken: config.cloudflareApiToken,
       cloudflareImageModel: config.cloudflareImageModel,
