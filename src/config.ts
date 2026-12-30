@@ -19,6 +19,8 @@ export interface AppConfig {
   googleRedirectUri: string;
   customImageApiUrl?: string;
   customImageApiKey?: string;
+  geminiApiKey?: string;
+  geminiImageModel?: string;
   databaseUrl: string;
   databasePath: string;
 }
@@ -65,6 +67,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       env.GOOGLE_REDIRECT_URI || `${publicBaseUrl}/auth/youtube/callback`,
     customImageApiUrl: (env.CUSTOM_IMAGE_API_URL || '').replace(/\/+$/, ''),
     customImageApiKey: env.CUSTOM_IMAGE_API_KEY || '',
+    geminiApiKey: (env.GEMINI_API_KEY || '').trim(),
+    geminiImageModel: (env.GEMINI_IMAGE_MODEL || 'gemini-2.5-flash-image').trim(),
     databaseUrl: env.DATABASE_URL || env.POSTGRES_URL || env.POSTGRES_URL_NON_POOLING || '',
     databasePath: env.DATABASE_PATH || './data/ig-automation.db',
   };

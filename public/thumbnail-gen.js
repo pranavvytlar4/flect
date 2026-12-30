@@ -2863,7 +2863,7 @@ async function processYouTubeVideo(item) {
 }
 
 // ---------------------------------------------------------------------------
-// Custom Self-Hosted Thumbnail AI API (thumbnail-api/ via /api/thumbnails/*)
+// Server-Side AI Scene Generation (provider & API keys stay hidden on backend)
 // ---------------------------------------------------------------------------
 async function checkAiApiStatus() {
   const badge = $('tgAiBadge');
@@ -2879,15 +2879,15 @@ async function checkAiApiStatus() {
   }
   if (badge) {
     if (state.aiConfigured) {
-      badge.textContent = 'My AI API connected';
+      badge.textContent = 'AI Ready';
       badge.className = 'badge tg-badge-ok';
     } else {
-      badge.textContent = 'API not connected yet';
+      badge.textContent = 'Unavailable';
       badge.className = 'badge tg-badge-warn';
     }
   }
   if (hint) hint.classList.toggle('hidden', Boolean(state.aiConfigured));
-  if (btn) btn.title = state.aiConfigured ? 'Generate brand-new AI thumbnail art' : 'Deploy thumbnail-api/ and set CUSTOM_IMAGE_API_URL in Vercel first';
+  if (btn) btn.title = state.aiConfigured ? 'Generate fresh AI thumbnail artwork' : 'AI generation is currently unavailable';
 }
 
 function loadDataUrlImage(dataUrl) {
@@ -2908,7 +2908,7 @@ async function generateAiScene() {
       hint.classList.remove('hidden');
       hint.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
-    notify('Set CUSTOM_IMAGE_API_URL in Vercel to connect your thumbnail-api/ server.', 'bad');
+    notify('AI generation is temporarily unavailable.', 'bad');
     return;
   }
 
@@ -2916,7 +2916,7 @@ async function generateAiScene() {
   const topicInp = $('tgTopicInput');
   const prompt = (promptInp?.value || topicInp?.value || state.topic || '').trim();
   if (prompt.length < 2) {
-    notify('Type a short thumbnail scene description (or pick a YouTube video first).', 'bad');
+    notify('Describe the thumbnail scene first (or pick a YouTube video).', 'bad');
     promptInp?.focus();
     return;
   }
@@ -2926,10 +2926,26 @@ async function generateAiScene() {
   const lbl = $('tgAiGenLabel');
   if (btn) btn.disabled = true;
   if (lbl) lbl.textContent = 'Generating…';
-  setProgress(25, 'Calling your Thumbnail AI API to create brand-new artwork…', true);
+  setProgress(25, 'Creating custom thumbnail artwork…', true);
 
   try {
     await ensureFontsLoaded();
+
+    // Send a compact optional visual hint if user already picked a video frame
+    let referenceImageDataUrl = '';
+    const refFrame = getSelectedFrame();
+    if (refFrame && refFrame.canvas && !refFrame.id.startsWith('ai-')) {
+      try {
+        const rc = document.createElement('canvas');
+        const rw = 512;
+        const rh = Math.max(288, Math.round((refFrame.canvas.height / refFrame.canvas.width) * rw));
+        rc.width = rw;
+        rc.height = rh;
+        rc.getContext('2d').drawImage(refFrame.canvas, 0, 0, rw, rh);
+        referenceImageDataUrl = rc.toDataURL('image/jpeg', 0.72);
+      } catch {}
+    }
+
     const res = await fetch('/api/thumbnails/generate', {
       method: 'POST',
       credentials: 'same-origin',
@@ -2938,17 +2954,18 @@ async function generateAiScene() {
         prompt,
         style: state.templateId,
         format: state.format,
+        ...(referenceImageDataUrl ? { referenceImageDataUrl } : {}),
       }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      throw new Error(typeof data.error === 'string' ? data.error : `AI API returned HTTP ${res.status}.`);
+      throw new Error(typeof data.error === 'string' ? data.error : 'Could not generate thumbnail right now.');
     }
     if (!data.imageDataUrl) {
-      throw new Error('Your Thumbnail AI API did not return an image.');
+      throw new Error('No image was returned. Try a different description.');
     }
 
-    setProgress(78, 'Applying 3D typography & rendering 6 designs…', true);
+    setProgress(78, 'Applying typography & building 6 designs…', true);
     const img = await loadDataUrlImage(data.imageDataUrl);
     const c = document.createElement('canvas');
     c.width = state.format === '9:16' ? 1080 : 1280;
@@ -2976,7 +2993,7 @@ async function generateAiScene() {
       freeSide: 'left',
       cutout: null,
       cutoutBounds: null,
-      cutoutChecked: true, // Keep generated pro AI artwork full-bleed & intact
+      cutoutChecked: true,
       hasCutout: false,
       cutoutQuality: 0,
     };
@@ -2995,16 +3012,16 @@ async function generateAiScene() {
     renderMainCanvas();
     renderTemplateGallery();
 
-    setProgress(100, 'Brand-new AI artwork generated across all 6 designs!', false);
-    notify('Generated pro AI thumbnail across all 6 designs!');
+    setProgress(100, 'Generated fresh artwork across all 6 designs!', false);
+    notify('Generated fresh AI artwork across all 6 designs!');
   } catch (err) {
     console.error(err);
     setProgress(0, '', false);
-    notify(err.message || 'AI generation failed.', 'bad');
+    notify(err.message || 'Generation failed.', 'bad');
   } finally {
     state.busy = false;
     if (btn) btn.disabled = false;
-    if (lbl) lbl.textContent = 'Generate AI Thumbnail';
+    if (lbl) lbl.textContent = 'Generate';
   }
 }
 
@@ -3022,7 +3039,7 @@ export async function initThumbnailGenerator(ctx = {}) {
     const c = $('tgMainCanvas');
     if (c) renderDesignToCanvas(c, null, state.templateId, state.editor, state.format);
   }
-  // Check whether self-hosted CUSTOM_IMAGE_API_URL is connected
+  // Check whether server-side AI scene generation is available
   void checkAiApiStatus();
   // Strict platform isolation: only show My YouTube tab inside YouTube workspace
   setSourceTab(

@@ -1326,20 +1326,20 @@
               </div>
             </div>
 
-            <!-- Panel: Custom Self-Hosted AI Scene (thumbnail-api/) -->
+            <!-- Panel: AI Scene (provider & keys stay strictly server-side) -->
             <div class="tg-src-panel hidden" data-tg-panel="ai" id="tgAiBox">
               <div class="tg-ai-head">
-                <span class="muted" style="font-size:0.78rem;">Describe a brand-new scene for your custom <code>thumbnail-api/</code> server</span>
-                <span id="tgAiBadge" class="badge tg-badge-warn">Checking API&hellip;</span>
+                <span class="muted" style="font-size:0.78rem;">Describe a scene to generate fresh thumbnail artwork</span>
+                <span id="tgAiBadge" class="badge tg-badge-warn">Checking&hellip;</span>
               </div>
               <div class="tg-ai-row">
                 <input id="tgAiPromptInput" class="input" type="text" maxlength="550" placeholder="e.g. GTA 5 intense supercar chase at night, bright orange neon glow" />
                 <button type="button" id="tgAiGenBtn" class="btn-primary tg-ai-btn">
-                  <span id="tgAiGenLabel">Generate Scene</span>
+                  <span id="tgAiGenLabel">Generate</span>
                 </button>
               </div>
               <div id="tgAiSetupHint" class="tg-ai-hint hidden">
-                Deploy <code>thumbnail-api/</code> and add <code>CUSTOM_IMAGE_API_URL</code> &amp; <code>CUSTOM_IMAGE_API_KEY</code> in Vercel Environment Variables to enable AI scenes.
+                AI generation is currently unavailable. Try again shortly or pick a video above.
               </div>
             </div>
 
@@ -1732,7 +1732,7 @@
 
   <script src="/bg-canvas.js?v=18"></script>
   <script src="/custom-select.js?v=1"></script>
-  <script src="/app.js?v=79"></script>
+  <script src="/app.js?v=80"></script>
   <script src="/no-copy.js?v=1"></script>
 </body>
 </html>
