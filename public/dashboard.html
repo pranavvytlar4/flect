@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=58" />
+  <link rel="stylesheet" href="/styles.css?v=59" />
 </head>
 <body>
   <div class="bg-canvas" aria-hidden="true">
@@ -1313,6 +1313,28 @@
               </div>
               <span id="tgProgressText" class="muted" style="font-size:0.78rem;">Preparing&hellip;</span>
             </div>
+
+            <!-- YouTube-only video picker (strictly hidden on Instagram) -->
+            <div id="tgYtPicker" class="tg-yt-picker hidden">
+              <div class="tg-yt-head">
+                <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;">
+                  <strong style="font-size:0.86rem;">Or pick from your YouTube videos</strong>
+                  <span class="muted" id="tgYtStatus" style="font-size:0.74rem;"></span>
+                </div>
+                <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;">
+                  <div class="tabs" id="tgYtTypeTabs">
+                    <button type="button" class="tab-btn active" data-tg-yt-type="all">All</button>
+                    <button type="button" class="tab-btn" data-tg-yt-type="videos">Videos</button>
+                    <button type="button" class="tab-btn" data-tg-yt-type="shorts">Shorts</button>
+                    <button type="button" class="tab-btn" data-tg-yt-type="lives">Lives</button>
+                  </div>
+                  <button type="button" id="tgYtRefreshBtn" class="btn-ghost btn-sm">Refresh</button>
+                </div>
+              </div>
+              <div id="tgYtGrid" class="tg-yt-grid">
+                <div class="muted" style="grid-column:1 / -1;font-size:0.78rem;padding:10px;">Loading your YouTube videos&hellip;</div>
+              </div>
+            </div>
           </article>
 
           <!-- Step 2: Best frames + 6 Auto-Generated Designs -->
@@ -1709,7 +1731,7 @@
 
   <script src="/bg-canvas.js?v=18"></script>
   <script src="/custom-select.js?v=1"></script>
-  <script src="/app.js?v=75"></script>
+  <script src="/app.js?v=76"></script>
   <script src="/no-copy.js?v=1"></script>
 </body>
 </html>

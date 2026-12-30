@@ -166,6 +166,14 @@ const state = {
   topic: '',
   autoHeadline: 'YOUR *BIG* STORY',
 
+  platform: 'youtube',
+  ytChannels: [],
+  ytVideosCache: {},
+  ytItems: [], // { id, title, thumb, kind: 'videos'|'shorts'|'lives' }
+  ytFilter: 'all',
+  selectedYtId: '',
+  sourceMode: 'none', // 'none' | 'upload' | 'youtube'
+
   frames: [], // { id, time, canvas, thumbUrl, score, scores:{sharpness,lighting,face,space}, faceBox, freeSide, cutout, hasCutout, cutoutQuality, enhancedCanvas }
   selectedFrameId: null,
   busy: false,
@@ -898,11 +906,14 @@ async function processVideoFile(file) {
     try { URL.revokeObjectURL(state.videoUrl); } catch {}
   }
 
+  state.sourceMode = 'upload';
+  state.selectedYtId = '';
   state.videoFile = file;
   state.videoUrl = URL.createObjectURL(file);
   state.frames = [];
   state.templateOverrides = {};
   state.history = [];
+  renderYtPickerGrid();
 
   const fileLabel = $('tgFileName');
   if (fileLabel) fileLabel.textContent = `${file.name} (${(file.size / 1024 / 1024).toFixed(1)} MB)`;
@@ -1809,10 +1820,11 @@ function renderFrameStrip() {
     const mins = Math.floor(f.time / 60);
     const secs = String(Math.floor(f.time % 60)).padStart(2, '0');
     const faceTag = f.hasFace ? (f.eyesOpen ? 'Face ✓' : 'Blink') : 'Scene';
+    const metaLabel = f.label ? `${f.label} · ${faceTag}` : `#${idx + 1} · ${mins}:${secs} · ${faceTag}`;
     btn.innerHTML = `
-      <img src="${f.thumbUrl}" alt="Frame ${idx + 1}" />
+      <img src="${f.thumbUrl}" alt="${f.label || `Frame ${idx + 1}`}" />
       <span class="tg-frame-score">${f.score}</span>
-      <span class="tg-frame-meta">#${idx + 1} · ${mins}:${secs} · ${faceTag}</span>
+      <span class="tg-frame-meta">${metaLabel}</span>
     `;
     btn.title = `Sharpness ${f.scores.sharpness} · Lighting ${f.scores.lighting} · Face ${f.scores.face} · Free Space ${f.scores.space}`;
     btn.addEventListener('click', () => {
@@ -2039,7 +2051,7 @@ function bindEvents() {
   });
 
   $('tgAnalyzeBtn')?.addEventListener('click', () => {
-    if (!state.videoFile) {
+    if (!state.videoFile && !state.selectedYtId && !state.frames.length) {
       $('tgVideoInput')?.click();
       return;
     }
@@ -2049,6 +2061,21 @@ function bindEvents() {
     renderMainCanvas();
     renderTemplateGallery();
     notify('Updated all 6 designs!');
+  });
+
+  // YouTube video picker tabs & refresh
+  document.querySelectorAll('#tgYtTypeTabs [data-tg-yt-type]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.ytFilter = btn.getAttribute('data-tg-yt-type') || 'all';
+      document.querySelectorAll('#tgYtTypeTabs [data-tg-yt-type]').forEach((b) => {
+        b.classList.toggle('active', b === btn);
+      });
+      renderYtPickerGrid();
+    });
+  });
+
+  $('tgYtRefreshBtn')?.addEventListener('click', () => {
+    void loadYtVideosForPicker({ platform: state.platform, ytChannels: state.ytChannels, ytVideosCache: state.ytVideosCache }, true);
   });
 
   // Format toggle (16:9 YouTube vs 9:16 Reels/Shorts)
@@ -2184,9 +2211,298 @@ function bindEvents() {
 }
 
 // ---------------------------------------------------------------------------
+// YouTube Video Picker (uses official FLECT YouTube API + allowlisted proxy)
+// ---------------------------------------------------------------------------
+function loadProxiedImage(url) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    const timer = setTimeout(() => resolve(null), 9000);
+    img.onload = () => {
+      clearTimeout(timer);
+      // Skip YouTube's tiny 120x90 grey "not found" placeholder
+      if ((img.naturalWidth || img.width) <= 160) {
+        resolve(null);
+      } else {
+        resolve(img);
+      }
+    };
+    img.onerror = () => {
+      clearTimeout(timer);
+      resolve(null);
+    };
+    img.src = `/api/media/proxy?url=${encodeURIComponent(url)}`;
+  });
+}
+
+function renderYtPickerGrid() {
+  const grid = $('tgYtGrid');
+  const status = $('tgYtStatus');
+  if (!grid) return;
+  const list =
+    state.ytFilter === 'all'
+      ? state.ytItems
+      : state.ytItems.filter((item) => item.kind === state.ytFilter);
+
+  if (status) {
+    status.textContent = state.ytItems.length ? `${list.length} shown` : '';
+  }
+
+  if (!list.length) {
+    grid.innerHTML = `<div class="muted" style="grid-column:1 / -1;font-size:0.78rem;padding:10px;">${
+      state.ytItems.length ? 'No items in this tab.' : 'No YouTube videos found for this channel yet.'
+    }</div>`;
+    return;
+  }
+
+  grid.innerHTML = '';
+  list.forEach((item) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `tg-yt-card${state.selectedYtId === item.id ? ' active' : ''}`;
+    const tag = item.kind === 'shorts' ? 'Short' : item.kind === 'lives' ? 'Live' : 'Video';
+    btn.innerHTML = `
+      <div class="tg-yt-thumb">
+        <img src="${item.thumb}" alt="" loading="lazy" />
+        <span class="tg-yt-tag${item.kind === 'shorts' ? ' is-short' : ''}">${tag}</span>
+      </div>
+      <div class="tg-yt-title"></div>
+    `;
+    const titleEl = btn.querySelector('.tg-yt-title');
+    if (titleEl) titleEl.textContent = item.title;
+    btn.title = item.title;
+    btn.addEventListener('click', () => void processYouTubeVideo(item));
+    grid.appendChild(btn);
+  });
+}
+
+async function loadYtVideosForPicker(ctx = {}, force = false) {
+  const picker = $('tgYtPicker');
+  const grid = $('tgYtGrid');
+  const isYt = (ctx.platform || state.platform) === 'youtube';
+  if (picker) picker.classList.toggle('hidden', !isYt);
+  if (!isYt) return;
+
+  if (grid && (!state.ytItems.length || force)) {
+    grid.innerHTML = `<div class="muted" style="grid-column:1 / -1;font-size:0.78rem;padding:10px;">Loading your YouTube videos&hellip;</div>`;
+  }
+
+  let channels = Array.isArray(ctx.ytChannels) && ctx.ytChannels.length ? ctx.ytChannels : state.ytChannels;
+  if (!channels.length || force) {
+    try {
+      const res = await fetch('/api/youtube/channels', { credentials: 'same-origin' });
+      if (res.ok) {
+        const data = await res.json();
+        channels = data.channels || [];
+      }
+    } catch {}
+  }
+  state.ytChannels = channels;
+
+  const ch = channels[0] || null;
+  if (!ch) {
+    state.ytItems = [];
+    if (grid) {
+      grid.innerHTML = `<div class="muted" style="grid-column:1 / -1;font-size:0.78rem;padding:10px;">Connect a YouTube channel to pick your videos here, or upload a video file above.</div>`;
+    }
+    return;
+  }
+
+  let cached = !force ? ctx.ytVideosCache?.[ch.id] || state.ytVideosCache[ch.id] : null;
+  if (!cached) {
+    try {
+      const res = await fetch(`/api/youtube/channels/${encodeURIComponent(ch.id)}/videos?limit=24`, {
+        credentials: 'same-origin',
+      });
+      if (res.ok) {
+        const data = await res.json();
+        cached = {
+          videos: data.videos || [],
+          shorts: data.shorts || [],
+          lives: data.lives || [],
+        };
+        state.ytVideosCache[ch.id] = cached;
+        if (ctx.ytVideosCache) ctx.ytVideosCache[ch.id] = cached;
+      }
+    } catch {}
+  }
+
+  const items = [];
+  const seen = new Set();
+  const pushAll = (arr, kind) => {
+    for (const v of arr || []) {
+      if (!v?.id || seen.has(v.id)) continue;
+      seen.add(v.id);
+      items.push({
+        id: v.id,
+        title: (v.title || `Video ${v.id}`).trim(),
+        thumb: v.thumbnailUrl || `https://i.ytimg.com/vi/${encodeURIComponent(v.id)}/hqdefault.jpg`,
+        kind,
+      });
+    }
+  };
+  pushAll(cached?.videos, 'videos');
+  pushAll(cached?.shorts, 'shorts');
+  pushAll(cached?.lives, 'lives');
+
+  state.ytItems = items;
+  renderYtPickerGrid();
+}
+
+async function processYouTubeVideo(item) {
+  if (!item?.id || state.busy) return;
+  state.busy = true;
+  state.sourceMode = 'youtube';
+  state.selectedYtId = item.id;
+  state.videoFile = null;
+  state.frames = [];
+  state.templateOverrides = {};
+  state.history = [];
+  renderYtPickerGrid();
+
+  const fileLabel = $('tgFileName');
+  if (fileLabel) fileLabel.textContent = `YouTube ${item.kind === 'shorts' ? 'Short' : 'Video'}: ${item.title}`;
+
+  const cleanTitle = item.title.replace(/#[\w]+/g, '').replace(/\s+/g, ' ').trim() || item.title;
+  const topicInput = $('tgTopicInput');
+  if (topicInput) topicInput.value = cleanTitle;
+  state.topic = cleanTitle;
+  state.autoHeadline = makeHeadlineFromTopic(cleanTitle);
+  state.editor.headline = state.autoHeadline;
+
+  // Auto-select 9:16 for Shorts, 16:9 for Videos/Lives
+  state.format = item.kind === 'shorts' ? '9:16' : '16:9';
+  syncFormatTabs();
+
+  try {
+    await ensureFontsLoaded();
+    await ensureModelsLoaded();
+
+    const vid = encodeURIComponent(item.id);
+    // Probe HD raw video frames first (maxres1/2/3 & hq1/2/3), then high-res fallbacks
+    const frameUrls = [
+      { key: 'maxres2', label: 'Frame 2 (HD)', url: `https://i.ytimg.com/vi/${vid}/maxres2.jpg` },
+      { key: 'maxres1', label: 'Frame 1 (HD)', url: `https://i.ytimg.com/vi/${vid}/maxres1.jpg` },
+      { key: 'maxres3', label: 'Frame 3 (HD)', url: `https://i.ytimg.com/vi/${vid}/maxres3.jpg` },
+      { key: 'hq2', label: 'Frame 2', url: `https://i.ytimg.com/vi/${vid}/hq2.jpg` },
+      { key: 'hq1', label: 'Frame 1', url: `https://i.ytimg.com/vi/${vid}/hq1.jpg` },
+      { key: 'hq3', label: 'Frame 3', url: `https://i.ytimg.com/vi/${vid}/hq3.jpg` },
+      { key: 'maxresdefault', label: 'Cover HD', url: `https://i.ytimg.com/vi/${vid}/maxresdefault.jpg` },
+      { key: 'hqdefault', label: 'Cover', url: `https://i.ytimg.com/vi/${vid}/hqdefault.jpg` },
+    ];
+
+    setProgress(22, `Fetching frames for "${cleanTitle.slice(0, 38)}"…`, true);
+    const loaded = await Promise.all(
+      frameUrls.map(async (f) => ({ ...f, img: await loadProxiedImage(f.url) }))
+    );
+
+    // Keep unique best frames (prefer HD maxres frame over duplicate hq frame slot)
+    const chosen = [];
+    const seenSlots = new Set();
+    for (const f of loaded) {
+      if (!f.img) continue;
+      const slot = f.key.replace(/^maxres/, '').replace(/^hq/, '');
+      if (seenSlots.has(slot)) continue;
+      seenSlots.add(slot);
+      chosen.push(f);
+    }
+
+    if (!chosen.length) {
+      throw new Error('Could not load frames for this YouTube video. Try uploading the MP4 file above.');
+    }
+
+    const candidates = [];
+    for (let i = 0; i < chosen.length; i++) {
+      const f = chosen[i];
+      setProgress(40 + Math.round((i / chosen.length) * 35), `Scoring ${f.label}…`, true);
+
+      const c = document.createElement('canvas');
+      const iw = f.img.naturalWidth || f.img.width;
+      const ih = f.img.naturalHeight || f.img.height;
+      const scale = Math.min(1, 1280 / Math.max(iw, ih));
+      c.width = Math.max(320, Math.round(iw * scale));
+      c.height = Math.max(180, Math.round(ih * scale));
+      c.getContext('2d').drawImage(f.img, 0, 0, c.width, c.height);
+
+      const cv = analyzeCanvasCV(c);
+      const face = scoreFaceFromLandmarker(c);
+      const isRawFrame = f.key !== 'maxresdefault' && f.key !== 'hqdefault';
+      let totalScore = face.hasFace
+        ? cv.sharpness * 0.26 + cv.lighting * 0.2 + face.faceScore * 0.37 + cv.space * 0.17
+        : cv.sharpness * 0.42 + cv.lighting * 0.32 + cv.space * 0.26;
+      // Slight preference for clean raw video frames over already-titled thumbnails
+      if (isRawFrame) totalScore = Math.min(100, totalScore + 6);
+
+      const tc = document.createElement('canvas');
+      tc.width = 240;
+      tc.height = Math.round((c.height / c.width) * 240);
+      tc.getContext('2d').drawImage(c, 0, 0, tc.width, tc.height);
+
+      candidates.push({
+        id: `yt-${f.key}`,
+        time: i + 1,
+        label: f.label,
+        canvas: c,
+        enhancedCanvas: null,
+        thumbUrl: tc.toDataURL('image/jpeg', 0.78),
+        score: Math.round(totalScore),
+        scores: {
+          sharpness: cv.sharpness,
+          lighting: cv.lighting,
+          face: face.faceScore,
+          space: cv.space,
+        },
+        hasFace: face.hasFace,
+        eyesOpen: face.eyesOpen,
+        faceBox: face.faceBox,
+        freeSide: cv.freeSide,
+        cutout: null,
+        cutoutBounds: null,
+        cutoutChecked: false,
+        hasCutout: false,
+        cutoutQuality: 0,
+      });
+    }
+
+    candidates.sort((a, b) => b.score - a.score);
+    const best = candidates[0];
+    setProgress(82, 'Enhancing best frame & cutting out subject…', true);
+    best.enhancedCanvas = buildEnhancedCanvas(best.canvas);
+    buildPersonCutout(best);
+
+    state.frames = candidates.slice(0, 6);
+    state.selectedFrameId = best.id;
+
+    applyTemplateDefaults(state.templateId, false);
+    state.editor.headline = state.autoHeadline;
+
+    $('tgResultsSection')?.classList.remove('hidden');
+    $('tgEditorSection')?.classList.remove('hidden');
+
+    renderFrameStrip();
+    syncEditorControls();
+    renderMainCanvas();
+    renderTemplateGallery();
+
+    const modeMsg = best.hasCutout
+      ? `Loaded ${candidates.length} YouTube frames — best score ${best.score} with cutout ready.`
+      : `Loaded ${candidates.length} YouTube frames — using full-bleed layout.`;
+    setProgress(100, modeMsg, false);
+    notify(modeMsg);
+  } catch (err) {
+    console.error(err);
+    setProgress(0, '', false);
+    notify(err.message || 'Could not analyze this YouTube video.', 'bad');
+  } finally {
+    state.busy = false;
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Public entry point called lazily by app.js when opening #view-thumbnails
 // ---------------------------------------------------------------------------
-export async function initThumbnailGenerator() {
+export async function initThumbnailGenerator(ctx = {}) {
+  state.platform = ctx.platform === 'youtube' ? 'youtube' : ctx.platform === 'instagram' ? 'instagram' : state.platform;
   if (!state.initialized) {
     state.initialized = true;
     await loadLogoImage();
@@ -2196,6 +2512,8 @@ export async function initThumbnailGenerator() {
     const c = $('tgMainCanvas');
     if (c) renderDesignToCanvas(c, null, state.templateId, state.editor, state.format);
   }
+  // Strict platform isolation: only load & show YouTube picker inside YouTube workspace
+  void loadYtVideosForPicker(ctx, false);
   // Load fonts & models silently on this page only
   void ensureFontsLoaded();
   void ensureModelsLoaded();

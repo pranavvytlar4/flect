@@ -517,9 +517,13 @@ function switchView(view) {
   if (view === 'thumbnails') {
     void (async () => {
       try {
-        const mod = await import('/thumbnail-gen.js?v=1');
+        const mod = await import('/thumbnail-gen.js?v=2');
         if (typeof mod.initThumbnailGenerator === 'function') {
-          await mod.initThumbnailGenerator();
+          await mod.initThumbnailGenerator({
+            platform: state.platform,
+            ytChannels: state.ytChannels || [],
+            ytVideosCache: state.ytVideosCache || {},
+          });
         }
       } catch (err) {
         console.error('Failed to load thumbnail generator:', err);
