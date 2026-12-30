@@ -12,6 +12,7 @@ const VIEW_TITLES = {
   youtube: 'YouTube',
   ytcontent: 'My Content',
   ytlogs: 'YouTube Logs',
+  thumbnails: 'Thumbnail Studio',
   settings: 'Settings',
 };
 
@@ -512,6 +513,9 @@ function switchView(view) {
   }
   if (view === 'ytcontent' && state.authenticated) {
     void loadYtContentGallery(false);
+  }
+  if (view === 'thumbnails') {
+    void loadThumbnailStudio(false);
   }
 }
 
@@ -2117,20 +2121,35 @@ async function loadYouTube(prefetched = null) {
       const rulesHtml = detail.rules.length
         ? detail.rules
             .map(
-              (r) => `<div class="rule-card">
-                <div class="row" style="justify-content:space-between;gap:10px;">
-                  <strong style="font-size:0.96rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(r.name)}</strong>
-                  <div class="row" style="gap:8px;flex-shrink:0;">
-                    <label class="switch">
-                      <input type="checkbox" data-yt-toggle-rule="${esc(r.id)}" data-yt-ch="${esc(ch.id)}" ${r.isActive ? 'checked' : ''} />
-                      <span class="switch-track"><span class="switch-thumb"></span></span>
-                    </label>
-                    <button type="button" class="btn-danger btn-sm" data-yt-del-rule="${esc(r.id)}" data-yt-ch="${esc(ch.id)}">Delete</button>
+              (r) => {
+                const ytThumb = r.targetVideoId
+                  ? `https://i.ytimg.com/vi/${encodeURIComponent(r.targetVideoId)}/hqdefault.jpg`
+                  : '';
+                const thumbHtml = r.targetVideoId
+                  ? `<a class="rule-media-thumb yt-rule-thumb-link" href="https://www.youtube.com/watch?v=${encodeURIComponent(r.targetVideoId)}" target="_blank" rel="noopener" title="Open video ${esc(r.targetVideoId)}">
+                      <img src="${ytThumb}" alt="Video thumbnail" loading="lazy" />
+                      <span class="rule-media-play">&#9654;</span>
+                      <span class="rule-media-tag">YT</span>
+                    </a>`
+                  : '';
+                return `<div class="rule-card ${r.targetVideoId ? 'has-media' : ''}">
+                  ${thumbHtml}
+                  <div class="rule-card-main">
+                    <div class="row" style="justify-content:space-between;gap:10px;">
+                      <strong style="font-size:0.96rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(r.name)}</strong>
+                      <div class="row" style="gap:8px;flex-shrink:0;">
+                        <label class="switch">
+                          <input type="checkbox" data-yt-toggle-rule="${esc(r.id)}" data-yt-ch="${esc(ch.id)}" ${r.isActive ? 'checked' : ''} />
+                          <span class="switch-track"><span class="switch-thumb"></span></span>
+                        </label>
+                        <button type="button" class="btn-danger btn-sm" data-yt-del-rule="${esc(r.id)}" data-yt-ch="${esc(ch.id)}">Delete</button>
+                      </div>
+                    </div>
+                    <div class="chip-row">${r.keywords.map((k) => `<span class="kw-chip">${esc(k === '.*' ? 'Any word' : k)}</span>`).join('')}</div>
+                    <div class="rule-reply-preview" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(r.replyText)}</div>
                   </div>
-                </div>
-                <div class="chip-row">${r.keywords.map((k) => `<span class="kw-chip">${esc(k === '.*' ? 'Any word' : k)}</span>`).join('')}</div>
-                <div class="rule-reply-preview" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(r.replyText)}</div>
-              </div>`
+                </div>`;
+              }
             )
             .join('')
         : `<div class="yt-empty-rules">
@@ -3857,6 +3876,12 @@ function selectPlatform(platform, initialView = null) {
   state.platform = platform === 'youtube' ? 'youtube' : 'instagram';
   state.audienceFilter = 'all';
   lastAudienceData = null;
+  if (typeof thState !== 'undefined') {
+    thState.items = [];
+    thState.selectedId = '';
+    thState.img = null;
+    thState.imgUrl = '';
+  }
   document.querySelectorAll('[data-aud-filter]').forEach((b) => {
     b.classList.toggle('active', b.dataset.audFilter === 'all');
   });
@@ -4309,22 +4334,32 @@ function renderYtLogsView() {
   listEl.innerHTML = rows
     .map(
       (l) => `<div class="log-card">
-        <div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap;">
-          <div class="row" style="gap:8px;">
-            <span class="badge ${l.status === 'replied' ? 'good' : l.status === 'error' ? 'bad' : 'warn'}">${esc(statusMeta(l.status).label)}</span>
-            <span class="muted">${esc(l.authorName)}</span>
-            ${l.videoId ? `<a class="badge" href="https://www.youtube.com/watch?v=${encodeURIComponent(l.videoId)}" target="_blank" rel="noopener" style="text-decoration:none;">${esc(l.videoId)} &nearr;</a>` : ''}
-          </div>
-          <div class="row" style="gap:8px;">
-            <span class="muted" style="font-size:0.74rem;">${esc(formatRelativeTime(l.createdAt))}</span>
-            <button type="button" class="btn-danger btn-icon btn-sm" data-ytlv-del="${esc(l.id)}" data-ytlv-ch="${esc(l._chId)}" title="Delete this log" aria-label="Delete log" style="padding:4px 6px;border-radius:7px;">
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
-            </button>
+        <div class="yt-log-row">
+          ${
+            l.videoId
+              ? `<a class="yt-log-thumb" href="https://www.youtube.com/watch?v=${encodeURIComponent(l.videoId)}" target="_blank" rel="noopener" title="Watch video">
+                  <img src="https://i.ytimg.com/vi/${encodeURIComponent(l.videoId)}/mqdefault.jpg" alt="Video thumbnail" loading="lazy" />
+                </a>`
+              : ''
+          }
+          <div class="yt-log-body">
+            <div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <div class="row" style="gap:8px;">
+                <span class="badge ${l.status === 'replied' ? 'good' : l.status === 'error' ? 'bad' : 'warn'}">${esc(statusMeta(l.status).label)}</span>
+                <span class="muted">${esc(l.authorName)}</span>
+              </div>
+              <div class="row" style="gap:8px;">
+                <span class="muted" style="font-size:0.74rem;">${esc(formatRelativeTime(l.createdAt))}</span>
+                <button type="button" class="btn-danger btn-icon btn-sm" data-ytlv-del="${esc(l.id)}" data-ytlv-ch="${esc(l._chId)}" title="Delete this log" aria-label="Delete log" style="padding:4px 6px;border-radius:7px;">
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                </button>
+              </div>
+            </div>
+            <div style="font-size:0.86rem;font-weight:600;margin-top:4px;">${esc(l.incomingText)}</div>
+            ${l.replyText ? `<div class="log-reply-line">${esc(l.replyText)}</div>` : ''}
+            ${l.errorMessage ? `<div style="font-size:0.78rem;color:var(--bad-text);">${esc(l.errorMessage)}</div>` : ''}
           </div>
         </div>
-        <div style="font-size:0.86rem;font-weight:600;margin-top:4px;">${esc(l.incomingText)}</div>
-        ${l.replyText ? `<div class="log-reply-line">${esc(l.replyText)}</div>` : ''}
-        ${l.errorMessage ? `<div style="font-size:0.78rem;color:var(--bad-text);">${esc(l.errorMessage)}</div>` : ''}
       </div>`
     )
     .join('');
@@ -4364,5 +4399,486 @@ document.getElementById('clearAllYtLogsBtn')?.addEventListener('click', async ()
     await loadYtLogsView();
   } catch (err) {
     toast(err.message, 'bad');
+  }
+});
+
+/* ============================================================
+   Thumbnail Studio (YouTube 1280x720 & Reels/Shorts 1080x1920)
+   ============================================================ */
+const thState = {
+  format: '16:9',
+  preset: 'bold-fire',
+  accent: '#ff6a00',
+  headline: '*PRO* VIDEO TITLE\nGOES HERE',
+  badge: 'NEW',
+  subtext: '',
+  zoom: 1.06,
+  darken: 0.4,
+  textScale: 1,
+  img: null,
+  imgUrl: '',
+  selectedId: '',
+  items: [],
+};
+
+function thSuggestHeadline(rawTitle) {
+  const cleaned = String(rawTitle || '')
+    .replace(/#[\w]+/g, '')
+    .replace(/[^\p{L}\p{N}\s!?'’\-:&]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return '*NEW* VIDEO\nWATCH NOW';
+  const words = cleaned.split(' ').slice(0, 6);
+  if (words.length === 0) return '*NEW* VIDEO';
+  words[0] = `*${words[0].toUpperCase()}*`;
+  const upper = words.map((w, i) => (i === 0 ? w : w.toUpperCase()));
+  if (upper.length <= 3) return upper.join(' ');
+  const mid = Math.ceil(upper.length / 2);
+  return `${upper.slice(0, mid).join(' ')}\n${upper.slice(mid).join(' ')}`;
+}
+
+function thLoadImageUrl(url) {
+  if (!url) {
+    thState.img = null;
+    thState.imgUrl = '';
+    renderThumbnailCanvas();
+    return;
+  }
+  const proxied = url.startsWith('data:')
+    ? url
+    : `/api/media/proxy?url=${encodeURIComponent(url)}`;
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.onload = () => {
+    thState.img = img;
+    thState.imgUrl = url;
+    renderThumbnailCanvas();
+  };
+  img.onerror = () => {
+    // Fallback to direct URL for display preview if proxy rejects
+    const direct = new Image();
+    direct.onload = () => {
+      thState.img = direct;
+      thState.imgUrl = url;
+      renderThumbnailCanvas();
+    };
+    direct.src = url;
+  };
+  img.src = proxied;
+}
+
+function thParseLineTokens(line) {
+  const tokens = [];
+  const parts = line.split(/(\*[^*]+\*)/g);
+  for (const part of parts) {
+    if (!part) continue;
+    const isHi = part.startsWith('*') && part.endsWith('*') && part.length > 2;
+    const text = isHi ? part.slice(1, -1) : part;
+    const words = text.split(/(\s+)/);
+    for (const w of words) {
+      if (!w) continue;
+      tokens.push({ text: w, highlight: isHi });
+    }
+  }
+  return tokens;
+}
+
+function thWrapLines(ctx, rawText, maxWidth) {
+  const out = [];
+  for (const para of String(rawText || '').split('\n')) {
+    const tokens = thParseLineTokens(para.trim());
+    if (tokens.length === 0) continue;
+    let cur = [];
+    let curW = 0;
+    for (const tok of tokens) {
+      const tw = ctx.measureText(tok.text).width;
+      if (cur.length > 0 && tok.text.trim() && curW + tw > maxWidth) {
+        while (cur.length && !cur[cur.length - 1].text.trim()) cur.pop();
+        out.push(cur);
+        cur = [tok];
+        curW = tw;
+      } else {
+        if (cur.length === 0 && !tok.text.trim()) continue;
+        cur.push(tok);
+        curW += tw;
+      }
+    }
+    while (cur.length && !cur[cur.length - 1].text.trim()) cur.pop();
+    if (cur.length) out.push(cur);
+  }
+  return out;
+}
+
+function thDrawStyledLine(ctx, tokens, x, y, align, accent, strokeW) {
+  let totalW = 0;
+  for (const tok of tokens) totalW += ctx.measureText(tok.text).width;
+  let cx = align === 'center' ? x - totalW / 2 : x;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.lineJoin = 'round';
+  ctx.miterLimit = 2;
+  for (const tok of tokens) {
+    if (strokeW > 0) {
+      ctx.lineWidth = strokeW;
+      ctx.strokeStyle = 'rgba(0,0,0,0.88)';
+      ctx.strokeText(tok.text, cx, y);
+    }
+    ctx.fillStyle = tok.highlight ? accent : '#ffffff';
+    ctx.fillText(tok.text, cx, y);
+    cx += ctx.measureText(tok.text).width;
+  }
+}
+
+function thRoundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function renderThumbnailCanvas() {
+  const canvas = document.getElementById('thCanvas');
+  if (!canvas) return;
+  const isVert = thState.format === '9:16';
+  const W = isVert ? 1080 : 1280;
+  const H = isVert ? 1920 : 720;
+  if (canvas.width !== W || canvas.height !== H) {
+    canvas.width = W;
+    canvas.height = H;
+  }
+  const badgeEl = document.getElementById('thDimBadge');
+  if (badgeEl) badgeEl.textContent = `${W} × ${H}`;
+
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  // 1. Base background
+  const bg = ctx.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, '#101014');
+  bg.addColorStop(1, '#1d1410');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // 2. Source image (cover fit + zoom)
+  if (thState.img) {
+    const img = thState.img;
+    const iw = img.naturalWidth || img.width;
+    const ih = img.naturalHeight || img.height;
+    const baseScale = Math.max(W / iw, H / ih) * thState.zoom;
+    const dw = iw * baseScale;
+    const dh = ih * baseScale;
+    const dx = (W - dw) / 2;
+    const dy = (H - dh) / 2;
+    ctx.drawImage(img, dx, dy, dw, dh);
+  } else {
+    // Crisp decorative glow when no photo selected yet
+    const rg = ctx.createRadialGradient(W * 0.72, H * 0.35, 30, W * 0.72, H * 0.35, Math.max(W, H) * 0.55);
+    rg.addColorStop(0, `${thState.accent}55`);
+    rg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = rg;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // 3. Preset overlays
+  const dk = thState.darken;
+  const preset = thState.preset;
+  if (preset === 'bold-fire') {
+    const g = ctx.createLinearGradient(0, 0, W, 0);
+    g.addColorStop(0, `rgba(0,0,0,${Math.min(0.92, dk + 0.44)})`);
+    g.addColorStop(0.62, `rgba(0,0,0,${Math.min(0.75, dk + 0.14)})`);
+    g.addColorStop(1, `rgba(0,0,0,${dk * 0.3})`);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+
+    // Bold diagonal accent bar
+    ctx.fillStyle = thState.accent;
+    ctx.fillRect(0, 0, isVert ? 22 : 18, H);
+    const bot = ctx.createLinearGradient(0, H * 0.55, 0, H);
+    bot.addColorStop(0, 'rgba(0,0,0,0)');
+    bot.addColorStop(1, `${thState.accent}44`);
+    ctx.fillStyle = bot;
+    ctx.fillRect(0, 0, W, H);
+  } else if (preset === 'creator-pro') {
+    const g = ctx.createLinearGradient(0, H * 0.18, 0, H);
+    g.addColorStop(0, `rgba(0,0,0,${dk * 0.35})`);
+    g.addColorStop(0.58, `rgba(0,0,0,${Math.min(0.82, dk + 0.25)})`);
+    g.addColorStop(1, `rgba(0,0,0,${Math.min(0.96, dk + 0.52)})`);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+  } else if (preset === 'impact-center') {
+    ctx.fillStyle = `rgba(0,0,0,${Math.min(0.82, dk + 0.16)})`;
+    ctx.fillRect(0, 0, W, H);
+    const vig = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.18, W / 2, H / 2, Math.max(W, H) * 0.72);
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, 'rgba(0,0,0,0.68)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, W, H);
+  } else if (preset === 'clean-split') {
+    ctx.fillStyle = `rgba(0,0,0,${dk * 0.65})`;
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(10,10,14,0.92)';
+    if (isVert) {
+      ctx.fillRect(0, H * 0.58, W, H * 0.42);
+      ctx.fillStyle = thState.accent;
+      ctx.fillRect(0, H * 0.58, W, 12);
+    } else {
+      ctx.fillRect(0, 0, W * 0.54, H);
+      ctx.fillStyle = thState.accent;
+      ctx.fillRect(W * 0.54, 0, 12, H);
+    }
+  }
+
+  // 4. Text styling
+  const padX = isVert ? 74 : 72;
+  const maxTextW = preset === 'clean-split' && !isVert ? W * 0.44 : W - padX * 2;
+  const baseFont = Math.round((isVert ? 98 : 88) * thState.textScale);
+  ctx.font = `900 ${baseFont}px "Plus Jakarta Sans", system-ui, -apple-system, sans-serif`;
+  const lines = thWrapLines(ctx, thState.headline, maxTextW);
+  const lineH = baseFont * 1.08;
+  const totalTextH = lines.length * lineH;
+
+  let textX = padX;
+  let textY = H * 0.5 - totalTextH / 2;
+  let align = 'left';
+
+  if (preset === 'creator-pro') {
+    textY = H - totalTextH - (isVert ? 190 : 96);
+  } else if (preset === 'impact-center') {
+    align = 'center';
+    textX = W / 2;
+    textY = H * 0.5 - totalTextH / 2;
+  } else if (preset === 'clean-split' && isVert) {
+    textY = H * 0.66;
+  }
+
+  // 5. Badge pill
+  const badgeText = (thState.badge || '').trim().toUpperCase();
+  if (badgeText) {
+    const bf = Math.round((isVert ? 34 : 28) * thState.textScale);
+    ctx.font = `800 ${bf}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    const bw = ctx.measureText(badgeText).width + 44;
+    const bh = bf + 24;
+    const bx = align === 'center' ? W / 2 - bw / 2 : padX;
+    const by =
+      preset === 'creator-pro'
+        ? isVert ? 92 : 52
+        : Math.max(46, textY - bh - 26);
+    ctx.fillStyle = thState.accent;
+    thRoundRect(ctx, bx, by, bw, bh, bh / 2);
+    ctx.fill();
+    ctx.fillStyle = thState.accent === '#ffffff' || thState.accent === '#facc15' ? '#000000' : '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(badgeText, bx + bw / 2, by + bh / 2 + 1);
+  }
+
+  // 6. Headline lines
+  ctx.font = `900 ${baseFont}px "Plus Jakarta Sans", system-ui, -apple-system, sans-serif`;
+  const strokeW = preset === 'clean-split' ? 0 : Math.max(8, Math.round(baseFont * 0.14));
+  lines.forEach((toks, i) => {
+    thDrawStyledLine(ctx, toks, textX, textY + i * lineH, align, thState.accent, strokeW);
+  });
+
+  // 7. Subtext caption
+  const sub = (thState.subtext || '').trim();
+  if (sub) {
+    const sf = Math.round((isVert ? 36 : 30) * thState.textScale);
+    ctx.font = `700 ${sf}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    ctx.fillStyle = 'rgba(255,255,255,0.88)';
+    ctx.textAlign = align;
+    ctx.textBaseline = 'top';
+    ctx.shadowColor = 'rgba(0,0,0,0.65)';
+    ctx.shadowBlur = 12;
+    ctx.fillText(sub, textX, textY + totalTextH + 18);
+    ctx.shadowBlur = 0;
+  }
+
+  // 8. Crisp border frame
+  ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(2, 2, W - 4, H - 4);
+}
+
+function renderThumbnailMediaGrid() {
+  const grid = document.getElementById('thMediaGrid');
+  if (!grid) return;
+  if (!thState.items || thState.items.length === 0) {
+    const platLabel = state.platform === 'youtube' ? 'YouTube videos' : 'Instagram posts or reels';
+    grid.innerHTML = `<div class="muted" style="grid-column:1 / -1;font-size:0.76rem;padding:8px;">No ${platLabel} loaded yet. Upload a photo or click Refresh.</div>`;
+    return;
+  }
+  grid.innerHTML = thState.items
+    .map(
+      (item) => `<button type="button" class="th-media-item ${thState.selectedId === item.id ? 'is-selected' : ''}" data-th-pick="${esc(item.id)}" title="${esc(item.title)}">
+        ${item.thumb ? `<img src="${esc(item.thumb)}" alt="" loading="lazy" />` : ''}
+        <span class="th-m-lbl">${esc(item.title)}</span>
+      </button>`
+    )
+    .join('');
+
+  grid.querySelectorAll('[data-th-pick]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const picked = thState.items.find((x) => x.id === btn.dataset.thPick);
+      if (!picked) return;
+      thState.selectedId = picked.id;
+      const suggested = thSuggestHeadline(picked.title);
+      thState.headline = suggested;
+      const hlInp = document.getElementById('thHeadlineInput');
+      if (hlInp) hlInp.value = suggested;
+      if (picked.isShort) {
+        thState.format = '9:16';
+        document.querySelectorAll('#thFormatTabs [data-th-format]').forEach((b) => b.classList.toggle('active', b.dataset.thFormat === '9:16'));
+      }
+      const note = document.getElementById('thSourceNote');
+      if (note) note.textContent = `Based on: ${picked.title.slice(0, 72)}`;
+      renderThumbnailMediaGrid();
+      thLoadImageUrl(picked.thumb);
+    });
+  });
+}
+
+async function loadThumbnailStudio(force = false) {
+  const grid = document.getElementById('thMediaGrid');
+  if (grid && (!thState.items.length || force)) {
+    grid.innerHTML = `<div class="muted" style="grid-column:1 / -1;font-size:0.76rem;padding:8px;">Loading your content&hellip;</div>`;
+  }
+  const items = [];
+  if (state.platform === 'youtube') {
+    const ch = (state.ytChannels || [])[0] || null;
+    if (ch) {
+      let cached = !force ? state.ytVideosCache[ch.id] : null;
+      if (!cached) {
+        try {
+          const res = await api(`/api/youtube/channels/${encodeURIComponent(ch.id)}/videos?limit=24`);
+          cached = { videos: res.videos || [], shorts: res.shorts || [], lives: res.lives || [] };
+          state.ytVideosCache[ch.id] = cached;
+        } catch {}
+      }
+      if (cached) {
+        for (const v of [...(cached.videos || []), ...(cached.shorts || []), ...(cached.lives || [])]) {
+          items.push({
+            id: v.id,
+            title: v.title || `Video ${v.id}`,
+            thumb: v.thumbnailUrl || `https://i.ytimg.com/vi/${encodeURIComponent(v.id)}/hqdefault.jpg`,
+            isShort: (cached.shorts || []).some((s) => s.id === v.id),
+          });
+        }
+      }
+    }
+  } else {
+    const accId = state.selectedAccountId;
+    if (accId) {
+      let cached = !force ? state.igMediaCache[accId] : null;
+      if (!cached) {
+        try {
+          const res = await api(`/api/accounts/${encodeURIComponent(accId)}/media?limit=18`);
+          cached = { media: res.media || [], warning: res.warning || null };
+          state.igMediaCache[accId] = cached;
+        } catch {}
+      }
+      for (const m of cached?.media || []) {
+        items.push({
+          id: m.id,
+          title: (m.caption || '').trim() || `Post ${m.id.slice(-6)}`,
+          thumb: m.thumbnailUrl || '',
+          isShort: m.productType === 'REELS' || m.mediaType === 'VIDEO',
+        });
+      }
+    }
+  }
+  thState.items = items;
+  renderThumbnailMediaGrid();
+  if (!thState.img && items.length > 0 && items[0].thumb && !thState.selectedId) {
+    thState.selectedId = items[0].id;
+    thState.headline = thSuggestHeadline(items[0].title);
+    const hlInp = document.getElementById('thHeadlineInput');
+    if (hlInp) hlInp.value = thState.headline;
+    renderThumbnailMediaGrid();
+    thLoadImageUrl(items[0].thumb);
+  } else {
+    renderThumbnailCanvas();
+  }
+}
+
+document.getElementById('thRefreshMediaBtn')?.addEventListener('click', () => void loadThumbnailStudio(true));
+document.querySelectorAll('#thFormatTabs [data-th-format]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    thState.format = btn.dataset.thFormat || '16:9';
+    document.querySelectorAll('#thFormatTabs [data-th-format]').forEach((b) => b.classList.toggle('active', b === btn));
+    renderThumbnailCanvas();
+  });
+});
+document.querySelectorAll('#thPresetGrid [data-th-preset]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    thState.preset = btn.dataset.thPreset || 'bold-fire';
+    document.querySelectorAll('#thPresetGrid [data-th-preset]').forEach((b) => b.classList.toggle('active', b === btn));
+    renderThumbnailCanvas();
+  });
+});
+document.querySelectorAll('#thSwatches [data-th-color]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    thState.accent = btn.dataset.thColor || '#ff6a00';
+    document.querySelectorAll('#thSwatches [data-th-color]').forEach((b) => b.classList.toggle('active', b === btn));
+    renderThumbnailCanvas();
+  });
+});
+document.getElementById('thHeadlineInput')?.addEventListener('input', (e) => {
+  thState.headline = e.target.value;
+  renderThumbnailCanvas();
+});
+document.getElementById('thBadgeInput')?.addEventListener('input', (e) => {
+  thState.badge = e.target.value;
+  renderThumbnailCanvas();
+});
+document.getElementById('thSubtextInput')?.addEventListener('input', (e) => {
+  thState.subtext = e.target.value;
+  renderThumbnailCanvas();
+});
+document.getElementById('thZoomSlider')?.addEventListener('input', (e) => {
+  thState.zoom = Number(e.target.value) / 100;
+  renderThumbnailCanvas();
+});
+document.getElementById('thDarkenSlider')?.addEventListener('input', (e) => {
+  thState.darken = Number(e.target.value) / 100;
+  renderThumbnailCanvas();
+});
+document.getElementById('thSizeSlider')?.addEventListener('input', (e) => {
+  thState.textScale = Number(e.target.value) / 100;
+  renderThumbnailCanvas();
+});
+document.getElementById('thUploadInput')?.addEventListener('change', (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    thState.selectedId = '';
+    renderThumbnailMediaGrid();
+    thLoadImageUrl(String(reader.result));
+    const note = document.getElementById('thSourceNote');
+    if (note) note.textContent = `Uploaded photo: ${file.name}`;
+  };
+  reader.readAsDataURL(file);
+});
+document.getElementById('thDownloadBtn')?.addEventListener('click', () => {
+  const canvas = document.getElementById('thCanvas');
+  if (!canvas) return;
+  try {
+    const url = canvas.toDataURL('image/png');
+    const slug = (thState.headline || 'thumbnail')
+      .replace(/[*]/g, '')
+      .replace(/[^a-zA-Z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .toLowerCase()
+      .slice(0, 40) || 'thumbnail';
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `flect-${slug}-${thState.format === '9:16' ? '9x16' : '16x9'}.png`;
+    a.click();
+    toast('Thumbnail PNG downloaded!');
+  } catch {
+    toast('Could not export this image — try uploading it directly.', 'bad');
   }
 });

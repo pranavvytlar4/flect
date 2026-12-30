@@ -319,6 +319,68 @@ export function createApp(options: {
     }
   });
 
+  // Safe image proxy strictly allowlisted to official YouTube & Instagram/Meta CDNs for Thumbnail Studio canvas export
+  const ALLOWED_PROXY_HOSTS = new Set([
+    'i.ytimg.com',
+    'img.youtube.com',
+    'yt3.ggpht.com',
+    'yt3.googleusercontent.com',
+  ]);
+  const isAllowedMediaHost = (host: string): boolean => {
+    const h = host.toLowerCase();
+    return (
+      ALLOWED_PROXY_HOSTS.has(h) ||
+      h.endsWith('.cdninstagram.com') ||
+      h.endsWith('.fbcdn.net')
+    );
+  };
+
+  app.get('/api/media/proxy', async (req: Request, res: Response) => {
+    const raw = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+    if (!raw) {
+      res.status(400).json({ error: 'Missing url parameter.' });
+      return;
+    }
+    let parsed: URL;
+    try {
+      parsed = new URL(raw);
+    } catch {
+      res.status(400).json({ error: 'Invalid URL.' });
+      return;
+    }
+    if (parsed.protocol !== 'https:' || !isAllowedMediaHost(parsed.hostname)) {
+      res.status(403).json({ error: 'Host not allowed for media proxy.' });
+      return;
+    }
+    try {
+      const fetchFn = options.fetchImpl ?? fetch;
+      const upstream = await fetchFn(parsed.toString(), {
+        method: 'GET',
+        headers: { 'User-Agent': 'FLECT-ThumbnailStudio/1.0' },
+      });
+      if (!upstream.ok) {
+        res.status(upstream.status).json({ error: 'Could not fetch remote thumbnail.' });
+        return;
+      }
+      const ctype = (upstream.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+      if (!ctype.startsWith('image/')) {
+        res.status(415).json({ error: 'Remote resource is not an image.' });
+        return;
+      }
+      const buf = Buffer.from(await upstream.arrayBuffer());
+      if (buf.byteLength > 8 * 1024 * 1024) {
+        res.status(413).json({ error: 'Image too large.' });
+        return;
+      }
+      res.setHeader('Content-Type', ctype);
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.status(200).send(buf);
+    } catch {
+      res.status(502).json({ error: 'Failed to load remote thumbnail.' });
+    }
+  });
+
   app.use('/api/youtube', createYouTubeApiRouter({ config, store, ytApi, encryptionKey }));
   app.use('/api', createApiRouter({ config, store, igApi, encryptionKey }));
 
