@@ -172,7 +172,9 @@ const state = {
   ytItems: [], // { id, title, thumb, kind: 'videos'|'shorts'|'lives' }
   ytFilter: 'all',
   selectedYtId: '',
-  sourceMode: 'none', // 'none' | 'upload' | 'youtube'
+  sourceMode: 'none', // 'none' | 'upload' | 'youtube' | 'ai'
+  aiConfigured: null, // null = unknown, true/false after /api/thumbnails/status
+  aiPromptDirty: false,
 
   frames: [], // { id, time, canvas, thumbUrl, score, scores:{sharpness,lighting,face,space}, faceBox, freeSide, cutout, hasCutout, cutoutQuality, enhancedCanvas }
   selectedFrameId: null,
@@ -2348,6 +2350,10 @@ function bindEvents() {
   $('tgTopicInput')?.addEventListener('input', (e) => {
     state.topic = e.target.value;
     state.autoHeadline = makeHeadlineFromTopic(state.topic);
+    const aiInp = $('tgAiPromptInput');
+    if (aiInp && !state.aiPromptDirty) {
+      aiInp.value = state.topic.trim();
+    }
     if (state.frames.length) {
       state.editor.headline = state.autoHeadline;
       const hl = $('tgHeadlineInput');
@@ -2355,6 +2361,12 @@ function bindEvents() {
       scheduleRender();
     }
   });
+
+  $('tgAiPromptInput')?.addEventListener('input', (e) => {
+    state.aiPromptDirty = Boolean(e.target.value.trim());
+  });
+
+  $('tgAiGenBtn')?.addEventListener('click', () => void generateAiScene());
 
   $('tgAnalyzeBtn')?.addEventListener('click', () => {
     if (!state.videoFile && !state.selectedYtId && !state.frames.length) {
@@ -2677,6 +2689,8 @@ async function processYouTubeVideo(item) {
     item.title.replace(/#/g, ' ').replace(/\|+/g, ' ').replace(/\s+/g, ' ').trim();
   const topicInput = $('tgTopicInput');
   if (topicInput) topicInput.value = cleanTitle;
+  const aiInp = $('tgAiPromptInput');
+  if (aiInp && !state.aiPromptDirty) aiInp.value = cleanTitle;
   state.topic = cleanTitle;
   state.autoHeadline = makeHeadlineFromTopic(cleanTitle);
   state.editor.headline = state.autoHeadline;
@@ -2810,6 +2824,152 @@ async function processYouTubeVideo(item) {
 }
 
 // ---------------------------------------------------------------------------
+// Custom Self-Hosted Thumbnail AI API (thumbnail-api/ via /api/thumbnails/*)
+// ---------------------------------------------------------------------------
+async function checkAiApiStatus() {
+  const badge = $('tgAiBadge');
+  const hint = $('tgAiSetupHint');
+  const btn = $('tgAiGenBtn');
+  try {
+    const res = await fetch('/api/thumbnails/status', { credentials: 'same-origin' });
+    if (!res.ok) throw new Error('status failed');
+    const data = await res.json();
+    state.aiConfigured = Boolean(data.configured);
+  } catch {
+    state.aiConfigured = false;
+  }
+  if (badge) {
+    if (state.aiConfigured) {
+      badge.textContent = 'My AI API connected';
+      badge.className = 'badge tg-badge-ok';
+    } else {
+      badge.textContent = 'API not connected yet';
+      badge.className = 'badge tg-badge-warn';
+    }
+  }
+  if (hint) hint.classList.toggle('hidden', Boolean(state.aiConfigured));
+  if (btn) btn.title = state.aiConfigured ? 'Generate brand-new AI thumbnail art' : 'Deploy thumbnail-api/ and set CUSTOM_IMAGE_API_URL in Vercel first';
+}
+
+function loadDataUrlImage(dataUrl) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('Could not decode generated AI image.'));
+    img.src = dataUrl;
+  });
+}
+
+async function generateAiScene() {
+  if (state.busy) return;
+  if (state.aiConfigured === null) await checkAiApiStatus();
+  if (!state.aiConfigured) {
+    const hint = $('tgAiSetupHint');
+    if (hint) {
+      hint.classList.remove('hidden');
+      hint.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    notify('Set CUSTOM_IMAGE_API_URL in Vercel to connect your thumbnail-api/ server.', 'bad');
+    return;
+  }
+
+  const promptInp = $('tgAiPromptInput');
+  const topicInp = $('tgTopicInput');
+  const prompt = (promptInp?.value || topicInp?.value || state.topic || '').trim();
+  if (prompt.length < 2) {
+    notify('Type a short thumbnail scene description (or pick a YouTube video first).', 'bad');
+    promptInp?.focus();
+    return;
+  }
+
+  state.busy = true;
+  const btn = $('tgAiGenBtn');
+  const lbl = $('tgAiGenLabel');
+  if (btn) btn.disabled = true;
+  if (lbl) lbl.textContent = 'Generating…';
+  setProgress(25, 'Calling your Thumbnail AI API to create brand-new artwork…', true);
+
+  try {
+    await ensureFontsLoaded();
+    const res = await fetch('/api/thumbnails/generate', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        prompt,
+        style: state.templateId,
+        format: state.format,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(typeof data.error === 'string' ? data.error : `AI API returned HTTP ${res.status}.`);
+    }
+    if (!data.imageDataUrl) {
+      throw new Error('Your Thumbnail AI API did not return an image.');
+    }
+
+    setProgress(78, 'Applying 3D typography & rendering 6 designs…', true);
+    const img = await loadDataUrlImage(data.imageDataUrl);
+    const c = document.createElement('canvas');
+    c.width = state.format === '9:16' ? 1080 : 1280;
+    c.height = state.format === '9:16' ? 1920 : 720;
+    const ctx = c.getContext('2d');
+    drawCover(ctx, img, 0, 0, c.width, c.height, 0.5, 0.5);
+
+    const tc = document.createElement('canvas');
+    tc.width = 240;
+    tc.height = Math.round((c.height / c.width) * 240);
+    tc.getContext('2d').drawImage(c, 0, 0, tc.width, tc.height);
+
+    const aiFrame = {
+      id: `ai-${Date.now()}`,
+      time: 0,
+      label: 'AI Scene',
+      canvas: c,
+      enhancedCanvas: c,
+      thumbUrl: tc.toDataURL('image/jpeg', 0.85),
+      score: 99,
+      scores: { sharpness: 99, lighting: 98, face: 95, space: 94 },
+      hasFace: false,
+      eyesOpen: true,
+      faceBox: null,
+      freeSide: 'left',
+      cutout: null,
+      cutoutBounds: null,
+      cutoutChecked: true, // Keep generated pro AI artwork full-bleed & intact
+      hasCutout: false,
+      cutoutQuality: 0,
+    };
+
+    state.sourceMode = 'ai';
+    state.frames = [aiFrame, ...state.frames.filter((f) => !f.id.startsWith('ai-')).slice(0, 5)];
+    state.selectedFrameId = aiFrame.id;
+    state.autoHeadline = makeHeadlineFromTopic(topicInp?.value || state.topic || prompt);
+    state.editor.headline = state.autoHeadline;
+
+    $('tgResultsSection')?.classList.remove('hidden');
+    $('tgEditorSection')?.classList.remove('hidden');
+
+    renderFrameStrip();
+    syncEditorControls();
+    renderMainCanvas();
+    renderTemplateGallery();
+
+    setProgress(100, 'Brand-new AI artwork generated across all 6 designs!', false);
+    notify('Generated pro AI thumbnail across all 6 designs!');
+  } catch (err) {
+    console.error(err);
+    setProgress(0, '', false);
+    notify(err.message || 'AI generation failed.', 'bad');
+  } finally {
+    state.busy = false;
+    if (btn) btn.disabled = false;
+    if (lbl) lbl.textContent = 'Generate AI Thumbnail';
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Public entry point called lazily by app.js when opening #view-thumbnails
 // ---------------------------------------------------------------------------
 export async function initThumbnailGenerator(ctx = {}) {
@@ -2823,6 +2983,8 @@ export async function initThumbnailGenerator(ctx = {}) {
     const c = $('tgMainCanvas');
     if (c) renderDesignToCanvas(c, null, state.templateId, state.editor, state.format);
   }
+  // Check whether self-hosted CUSTOM_IMAGE_API_URL is connected
+  void checkAiApiStatus();
   // Strict platform isolation: only load & show YouTube picker inside YouTube workspace
   void loadYtVideosForPicker(ctx, false);
   // Load fonts & models silently on this page only

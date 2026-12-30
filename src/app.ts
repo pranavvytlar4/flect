@@ -381,6 +381,13 @@ export function createApp(options: {
     }
   });
 
+  // Lightweight status check so the UI knows if CUSTOM_IMAGE_API_URL is connected (no secrets exposed)
+  app.get('/api/thumbnails/status', (_req: Request, res: Response) => {
+    res.json({
+      configured: Boolean(config.customImageApiUrl),
+    });
+  });
+
   // Custom self-hosted Thumbnail AI API bridge (forwards securely with server-side Bearer key)
   app.post('/api/thumbnails/generate', async (req: Request, res: Response) => {
     const cookies = parseCookies(req.headers.cookie);

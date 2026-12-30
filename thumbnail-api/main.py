@@ -68,22 +68,49 @@ def get_pipeline():
 
 def enhance_prompt(raw_prompt: str, style: str, is_vertical: bool) -> str:
     style_hints = {
+        "bold-creator": (
+            "dramatic cinematic orange rim lighting, dynamic hero subject positioned on one side, "
+            "clean open negative space on opposite side for title text, ultra high contrast, "
+            "glowing ember sparks, Hollywood color grading, hyper-detailed"
+        ),
+        "clean-minimal": (
+            "clean modern studio photography, soft diffused directional lighting, uncluttered "
+            "minimalist backdrop with generous negative space, crisp editorial framing, sharp focus"
+        ),
+        "tutorial": (
+            "sharp tech studio scene, electric cyan and deep navy rim lighting, crisp depth of field, "
+            "modern clean dark backdrop with room for title card, ultra clear subject separation"
+        ),
+        "before-after": (
+            "dramatic high-contrast transformation scene, vivid split lighting cool blue vs warm gold, "
+            "sharp focal subject in center, energetic glowing atmosphere, cinematic clarity"
+        ),
+        "podcast": (
+            "warm moody studio podcast lighting, subtle amber ring light glow behind subject, "
+            "shallow depth of field bokeh background, rich cinematic shadows, crisp portrait quality"
+        ),
+        "reaction": (
+            "explosive high-energy YouTube gaming reaction art, intense crimson and gold rim light, "
+            "dramatic dynamic angle, motion speed energy, sharp crisp foreground focus, vibrant colors"
+        ),
+        # Legacy preset aliases
         "bold-fire": "dramatic orange rim lighting, dark moody studio backdrop, ultra high contrast",
         "creator-pro": "clean cinematic lighting, vibrant color grading, shallow depth of field",
         "impact-center": "explosive dynamic energy, sharp centered subject, high impact lighting",
         "clean-split": "minimal modern dark gradient studio background, crisp subject separation",
     }
-    framing = "vertical 9:16 composition" if is_vertical else "widescreen 16:9 composition"
-    hint = style_hints.get(style, style_hints["bold-fire"])
+    framing = "vertical 9:16 portrait composition" if is_vertical else "widescreen 16:9 composition"
+    hint = style_hints.get(style, style_hints["bold-creator"])
     return (
         f"{raw_prompt.strip()}, {hint}, {framing}, "
-        "youtube thumbnail art, crisp sharp focus, vivid colors, no text, no watermarks, no letters"
+        "professional viral youtube thumbnail artwork, studio lighting, 8k detail, crisp sharp focus, "
+        "vivid saturated colors, no text, no letters, no words, no watermark, no logo"
     )
 
 
 class GenerateRequest(BaseModel):
     prompt: str = Field(..., min_length=2, max_length=600)
-    style: str = Field(default="bold-fire")
+    style: str = Field(default="bold-creator")
     width: int = Field(default=1024, ge=512, le=1280)
     height: int = Field(default=576, ge=512, le=1280)
     steps: Optional[int] = Field(default=None, ge=1, le=30)
@@ -117,14 +144,20 @@ def generate(req: GenerateRequest):
         generator = torch.Generator(device=device).manual_seed(int(req.seed))
 
     steps = req.steps or DEFAULT_STEPS
-    result = pipe(
-        prompt=prompt_used,
-        num_inference_steps=steps,
-        guidance_scale=0.0 if "turbo" in MODEL_ID.lower() else 7.0,
-        width=w,
-        height=h,
-        generator=generator,
-    )
+    is_turbo = "turbo" in MODEL_ID.lower()
+    pipe_kwargs = {
+        "prompt": prompt_used,
+        "num_inference_steps": steps,
+        "guidance_scale": 0.0 if is_turbo else 7.0,
+        "width": w,
+        "height": h,
+        "generator": generator,
+    }
+    if not is_turbo:
+        pipe_kwargs["negative_prompt"] = (
+            "text, letters, words, watermark, signature, blurry, low quality, deformed, distorted face, extra limbs, ui, hud"
+        )
+    result = pipe(**pipe_kwargs)
     image = result.images[0]
 
     # Resize to exact FLECT export target (1280x720 or 1080x1920)
