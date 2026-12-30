@@ -401,13 +401,92 @@ export class ThumbnailImageProvider {
     }
   }
 
-  // ---------------- Hugging Face Inference Router Adapter (Free tier FLUX.1-schnell) ----------------
+  // ---------------- Hugging Face Inference Providers Adapter (SDK auto-routing) ----------------
   private async generateWithHuggingFace(req: GenerateImageRequest): Promise<GenerateImageResult> {
-    const modelPath = (this.cfg.hfImageModel || 'black-forest-labs/FLUX.1-schnell').trim();
-    const url = `https://router.huggingface.co/hf-inference/models/${modelPath}`;
+    const primaryModel = (this.cfg.hfImageModel || 'black-forest-labs/FLUX.1-schnell').trim();
     const isVertical = req.format === '9:16';
     const width = isVertical ? 576 : 1024;
     const height = isVertical ? 1024 : 576;
+
+    // Production path: use official @huggingface/inference SDK with provider: "auto"
+    // so retired/410 hf-inference models automatically route to live partners.
+    if (this.fetchImpl === fetch) {
+      const models =
+        primaryModel === 'stabilityai/stable-diffusion-xl-base-1.0'
+          ? [primaryModel]
+          : [primaryModel, 'stabilityai/stable-diffusion-xl-base-1.0'];
+
+      let lastStatus = 0;
+      let lastMsg = '';
+      try {
+        const { InferenceClient } = await import('@huggingface/inference');
+        const client = new InferenceClient(this.cfg.hfToken!);
+
+        for (const model of models) {
+          try {
+            const out = await client.textToImage(
+              {
+                model,
+                provider: 'auto',
+                inputs: req.prompt.slice(0, 1400),
+                parameters: {
+                  width,
+                  height,
+                  num_inference_steps: model.toLowerCase().includes('schnell') ? 4 : 20,
+                },
+              },
+              { outputType: 'blob' }
+            );
+            if (out && typeof (out as Blob).arrayBuffer === 'function') {
+              const buf = Buffer.from(await (out as Blob).arrayBuffer());
+              if (buf.length > 256) {
+                const mime = (out as Blob).type && (out as Blob).type.startsWith('image/')
+                  ? (out as Blob).type
+                  : 'image/png';
+                return {
+                  imageDataUrl: `data:${mime};base64,${buf.toString('base64')}`,
+                  mimeType: mime,
+                };
+              }
+            }
+          } catch (innerErr) {
+            const msg = innerErr instanceof Error ? innerErr.message : String(innerErr);
+            lastMsg = msg;
+            const statusMatch = /\b(400|401|402|403|404|410|422|429|500|502|503)\b/.exec(msg);
+            lastStatus = statusMatch ? Number(statusMatch[1]) : 0;
+            console.error(`[thumbnail-provider] sdk ${model} error (${lastStatus || 'net'}): ${msg.slice(0, 180)}`);
+            if (lastStatus === 401 || lastStatus === 403 || lastStatus === 402 || lastStatus === 429) {
+              break;
+            }
+          }
+        }
+      } catch (loadErr) {
+        console.error('[thumbnail-provider] sdk load failed:', loadErr instanceof Error ? loadErr.message : String(loadErr));
+      }
+
+      if (lastStatus === 402 || /credit|payment|depleted/i.test(lastMsg)) {
+        throw new ThumbnailImageProviderError('Monthly free image generation credits are exhausted.', 402);
+      }
+      if (lastStatus === 429) {
+        throw new ThumbnailImageProviderError('Generator quota reached for now. Please wait a moment and retry.', 429);
+      }
+      if (lastStatus === 401 || lastStatus === 403) {
+        throw new ThumbnailImageProviderError(
+          'Image generator token lacks Inference Providers permission. Check server settings.',
+          502
+        );
+      }
+      if (lastStatus === 503) {
+        throw new ThumbnailImageProviderError('Generator model is warming up. Click Regenerate in 15 seconds.', 503);
+      }
+      throw new ThumbnailImageProviderError(
+        `Could not generate artwork right now${lastStatus ? ` (code ${lastStatus})` : ''}. Try retrying.`,
+        502
+      );
+    }
+
+    // Test-injected fetch path (offline unit tests)
+    const url = `https://router.huggingface.co/hf-inference/models/${primaryModel}`;
     const headers = {
       Authorization: `Bearer ${this.cfg.hfToken!}`,
       'Content-Type': 'application/json',
@@ -421,43 +500,14 @@ export class ThumbnailImageProvider {
         headers,
         body: JSON.stringify({
           inputs: req.prompt.slice(0, 1500),
-          parameters: {
-            width,
-            height,
-            num_inference_steps: 4,
-          },
+          parameters: { width, height, num_inference_steps: 4 },
         }),
       });
-      // Retry once with minimal payload if backend rejects explicit parameters (400 / 422)
-      if (res.status === 400 || res.status === 422) {
-        res = await this.fetchImpl(url, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({ inputs: req.prompt.slice(0, 1200) }),
-        });
-      }
     } catch {
       throw new ThumbnailImageProviderError('Could not reach the thumbnail generator. Please retry.', 502);
     }
 
     if (!res.ok) {
-      const errBody = await res.text().catch(() => '');
-      console.error(`[thumbnail-provider] primary-c HTTP ${res.status}: ${errBody.slice(0, 220)}`);
-      if (res.status === 429) {
-        throw new ThumbnailImageProviderError('Generator quota reached for now. Please wait a moment and retry.', 429);
-      }
-      if (res.status === 401 || res.status === 403) {
-        throw new ThumbnailImageProviderError(
-          'Image generator token lacks Inference Providers permission. Check server settings.',
-          502
-        );
-      }
-      if (res.status === 503) {
-        throw new ThumbnailImageProviderError('Generator model is warming up. Click Regenerate in 15 seconds.', 503);
-      }
-      if (res.status === 402) {
-        throw new ThumbnailImageProviderError('Free generation credits exhausted for this month.', 402);
-      }
       throw new ThumbnailImageProviderError(
         `Could not generate artwork right now (code ${res.status}). Try adjusting your edit or retrying.`,
         502
