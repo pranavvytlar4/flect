@@ -2,8 +2,9 @@
  * Swappable Server-Side AI Image & Frame Analysis Provider.
  *
  * Provider selection via env var `IMAGE_PROVIDER`:
- *   - `auto`        (default): uses Gemini/OpenAI for frame analysis; for images tries Gemini -> HF -> OpenAI -> custom
+ *   - `auto`        (default): uses Gemini/OpenAI for frame analysis; for images tries Gemini -> MuAPI -> HF -> OpenAI -> custom
  *   - `gemini`      : Google Gemini API (GEMINI_API_KEY, GEMINI_IMAGE_MODEL default gemini-2.5-flash-image)
+ *   - `muapi`       : MuAPI backend used by Anil-matcha/Open-Generative-AI (MUAPI_API_KEY, MUAPI_IMAGE_MODEL default flux-dev)
  *   - `huggingface` : Hugging Face Inference Router (HF_TOKEN, HF_IMAGE_MODEL default black-forest-labs/FLUX.1-schnell)
  *   - `openai`      : OpenAI Images & Vision (OPENAI_API_KEY, OPENAI_IMAGE_MODEL default gpt-image-1)
  *   - `custom`      : Self-hosted HTTP service (CUSTOM_IMAGE_API_URL, CUSTOM_IMAGE_API_KEY)
@@ -12,7 +13,7 @@
  * strictly server-side and are never serialized to frontend responses.
  */
 
-export type ProviderId = 'gemini' | 'huggingface' | 'openai' | 'custom' | 'none';
+export type ProviderId = 'gemini' | 'muapi' | 'huggingface' | 'openai' | 'custom' | 'none';
 
 export interface ReferenceImagePart {
   mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
@@ -47,6 +48,8 @@ export interface ProviderConfig {
   openaiTextModel?: string;
   hfToken?: string;
   hfImageModel?: string;
+  muapiApiKey?: string;
+  muapiImageModel?: string;
   customImageApiUrl?: string;
   customImageApiKey?: string;
 }
@@ -54,12 +57,14 @@ export interface ProviderConfig {
 export function resolveActiveProvider(cfg: ProviderConfig): ProviderId {
   const pref = (cfg.imageProvider || 'auto').trim().toLowerCase();
   if (pref === 'gemini') return cfg.geminiApiKey ? 'gemini' : 'none';
+  if (pref === 'muapi') return cfg.muapiApiKey ? 'muapi' : 'none';
   if (pref === 'huggingface' || pref === 'hf') return cfg.hfToken ? 'huggingface' : 'none';
   if (pref === 'openai') return cfg.openaiApiKey ? 'openai' : 'none';
   if (pref === 'custom') return cfg.customImageApiUrl ? 'custom' : 'none';
 
-  // auto priority (prefer Gemini when available, then free-tier Hugging Face, OpenAI, custom)
+  // auto priority
   if (cfg.geminiApiKey) return 'gemini';
+  if (cfg.muapiApiKey) return 'muapi';
   if (cfg.hfToken) return 'huggingface';
   if (cfg.openaiApiKey) return 'openai';
   if (cfg.customImageApiUrl) return 'custom';
@@ -144,6 +149,7 @@ export class ThumbnailImageProvider {
         503
       );
     }
+    if (provider === 'muapi') return this.generateWithMuApi(req);
     if (provider === 'huggingface') return this.generateWithHuggingFace(req);
     if (provider === 'openai') return this.generateWithOpenAI(req);
     if (provider === 'custom') return this.generateWithCustom(req);
@@ -153,6 +159,9 @@ export class ThumbnailImageProvider {
       return await this.generateWithGemini(req);
     } catch (err) {
       if (pref === 'auto' && err instanceof ThumbnailImageProviderError && err.statusCode === 429) {
+        if (this.cfg.muapiApiKey) {
+          return this.generateWithMuApi(req);
+        }
         if (this.cfg.hfToken) {
           return this.generateWithHuggingFace(req);
         }
@@ -288,6 +297,103 @@ export class ThumbnailImageProvider {
       'No artwork was returned for that scene description. Try a slightly different edit or click Regenerate.',
       502
     );
+  }
+
+  // ---------------- MuAPI Adapter (backend used by Anil-matcha/Open-Generative-AI, MIT) ----------------
+  private async generateWithMuApi(req: GenerateImageRequest): Promise<GenerateImageResult> {
+    const modelSlug = encodeURIComponent((this.cfg.muapiImageModel || 'flux-dev').trim());
+    const base = 'https://api.muapi.ai/api/v1';
+    const isVertical = req.format === '9:16';
+    const width = isVertical ? 720 : 1280;
+    const height = isVertical ? 1280 : 720;
+
+    let submitRes: Response;
+    try {
+      submitRes = await this.fetchImpl(`${base}/${modelSlug}`, {
+        method: 'POST',
+        headers: {
+          'x-api-key': this.cfg.muapiApiKey!,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          prompt: req.prompt.slice(0, 1500),
+          width,
+          height,
+        }),
+      });
+    } catch {
+      throw new ThumbnailImageProviderError('Could not reach the thumbnail generator. Please retry.', 502);
+    }
+
+    if (!submitRes.ok) {
+      if (submitRes.status === 429) {
+        throw new ThumbnailImageProviderError('Generator quota reached for now. Please retry shortly.', 429);
+      }
+      if (submitRes.status === 401 || submitRes.status === 403) {
+        throw new ThumbnailImageProviderError('Server image generation credentials are invalid.', 502);
+      }
+      throw new ThumbnailImageProviderError('Could not start image generation. Please retry.', 502);
+    }
+
+    const submitData = (await submitRes.json().catch(() => ({}))) as {
+      request_id?: string;
+      outputs?: string[];
+      output?: string;
+    };
+
+    let outputUrl =
+      (Array.isArray(submitData.outputs) && typeof submitData.outputs[0] === 'string' && submitData.outputs[0]) ||
+      (typeof submitData.output === 'string' ? submitData.output : '');
+
+    // Async submit-then-poll loop (bounded for Vercel serverless timeout safety)
+    if (!outputUrl && submitData.request_id) {
+      const reqId = encodeURIComponent(submitData.request_id);
+      const maxPolls = 18;
+      for (let i = 0; i < maxPolls; i++) {
+        await new Promise((r) => setTimeout(r, 1500));
+        let pollRes: Response;
+        try {
+          pollRes = await this.fetchImpl(`${base}/predictions/${reqId}/result`, {
+            headers: { 'x-api-key': this.cfg.muapiApiKey! },
+          });
+        } catch {
+          continue;
+        }
+        if (!pollRes.ok) continue;
+        const pollData = (await pollRes.json().catch(() => ({}))) as {
+          status?: string;
+          outputs?: string[];
+          output?: string;
+        };
+        const st = (pollData.status || '').toLowerCase();
+        if (st === 'completed' || st === 'succeeded') {
+          outputUrl =
+            (Array.isArray(pollData.outputs) && typeof pollData.outputs[0] === 'string' && pollData.outputs[0]) ||
+            (typeof pollData.output === 'string' ? pollData.output : '');
+          break;
+        }
+        if (st === 'failed' || st === 'cancelled') {
+          throw new ThumbnailImageProviderError('Image generation failed on the backend. Try regenerating.', 502);
+        }
+      }
+    }
+
+    if (!outputUrl || !/^https?:\/\//i.test(outputUrl)) {
+      throw new ThumbnailImageProviderError('Image generation timed out. Please click Regenerate.', 504);
+    }
+
+    // Download generated asset server-side into a safe data URL (avoids CORS issues on canvas export)
+    try {
+      const imgRes = await this.fetchImpl(outputUrl);
+      if (!imgRes.ok) throw new Error('download failed');
+      const ct = (imgRes.headers.get('content-type') || 'image/png').split(';')[0].trim();
+      const mime = ct.startsWith('image/') ? ct : 'image/png';
+      const buf = Buffer.from(await imgRes.arrayBuffer());
+      if (buf.length < 256) throw new Error('empty image');
+      return { imageDataUrl: `data:${mime};base64,${buf.toString('base64')}`, mimeType: mime };
+    } catch {
+      throw new ThumbnailImageProviderError('Could not retrieve generated artwork. Please retry.', 502);
+    }
   }
 
   // ---------------- Hugging Face Inference Router Adapter (Free tier FLUX.1-schnell) ----------------

@@ -1764,4 +1764,59 @@ describe('multi-tenant OAuth, webhooks, and admin API integration', () => {
       await store.close();
     }
   });
+
+  it('supports MuAPI (Open-Generative-AI backend) submit-and-poll with zero frontend leaks', async () => {
+    let submitted = false;
+    let polled = false;
+    const fakeFetch: typeof fetch = async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === 'https://api.muapi.ai/api/v1/flux-dev') {
+        submitted = true;
+        return new Response(JSON.stringify({ request_id: 'req_123', status: 'processing' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url === 'https://api.muapi.ai/api/v1/predictions/req_123/result') {
+        polled = true;
+        return new Response(
+          JSON.stringify({ status: 'completed', outputs: ['https://cdn.muapi.ai/out/thumb.png'] }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url === 'https://cdn.muapi.ai/out/thumb.png') {
+        return new Response(Buffer.alloc(400, 0x88), { status: 200, headers: { 'Content-Type': 'image/png' } });
+      }
+      return new Response('not found', { status: 404 });
+    };
+
+    const config = makeTestConfig({
+      imageProvider: 'muapi',
+      muapiApiKey: 'mu_secret_test',
+      muapiImageModel: 'flux-dev',
+    });
+    const { app, store } = createApp({ config, fetchImpl: fakeFetch });
+    await store.init();
+    const server = app.listen(0);
+    await new Promise<void>((resolve) => server.once('listening', resolve));
+    try {
+      const addr = server.address() as AddressInfo;
+      const res = await fetch(`http://127.0.0.1:${addr.port}/api/thumbnails/generate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': config.adminApiKey },
+        body: JSON.stringify({ prompt: 'gta neon night chase', format: '16:9' }),
+      });
+      assert.equal(res.status, 200);
+      assert.equal(submitted, true);
+      assert.equal(polled, true);
+      const raw = await res.text();
+      assert.equal(raw.toLowerCase().includes('muapi'), false);
+      assert.equal(raw.includes('mu_secret_test'), false);
+      const data = JSON.parse(raw) as { imageDataUrl: string };
+      assert.ok(data.imageDataUrl.startsWith('data:image/png;base64,'));
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await store.close();
+    }
+  });
 });

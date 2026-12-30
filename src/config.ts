@@ -28,6 +28,8 @@ export interface AppConfig {
   openaiTextModel?: string;
   hfToken?: string;
   hfImageModel?: string;
+  muapiApiKey?: string;
+  muapiImageModel?: string;
   thumbnailDailyLimit?: number;
   thumbnailBurstLimit?: number;
   databaseUrl: string;
@@ -85,6 +87,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     openaiTextModel: (env.OPENAI_TEXT_MODEL || 'gpt-4o-mini').trim(),
     hfToken: (env.HF_TOKEN || '').trim(),
     hfImageModel: (env.HF_IMAGE_MODEL || 'black-forest-labs/FLUX.1-schnell').trim(),
+    muapiApiKey: (env.MUAPI_API_KEY || '').trim(),
+    muapiImageModel: (env.MUAPI_IMAGE_MODEL || 'flux-dev').trim(),
     thumbnailDailyLimit: Math.max(1, Number.parseInt(env.THUMBNAIL_DAILY_LIMIT || '20', 10) || 20),
     thumbnailBurstLimit: Math.max(1, Number.parseInt(env.THUMBNAIL_BURST_LIMIT || '5', 10) || 5),
     databaseUrl: env.DATABASE_URL || env.POSTGRES_URL || env.POSTGRES_URL_NON_POOLING || '',

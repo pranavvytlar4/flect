@@ -405,6 +405,8 @@ export function createApp(options: {
       openaiTextModel: config.openaiTextModel,
       hfToken: config.hfToken,
       hfImageModel: config.hfImageModel,
+      muapiApiKey: config.muapiApiKey,
+      muapiImageModel: config.muapiImageModel,
       customImageApiUrl: config.customImageApiUrl,
       customImageApiKey: config.customImageApiKey,
     },
