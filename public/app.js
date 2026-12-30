@@ -4408,6 +4408,7 @@ document.getElementById('clearAllYtLogsBtn')?.addEventListener('click', async ()
 const thState = {
   format: '16:9',
   preset: 'bold-fire',
+  fx: 'glow-orbs',
   accent: '#ff6a00',
   headline: '*PRO* VIDEO TITLE\nGOES HERE',
   badge: 'NEW',
@@ -4419,7 +4420,73 @@ const thState = {
   imgUrl: '',
   selectedId: '',
   items: [],
+  variantIdx: 0,
 };
+
+const TH_POWER_WORDS = new Set([
+  'free', 'best', 'pro', 'live', 'new', 'top', 'insane', 'secret', 'epic', 'crazy',
+  'how', 'why', 'win', 'op', 'vip', 'max', 'fast', 'easy', 'ultimate', 'viral',
+  'guide', 'tips', 'hack', 'boost', 'clutch', 'ranked', 'setup', 'build', 'review',
+  'gameplay', 'montage', 'update', 'vs', 'challenge', 'full', 'real', 'first',
+]);
+
+function thExtractVibrantColor(img) {
+  try {
+    const c = document.createElement('canvas');
+    c.width = 48;
+    c.height = 48;
+    const g = c.getContext('2d');
+    if (!g) return null;
+    g.drawImage(img, 0, 0, 48, 48);
+    const data = g.getImageData(0, 0, 48, 48).data;
+    let bestHex = null;
+    let bestScore = -1;
+    for (let i = 0; i < data.length; i += 16) {
+      const r = data[i];
+      const gr = data[i + 1];
+      const b = data[i + 2];
+      const mx = Math.max(r, gr, b);
+      const mn = Math.min(r, gr, b);
+      const sat = mx === 0 ? 0 : (mx - mn) / mx;
+      const lum = (0.299 * r + 0.587 * gr + 0.114 * b) / 255;
+      if (lum < 0.28 || lum > 0.88) continue;
+      const score = sat * 1.6 + (1 - Math.abs(lum - 0.58));
+      if (score > bestScore && sat > 0.42) {
+        bestScore = score;
+        bestHex = `#${r.toString(16).padStart(2, '0')}${gr.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
+      }
+    }
+    return bestHex;
+  } catch {
+    return null;
+  }
+}
+
+function thAnalyzeVideo(rawTitle) {
+  const s = String(rawTitle || '').toLowerCase();
+  if (/live|stream|broadcast/.test(s)) {
+    return { badge: 'LIVE NOW', subtext: 'Join the stream', accent: '#ef4444', preset: 'bold-fire', fx: 'glow-orbs' };
+  }
+  if (/gaming|game|free\s*fire|ff|bgmi|pubg|valorant|minecraft|gta|clutch|rank|gameplay|headshot|montage|ff/.test(s)) {
+    return { badge: 'PRO GAMING', subtext: 'Watch till the end', accent: '#ff6a00', preset: 'bold-fire', fx: 'speed-rays' };
+  }
+  if (/tutorial|how\s+to|guide|setup|settings|step/.test(s)) {
+    return { badge: 'FULL GUIDE', subtext: 'Step-by-step breakdown', accent: '#22d3ee', preset: 'clean-split', fx: 'tech-grid' };
+  }
+  if (/top\s*\d|best|tips|tricks|secret|hack/.test(s)) {
+    return { badge: 'TOP TIPS', subtext: 'Save this for later', accent: '#facc15', preset: 'impact-center', fx: 'speed-rays' };
+  }
+  if (/review|unbox|test|laptop|asus|phone|pc|build/.test(s)) {
+    return { badge: 'HONEST REVIEW', subtext: 'Worth it in 2026?', accent: '#22d3ee', preset: 'creator-pro', fx: 'tech-grid' };
+  }
+  if (/vs|versus|battle|challenge/.test(s)) {
+    return { badge: 'CHALLENGE', subtext: 'Who wins this?', accent: '#a855f7', preset: 'impact-center', fx: 'glow-orbs' };
+  }
+  if (/loyalty|dog|pet|love|story|life|vlog|friend/.test(s)) {
+    return { badge: 'MUST WATCH', subtext: 'Pure emotion', accent: '#ff6a00', preset: 'creator-pro', fx: 'glow-orbs' };
+  }
+  return { badge: 'NEW', subtext: 'Watch now', accent: '#ff6a00', preset: 'bold-fire', fx: 'glow-orbs' };
+}
 
 function thSuggestHeadline(rawTitle) {
   const cleaned = String(rawTitle || '')
@@ -4428,13 +4495,67 @@ function thSuggestHeadline(rawTitle) {
     .replace(/\s+/g, ' ')
     .trim();
   if (!cleaned) return '*NEW* VIDEO\nWATCH NOW';
-  const words = cleaned.split(' ').slice(0, 6);
-  if (words.length === 0) return '*NEW* VIDEO';
-  words[0] = `*${words[0].toUpperCase()}*`;
-  const upper = words.map((w, i) => (i === 0 ? w : w.toUpperCase()));
+  const rawWords = cleaned.split(' ').filter((w) => w.length > 0).slice(0, 6);
+  if (rawWords.length === 0) return '*NEW* VIDEO';
+  let hiIdx = rawWords.findIndex((w) => TH_POWER_WORDS.has(w.toLowerCase()));
+  if (hiIdx < 0) hiIdx = rawWords.length > 1 ? 1 : 0;
+  const upper = rawWords.map((w, i) =>
+    i === hiIdx ? `*${w.toUpperCase()}*` : w.toUpperCase()
+  );
   if (upper.length <= 3) return upper.join(' ');
   const mid = Math.ceil(upper.length / 2);
   return `${upper.slice(0, mid).join(' ')}\n${upper.slice(mid).join(' ')}`;
+}
+
+function thSyncUiFromState() {
+  const hl = document.getElementById('thHeadlineInput');
+  const bd = document.getElementById('thBadgeInput');
+  const sb = document.getElementById('thSubtextInput');
+  const zs = document.getElementById('thZoomSlider');
+  const ds = document.getElementById('thDarkenSlider');
+  const ss = document.getElementById('thSizeSlider');
+  if (hl) hl.value = thState.headline;
+  if (bd) bd.value = thState.badge;
+  if (sb) sb.value = thState.subtext;
+  if (zs) zs.value = String(Math.round(thState.zoom * 100));
+  if (ds) ds.value = String(Math.round(thState.darken * 100));
+  if (ss) ss.value = String(Math.round(thState.textScale * 100));
+  document.querySelectorAll('#thPresetGrid [data-th-preset]').forEach((b) => b.classList.toggle('active', b.dataset.thPreset === thState.preset));
+  document.querySelectorAll('#thFxGrid [data-th-fx]').forEach((b) => b.classList.toggle('active', b.dataset.thFx === thState.fx));
+  document.querySelectorAll('#thSwatches [data-th-color]').forEach((b) => b.classList.toggle('active', b.dataset.thColor.toLowerCase() === thState.accent.toLowerCase()));
+}
+
+function thAutoGenerate(cycle = false) {
+  const picked = thState.items.find((x) => x.id === thState.selectedId) || null;
+  const title = picked ? picked.title : thState.headline;
+  const analysis = thAnalyzeVideo(title);
+  const presets = ['bold-fire', 'creator-pro', 'impact-center', 'clean-split'];
+  const fxs = ['glow-orbs', 'speed-rays', 'tech-grid', 'clean'];
+  const colors = ['#ff6a00', '#facc15', '#ef4444', '#22d3ee', '#22c55e', '#a855f7'];
+  const extracted = thState.img ? thExtractVibrantColor(thState.img) : null;
+
+  if (cycle) {
+    thState.variantIdx = (thState.variantIdx + 1) % 6;
+    thState.preset = presets[thState.variantIdx % presets.length];
+    thState.fx = fxs[(thState.variantIdx + 1) % fxs.length];
+    thState.accent = thState.variantIdx === 2 && extracted ? extracted : colors[(thState.variantIdx * 2) % colors.length];
+    thState.zoom = 1.06 + (thState.variantIdx % 3) * 0.1;
+    thState.darken = 0.34 + (thState.variantIdx % 3) * 0.08;
+    thState.textScale = 0.96 + (thState.variantIdx % 2) * 0.1;
+  } else {
+    thState.variantIdx = 0;
+    thState.preset = analysis.preset;
+    thState.fx = analysis.fx;
+    thState.accent = extracted && analysis.badge === 'NEW' ? extracted : analysis.accent;
+    thState.headline = thSuggestHeadline(title);
+    thState.badge = analysis.badge;
+    thState.subtext = analysis.subtext;
+    thState.zoom = 1.1;
+    thState.darken = 0.38;
+    thState.textScale = 1.04;
+  }
+  thSyncUiFromState();
+  renderThumbnailCanvas();
 }
 
 function thLoadImageUrl(url) {
@@ -4631,6 +4752,54 @@ function renderThumbnailCanvas() {
     }
   }
 
+  // 3b. Built-in FX / Lighting Engine (100% custom, zero external APIs)
+  if (thState.fx === 'glow-orbs') {
+    const o1 = ctx.createRadialGradient(W * 0.14, H * 0.16, 10, W * 0.14, H * 0.16, Math.max(W, H) * 0.42);
+    o1.addColorStop(0, `${thState.accent}52`);
+    o1.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = o1;
+    ctx.fillRect(0, 0, W, H);
+    const o2 = ctx.createRadialGradient(W * 0.88, H * 0.84, 10, W * 0.88, H * 0.84, Math.max(W, H) * 0.38);
+    o2.addColorStop(0, `${thState.accent}44`);
+    o2.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = o2;
+    ctx.fillRect(0, 0, W, H);
+  } else if (thState.fx === 'speed-rays') {
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.5);
+    const rays = 18;
+    const len = Math.max(W, H) * 1.1;
+    for (let i = 0; i < rays; i += 1) {
+      const a0 = (i / rays) * Math.PI * 2;
+      const a1 = a0 + Math.PI / (rays * 2.6);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, len, a0, a1);
+      ctx.closePath();
+      ctx.fillStyle = i % 2 === 0 ? `${thState.accent}1f` : 'rgba(255,255,255,0.06)';
+      ctx.fill();
+    }
+    ctx.restore();
+  } else if (thState.fx === 'tech-grid') {
+    ctx.save();
+    ctx.strokeStyle = `${thState.accent}24`;
+    ctx.lineWidth = 2;
+    const step = isVert ? 72 : 64;
+    for (let x = 0; x < W; x += step) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, H);
+      ctx.stroke();
+    }
+    for (let y = 0; y < H; y += step) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(W, y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   // 4. Text styling
   const padX = isVert ? 74 : 72;
   const maxTextW = preset === 'clean-split' && !isVert ? W * 0.44 : W - padX * 2;
@@ -4735,6 +4904,7 @@ function renderThumbnailMediaGrid() {
       const note = document.getElementById('thSourceNote');
       if (note) note.textContent = `Based on: ${picked.title.slice(0, 72)}`;
       renderThumbnailMediaGrid();
+      thAutoGenerate(false);
       thLoadImageUrl(picked.thumb);
     });
   });
@@ -4803,6 +4973,20 @@ async function loadThumbnailStudio(force = false) {
   }
 }
 
+document.getElementById('thAutoGenBtn')?.addEventListener('click', () => {
+  thAutoGenerate(false);
+  toast('Auto-generated thumbnail design!');
+});
+document.getElementById('thShuffleBtn')?.addEventListener('click', () => {
+  thAutoGenerate(true);
+});
+document.querySelectorAll('#thFxGrid [data-th-fx]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    thState.fx = btn.dataset.thFx || 'glow-orbs';
+    document.querySelectorAll('#thFxGrid [data-th-fx]').forEach((b) => b.classList.toggle('active', b === btn));
+    renderThumbnailCanvas();
+  });
+});
 document.getElementById('thRefreshMediaBtn')?.addEventListener('click', () => void loadThumbnailStudio(true));
 document.querySelectorAll('#thFormatTabs [data-th-format]').forEach((btn) => {
   btn.addEventListener('click', () => {
