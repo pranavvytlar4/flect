@@ -403,6 +403,8 @@ export function createApp(options: {
       openaiApiKey: config.openaiApiKey,
       openaiImageModel: config.openaiImageModel,
       openaiTextModel: config.openaiTextModel,
+      hfToken: config.hfToken,
+      hfImageModel: config.hfImageModel,
       customImageApiUrl: config.customImageApiUrl,
       customImageApiKey: config.customImageApiKey,
     },

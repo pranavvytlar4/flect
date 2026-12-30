@@ -2,16 +2,17 @@
  * Swappable Server-Side AI Image & Frame Analysis Provider.
  *
  * Provider selection via env var `IMAGE_PROVIDER`:
- *   - `auto`   (default): uses first configured provider (gemini -> openai -> custom)
- *   - `gemini`: Google Gemini API (GEMINI_API_KEY, GEMINI_IMAGE_MODEL default gemini-2.5-flash-image, GEMINI_TEXT_MODEL default gemini-2.5-flash)
- *   - `openai`: OpenAI Images & Vision (OPENAI_API_KEY, OPENAI_IMAGE_MODEL default gpt-image-1, OPENAI_TEXT_MODEL default gpt-4o-mini)
- *   - `custom`: Self-hosted HTTP service (CUSTOM_IMAGE_API_URL, CUSTOM_IMAGE_API_KEY)
+ *   - `auto`        (default): uses Gemini/OpenAI for frame analysis; for images tries Gemini -> HF -> OpenAI -> custom
+ *   - `gemini`      : Google Gemini API (GEMINI_API_KEY, GEMINI_IMAGE_MODEL default gemini-2.5-flash-image)
+ *   - `huggingface` : Hugging Face Inference Router (HF_TOKEN, HF_IMAGE_MODEL default black-forest-labs/FLUX.1-schnell)
+ *   - `openai`      : OpenAI Images & Vision (OPENAI_API_KEY, OPENAI_IMAGE_MODEL default gpt-image-1)
+ *   - `custom`      : Self-hosted HTTP service (CUSTOM_IMAGE_API_URL, CUSTOM_IMAGE_API_KEY)
  *
  * Security rule: Provider names, API keys, model IDs, and raw upstream errors stay
  * strictly server-side and are never serialized to frontend responses.
  */
 
-export type ProviderId = 'gemini' | 'openai' | 'custom' | 'none';
+export type ProviderId = 'gemini' | 'huggingface' | 'openai' | 'custom' | 'none';
 
 export interface ReferenceImagePart {
   mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
@@ -44,6 +45,8 @@ export interface ProviderConfig {
   openaiApiKey?: string;
   openaiImageModel?: string;
   openaiTextModel?: string;
+  hfToken?: string;
+  hfImageModel?: string;
   customImageApiUrl?: string;
   customImageApiKey?: string;
 }
@@ -51,11 +54,13 @@ export interface ProviderConfig {
 export function resolveActiveProvider(cfg: ProviderConfig): ProviderId {
   const pref = (cfg.imageProvider || 'auto').trim().toLowerCase();
   if (pref === 'gemini') return cfg.geminiApiKey ? 'gemini' : 'none';
+  if (pref === 'huggingface' || pref === 'hf') return cfg.hfToken ? 'huggingface' : 'none';
   if (pref === 'openai') return cfg.openaiApiKey ? 'openai' : 'none';
   if (pref === 'custom') return cfg.customImageApiUrl ? 'custom' : 'none';
 
-  // auto priority
+  // auto priority (prefer Gemini when available, then free-tier Hugging Face, OpenAI, custom)
   if (cfg.geminiApiKey) return 'gemini';
+  if (cfg.hfToken) return 'huggingface';
   if (cfg.openaiApiKey) return 'openai';
   if (cfg.customImageApiUrl) return 'custom';
   return 'none';
@@ -111,14 +116,15 @@ export class ThumbnailImageProvider {
 
   /**
    * Multimodal JSON analysis of 3–5 reference video frames + title.
-   * Returns raw parsed JSON or null if unavailable / failed.
+   * Uses Gemini Vision (works on free tier!) or OpenAI Vision whenever a key exists,
+   * even when image generation is routed to Hugging Face FLUX.1-schnell!
    */
   async analyzeJson(req: AnalyzeJsonRequest): Promise<Record<string, unknown> | null> {
-    const provider = this.activeId;
-    if (provider === 'gemini' && this.cfg.geminiApiKey) {
-      return this.analyzeWithGemini(req);
+    if (this.cfg.geminiApiKey) {
+      const g = await this.analyzeWithGemini(req);
+      if (g) return g;
     }
-    if (provider === 'openai' && this.cfg.openaiApiKey) {
+    if (this.cfg.openaiApiKey) {
       return this.analyzeWithOpenAI(req);
     }
     return null;
@@ -126,18 +132,39 @@ export class ThumbnailImageProvider {
 
   /**
    * Generates a brand-new cinematic thumbnail image guided by 3–5 reference frames.
+   * In `auto` mode, if Gemini returns 429 (free-tier quota 0), automatically falls back
+   * to Hugging Face (`HF_TOKEN`) when configured!
    */
   async generateImage(req: GenerateImageRequest): Promise<GenerateImageResult> {
     const provider = this.activeId;
+    const pref = (this.cfg.imageProvider || 'auto').trim().toLowerCase();
     if (provider === 'none') {
       throw new ThumbnailImageProviderError(
         'Thumbnail generation service is not configured on the server yet. Please contact the admin.',
         503
       );
     }
-    if (provider === 'gemini') return this.generateWithGemini(req);
+    if (provider === 'huggingface') return this.generateWithHuggingFace(req);
     if (provider === 'openai') return this.generateWithOpenAI(req);
-    return this.generateWithCustom(req);
+    if (provider === 'custom') return this.generateWithCustom(req);
+
+    // provider === 'gemini'
+    try {
+      return await this.generateWithGemini(req);
+    } catch (err) {
+      if (pref === 'auto' && err instanceof ThumbnailImageProviderError && err.statusCode === 429) {
+        if (this.cfg.hfToken) {
+          return this.generateWithHuggingFace(req);
+        }
+        if (this.cfg.openaiApiKey) {
+          return this.generateWithOpenAI(req);
+        }
+        if (this.cfg.customImageApiUrl) {
+          return this.generateWithCustom(req);
+        }
+      }
+      throw err;
+    }
   }
 
   // ---------------- Gemini Adapter ----------------
@@ -232,7 +259,10 @@ export class ThumbnailImageProvider {
 
     if (!res.ok) {
       if (res.status === 429) {
-        throw new ThumbnailImageProviderError('Generator is temporarily busy (rate limit). Wait a moment and retry.', 429);
+        throw new ThumbnailImageProviderError(
+          'Image generation quota is currently unavailable (0 free-tier quota or rate limit). Try again later or contact the admin.',
+          429
+        );
       }
       if (res.status === 401 || res.status === 403) {
         throw new ThumbnailImageProviderError('Server image generation credentials are invalid or restricted.', 502);
@@ -258,6 +288,68 @@ export class ThumbnailImageProvider {
       'No artwork was returned for that scene description. Try a slightly different edit or click Regenerate.',
       502
     );
+  }
+
+  // ---------------- Hugging Face Inference Router Adapter (Free tier FLUX.1-schnell) ----------------
+  private async generateWithHuggingFace(req: GenerateImageRequest): Promise<GenerateImageResult> {
+    const modelPath = (this.cfg.hfImageModel || 'black-forest-labs/FLUX.1-schnell').trim();
+    const url = `https://router.huggingface.co/hf-inference/models/${modelPath}`;
+    const isVertical = req.format === '9:16';
+    const width = isVertical ? 720 : 1280;
+    const height = isVertical ? 1280 : 720;
+
+    let res: Response;
+    try {
+      res = await this.fetchImpl(url, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${this.cfg.hfToken!}`,
+          'Content-Type': 'application/json',
+          Accept: 'image/jpeg',
+        },
+        body: JSON.stringify({
+          inputs: req.prompt.slice(0, 1500),
+          parameters: {
+            width,
+            height,
+            num_inference_steps: 4,
+          },
+        }),
+      });
+    } catch {
+      throw new ThumbnailImageProviderError('Could not reach the thumbnail generator. Please retry.', 502);
+    }
+
+    if (!res.ok) {
+      if (res.status === 429) {
+        throw new ThumbnailImageProviderError('Generator quota reached for now. Please wait a moment and retry.', 429);
+      }
+      if (res.status === 401 || res.status === 403) {
+        throw new ThumbnailImageProviderError(
+          'Image generator token lacks Inference Providers permission. Check server settings.',
+          502
+        );
+      }
+      if (res.status === 503) {
+        throw new ThumbnailImageProviderError('Generator model is warming up. Click Regenerate in 15 seconds.', 503);
+      }
+      throw new ThumbnailImageProviderError('Could not generate artwork right now. Try adjusting your edit or retrying.', 502);
+    }
+
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    if (ct.startsWith('image/')) {
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (buf.length < 256) {
+        throw new ThumbnailImageProviderError('Generator returned an empty image. Try again.', 502);
+      }
+      const mime = ct.split(';')[0].trim() || 'image/jpeg';
+      return {
+        imageDataUrl: `data:${mime};base64,${buf.toString('base64')}`,
+        mimeType: mime,
+      };
+    }
+
+    throw new ThumbnailImageProviderError('Generator did not return valid image data. Please retry.', 502);
   }
 
   // ---------------- OpenAI Adapter (swappable alternative) ----------------

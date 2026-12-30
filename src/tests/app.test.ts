@@ -1721,4 +1721,47 @@ describe('multi-tenant OAuth, webhooks, and admin API integration', () => {
       await store.close();
     }
   });
+
+  it('automatically falls back from Gemini 429 to Hugging Face FLUX.1-schnell without leaking provider names', async () => {
+    let hitHf = false;
+    const fakeFetch: typeof fetch = async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('gemini-2.5-flash-image:generateContent')) {
+        return new Response(JSON.stringify({ error: { message: 'quota 0' } }), { status: 429 });
+      }
+      if (url.includes('router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell')) {
+        hitHf = true;
+        const fakeJpg = Buffer.alloc(400, 0xaa);
+        return new Response(fakeJpg, { status: 200, headers: { 'Content-Type': 'image/jpeg' } });
+      }
+      return new Response('not found', { status: 404 });
+    };
+
+    const config = makeTestConfig({
+      geminiApiKey: 'test-gem',
+      hfToken: 'hf_test_secret',
+    });
+    const { app, store } = createApp({ config, fetchImpl: fakeFetch });
+    await store.init();
+    const server = app.listen(0);
+    await new Promise<void>((resolve) => server.once('listening', resolve));
+    try {
+      const addr = server.address() as AddressInfo;
+      const res = await fetch(`http://127.0.0.1:${addr.port}/api/thumbnails/generate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': config.adminApiKey },
+        body: JSON.stringify({ prompt: 'hero rooftop chase', format: '16:9' }),
+      });
+      assert.equal(res.status, 200);
+      assert.equal(hitHf, true);
+      const raw = await res.text();
+      assert.equal(raw.toLowerCase().includes('huggingface'), false);
+      assert.equal(raw.includes('hf_test_secret'), false);
+      const data = JSON.parse(raw) as { imageDataUrl: string };
+      assert.ok(data.imageDataUrl.startsWith('data:image/jpeg;base64,'));
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await store.close();
+    }
+  });
 });
