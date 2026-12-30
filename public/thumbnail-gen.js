@@ -2261,10 +2261,11 @@ function renderYtPickerGrid() {
     btn.type = 'button';
     btn.className = `tg-yt-card${state.selectedYtId === item.id ? ' active' : ''}`;
     const tag = item.kind === 'shorts' ? 'Short' : item.kind === 'lives' ? 'Live' : 'Video';
+    const tagCls = item.kind === 'shorts' ? ' is-short' : item.kind === 'lives' ? ' is-live' : '';
     btn.innerHTML = `
       <div class="tg-yt-thumb">
         <img src="${item.thumb}" alt="" loading="lazy" />
-        <span class="tg-yt-tag${item.kind === 'shorts' ? ' is-short' : ''}">${tag}</span>
+        <span class="tg-yt-tag${tagCls}">${tag}</span>
       </div>
       <div class="tg-yt-title"></div>
     `;
@@ -2309,6 +2310,7 @@ async function loadYtVideosForPicker(ctx = {}, force = false) {
   }
 
   let cached = !force ? ctx.ytVideosCache?.[ch.id] || state.ytVideosCache[ch.id] : null;
+  if (cached && cached.grouped) cached = cached.grouped;
   if (!cached) {
     try {
       const res = await fetch(`/api/youtube/channels/${encodeURIComponent(ch.id)}/videos?limit=24`, {
@@ -2316,10 +2318,11 @@ async function loadYtVideosForPicker(ctx = {}, force = false) {
       });
       if (res.ok) {
         const data = await res.json();
+        const grp = data.grouped || {};
         cached = {
-          videos: data.videos || [],
-          shorts: data.shorts || [],
-          lives: data.lives || [],
+          videos: Array.isArray(grp.videos) ? grp.videos : data.videos || [],
+          shorts: Array.isArray(grp.shorts) ? grp.shorts : data.shorts || [],
+          lives: Array.isArray(grp.lives) ? grp.lives : data.lives || [],
         };
         state.ytVideosCache[ch.id] = cached;
         if (ctx.ytVideosCache) ctx.ytVideosCache[ch.id] = cached;

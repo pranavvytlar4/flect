@@ -517,7 +517,7 @@ function switchView(view) {
   if (view === 'thumbnails') {
     void (async () => {
       try {
-        const mod = await import('/thumbnail-gen.js?v=2');
+        const mod = await import('/thumbnail-gen.js?v=3');
         if (typeof mod.initThumbnailGenerator === 'function') {
           await mod.initThumbnailGenerator({
             platform: state.platform,
