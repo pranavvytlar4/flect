@@ -1499,13 +1499,17 @@ function renderDesignToCanvas(canvas, frame, templateId, opts, format) {
   const textScale = clamp(Number(opts.textScale ?? 100) / 100, 0.6, 1.4);
   const focal = getFocalPoint(frame);
 
-  // Resolve text side (respect face position so headline never covers the face!)
+  // Resolve text side (respect face position when present, otherwise give each of the 6 templates its own distinct composition!)
   let textSide = opts.position || tpl.defaults.position;
   if (textSide === 'auto') {
-    if (templateId === 'before-after') {
+    if (templateId === 'before-after' || templateId === 'clean-minimal') {
       textSide = 'center';
     } else if (frame.hasFace && frame.faceBox) {
       textSide = frame.faceBox.cx > 0.5 ? 'left' : 'right';
+    } else if (templateId === 'bold-creator' || templateId === 'podcast') {
+      textSide = 'left';
+    } else if (templateId === 'tutorial' || templateId === 'reaction') {
+      textSide = 'right';
     } else {
       textSide = frame.freeSide || 'left';
     }
@@ -1612,8 +1616,16 @@ function renderDesignToCanvas(canvas, frame, templateId, opts, format) {
         : 'contrast(1.24) saturate(1.38) brightness(1.02)';
     ctx.filter = `${grade}${bgBlur > 0 ? ` blur(${bgBlur}px)` : ''}`;
     const overscan = bgBlur * 1.4;
-    // Slight focal zoom on non-cutout gameplay shots crops out distracting HUD edges!
-    const zoomAmt = useCutout ? 1.02 : 1.13;
+    // Larger focal zoom on non-cutout gameplay shots crops out distracting HUD/chat edges!
+    const zoomAmt = useCutout
+      ? 1.02
+      : templateId === 'reaction'
+      ? 1.24
+      : templateId === 'bold-creator'
+      ? 1.18
+      : templateId === 'podcast'
+      ? 1.15
+      : 1.14;
     drawCoverZoom(ctx, src, -overscan, -overscan, W + overscan * 2, H + overscan * 2, focal.x, focal.y, zoomAmt);
     ctx.restore();
 
@@ -1739,6 +1751,13 @@ function renderDesignToCanvas(canvas, frame, templateId, opts, format) {
       hg.addColorStop(1, 'rgba(4,4,8,0)');
       ctx.fillStyle = hg;
       ctx.fillRect(0, 0, W, H);
+    } else {
+      const bg = ctx.createLinearGradient(0, H * 0.42, 0, H);
+      bg.addColorStop(0, 'rgba(4,4,8,0)');
+      bg.addColorStop(0.62, 'rgba(4,4,8,0.58)');
+      bg.addColorStop(1, 'rgba(4,4,8,0.92)');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
     }
 
     // Glowing diagonal slash separating text side from focal action (Bold Creator)
@@ -1834,8 +1853,8 @@ function renderDesignToCanvas(canvas, frame, templateId, opts, format) {
     if (textSide === 'center' || templateId === 'before-after') {
       boxX = padX + 24;
       boxW = W - (padX + 24) * 2;
-      boxY = templateId === 'before-after' ? H - 275 : H * 0.24;
-      boxH = templateId === 'before-after' ? 215 : 370;
+      boxY = templateId === 'before-after' ? H - 275 : templateId === 'clean-minimal' ? H - 265 : H * 0.24;
+      boxH = templateId === 'before-after' || templateId === 'clean-minimal' ? 215 : 370;
       align = 'center';
     } else {
       boxW = Math.round(W * (useCutout ? 0.5 : 0.54));
@@ -2405,16 +2424,32 @@ function bindEvents() {
   $('tgAiGenBtn')?.addEventListener('click', () => void generateAiScene());
 
   $('tgAnalyzeBtn')?.addEventListener('click', () => {
-    if (!state.videoFile && !state.selectedYtId && !state.frames.length) {
-      $('tgVideoInput')?.click();
-      return;
-    }
-    state.autoHeadline = makeHeadlineFromTopic($('tgTopicInput')?.value || state.topic);
-    state.editor.headline = state.autoHeadline;
-    syncEditorControls();
-    renderMainCanvas();
-    renderTemplateGallery();
-    notify('Updated all 6 designs!');
+    void (async () => {
+      if (!state.videoFile && !state.selectedYtId && !state.frames.length) {
+        const typed = ($('tgTopicInput')?.value || '').trim();
+        if (typed.length >= 2) {
+          if (state.aiConfigured === null) await checkAiApiStatus();
+          if (state.aiConfigured) {
+            await generateAiScene();
+            return;
+          }
+        }
+        $('tgVideoInput')?.click();
+        return;
+      }
+      state.autoHeadline = makeHeadlineFromTopic($('tgTopicInput')?.value || state.topic);
+      state.editor.headline = state.autoHeadline;
+      // When server-side AI is configured, automatically generate fresh artwork instead of reusing raw frame!
+      if (state.aiConfigured === null) await checkAiApiStatus();
+      if (state.aiConfigured && state.sourceMode !== 'ai') {
+        await generateAiScene();
+        return;
+      }
+      syncEditorControls();
+      renderMainCanvas();
+      renderTemplateGallery();
+      notify('Updated all 6 designs!');
+    })();
   });
 
   // YouTube video picker tabs & refresh
