@@ -173,6 +173,7 @@ const state = {
   ytFilter: 'all',
   selectedYtId: '',
   sourceMode: 'none', // 'none' | 'upload' | 'youtube' | 'ai'
+  activeSrcTab: '',
   aiConfigured: null, // null = unknown, true/false after /api/thumbnails/status
   aiPromptDirty: false,
 
@@ -482,13 +483,13 @@ async function ensureModelsLoaded() {
     state.modelsLoaded = true;
     if (statusEl) {
       if (state.modelsAvailable.face && state.modelsAvailable.seg) {
-        statusEl.textContent = 'AI ready (on-device)';
+        statusEl.textContent = 'AI Ready';
         statusEl.className = 'badge tg-badge-ok';
       } else if (state.modelsAvailable.face || state.modelsAvailable.seg) {
-        statusEl.textContent = 'AI partial (fallback enabled)';
+        statusEl.textContent = 'AI Partial';
         statusEl.className = 'badge tg-badge-warn';
       } else {
-        statusEl.textContent = 'Basic CV mode';
+        statusEl.textContent = 'CV Mode';
         statusEl.className = 'badge tg-badge-warn';
       }
     }
@@ -2317,7 +2318,42 @@ async function exportThumbnail(preferredMime = 'image/jpeg') {
 // ---------------------------------------------------------------------------
 // Bind DOM events once on first visit to Thumbnails page
 // ---------------------------------------------------------------------------
+function setSourceTab(tab) {
+  const isYt = state.platform === 'youtube';
+  const next = tab === 'youtube' && !isYt ? 'upload' : tab;
+  state.activeSrcTab = next;
+  const ytBtn = $('tgSrcTabYt');
+  if (ytBtn) ytBtn.classList.toggle('hidden', !isYt);
+  document.querySelectorAll('#tgSourceTabs [data-tg-src]').forEach((b) => {
+    b.classList.toggle('active', b.getAttribute('data-tg-src') === next);
+  });
+  document.querySelectorAll('[data-tg-panel]').forEach((p) => {
+    p.classList.toggle('hidden', p.getAttribute('data-tg-panel') !== next);
+  });
+}
+
+function setInspectorTab(tab) {
+  document.querySelectorAll('#tgInspectorTabs [data-tg-ed-tab]').forEach((b) => {
+    b.classList.toggle('active', b.getAttribute('data-tg-ed-tab') === tab);
+  });
+  document.querySelectorAll('[data-tg-ed-panel]').forEach((p) => {
+    p.classList.toggle('hidden', p.getAttribute('data-tg-ed-panel') !== tab);
+  });
+}
+
 function bindEvents() {
+  document.querySelectorAll('#tgSourceTabs [data-tg-src]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setSourceTab(btn.getAttribute('data-tg-src') || 'upload');
+    });
+  });
+
+  document.querySelectorAll('#tgInspectorTabs [data-tg-ed-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setInspectorTab(btn.getAttribute('data-tg-ed-tab') || 'text');
+    });
+  });
+
   const drop = $('tgDropzone');
   const fileInput = $('tgVideoInput');
 
@@ -2596,11 +2632,14 @@ function renderYtPickerGrid() {
 }
 
 async function loadYtVideosForPicker(ctx = {}, force = false) {
-  const picker = $('tgYtPicker');
   const grid = $('tgYtGrid');
   const isYt = (ctx.platform || state.platform) === 'youtube';
-  if (picker) picker.classList.toggle('hidden', !isYt);
-  if (!isYt) return;
+  const ytBtn = $('tgSrcTabYt');
+  if (ytBtn) ytBtn.classList.toggle('hidden', !isYt);
+  if (!isYt) {
+    setSourceTab(state.activeSrcTab === 'ai' ? 'ai' : 'upload');
+    return;
+  }
 
   if (grid && (!state.ytItems.length || force)) {
     grid.innerHTML = `<div class="muted" style="grid-column:1 / -1;font-size:0.78rem;padding:10px;">Loading your YouTube videos&hellip;</div>`;
@@ -2985,7 +3024,16 @@ export async function initThumbnailGenerator(ctx = {}) {
   }
   // Check whether self-hosted CUSTOM_IMAGE_API_URL is connected
   void checkAiApiStatus();
-  // Strict platform isolation: only load & show YouTube picker inside YouTube workspace
+  // Strict platform isolation: only show My YouTube tab inside YouTube workspace
+  setSourceTab(
+    state.platform === 'youtube'
+      ? state.activeSrcTab && state.activeSrcTab !== ''
+        ? state.activeSrcTab
+        : 'youtube'
+      : state.activeSrcTab === 'ai'
+      ? 'ai'
+      : 'upload'
+  );
   void loadYtVideosForPicker(ctx, false);
   // Load fonts & models silently on this page only
   void ensureFontsLoaded();
