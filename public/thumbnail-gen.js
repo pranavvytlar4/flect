@@ -339,7 +339,12 @@ function makeFrameSignature(canvas) {
   c.width = 16;
   c.height = 9;
   const ctx = c.getContext('2d', { willReadFrequently: true });
-  ctx.drawImage(canvas, 0, 0, 16, 9);
+  // Compare center 82% so 4:3 letterboxed YouTube duplicates (sddefault/hqdefault) match 16:9 scenes
+  const sx = canvas.width * 0.09;
+  const sy = canvas.height * 0.14;
+  const sw = canvas.width * 0.82;
+  const sh = canvas.height * 0.72;
+  ctx.drawImage(canvas, sx, sy, sw, sh, 0, 0, 16, 9);
   const { data } = ctx.getImageData(0, 0, 16, 9);
   const vec = new Uint8Array(16 * 9 * 3);
   for (let i = 0, p = 0; i < data.length; i += 4) {
@@ -729,7 +734,7 @@ async function loadFramesFromYouTube(item) {
       const sc = scoreActionFrame(c);
       const sig = makeFrameSignature(c);
       // Skip visually identical YouTube cover duplicates (e.g. sddefault/hqdefault matching Scene 2)
-      if (candidates.some((ex) => signatureDistance(ex.sig, sig) < 12)) {
+      if (candidates.some((ex) => signatureDistance(ex.sig, sig) < 22)) {
         continue;
       }
       const isRaw = u.key !== 'sddefault' && u.key !== 'hqdefault';
