@@ -45,103 +45,103 @@ const TEMPLATE_DEFS = [
   {
     id: 'bold-creator',
     name: 'Bold Creator',
-    shortDesc: 'Dramatic rim glow & punchy headline',
+    shortDesc: 'Cinema grade, 3D type & ember glow',
     defaults: {
       font: 'Anton',
       textColor: '#ffffff',
       accentColor: '#ff6a00',
-      bgTint: '#0e0a08',
-      blur: 14,
-      darken: 44,
-      glow: 68,
-      badge: 'NEW',
+      bgTint: '#0b0806',
+      blur: 10,
+      darken: 26,
+      glow: 78,
+      badge: 'MUST WATCH',
       position: 'auto',
-      textScale: 100,
+      textScale: 108,
     },
   },
   {
     id: 'clean-minimal',
     name: 'Clean Minimal',
-    shortDesc: 'Studio backdrop & crisp editorial type',
+    shortDesc: 'Editorial studio look & sharp type',
     defaults: {
       font: 'Space Grotesk',
-      textColor: '#111114',
-      accentColor: '#ea580c',
-      bgTint: '#f4f2ee',
-      blur: 24,
-      darken: 12,
-      glow: 18,
+      textColor: '#ffffff',
+      accentColor: '#ff6a00',
+      bgTint: '#111216',
+      blur: 16,
+      darken: 22,
+      glow: 26,
       badge: '',
       position: 'auto',
-      textScale: 94,
+      textScale: 96,
     },
   },
   {
     id: 'tutorial',
     name: 'Tutorial',
-    shortDesc: 'Grid backdrop, guide tag & boxed copy',
+    shortDesc: 'Electric grade, grid & pro guide card',
     defaults: {
       font: 'Montserrat',
       textColor: '#ffffff',
       accentColor: '#22d3ee',
-      bgTint: '#091522',
-      blur: 16,
-      darken: 48,
-      glow: 52,
-      badge: 'HOW TO',
+      bgTint: '#061320',
+      blur: 12,
+      darken: 30,
+      glow: 64,
+      badge: 'PRO GUIDE',
       position: 'auto',
-      textScale: 92,
+      textScale: 96,
     },
   },
   {
     id: 'before-after',
     name: 'Before/After',
-    shortDesc: 'Split contrast frame & bold labels',
+    shortDesc: 'Diagonal split contrast & glowing VS',
     defaults: {
       font: 'Oswald',
       textColor: '#ffffff',
       accentColor: '#facc15',
-      bgTint: '#111115',
-      blur: 8,
-      darken: 28,
-      glow: 46,
+      bgTint: '#0e0e12',
+      blur: 4,
+      darken: 20,
+      glow: 62,
       badge: 'BEFORE / AFTER',
       position: 'center',
-      textScale: 96,
+      textScale: 102,
     },
   },
   {
     id: 'podcast',
     name: 'Podcast',
-    shortDesc: 'Warm studio ring light & stacked title',
+    shortDesc: 'Warm amber ring light & clean frame',
     defaults: {
       font: 'Plus Jakarta Sans',
       textColor: '#fff9f2',
       accentColor: '#ff8c2e',
-      bgTint: '#1d120c',
-      blur: 22,
-      darken: 52,
-      glow: 58,
+      bgTint: '#1a1008',
+      blur: 18,
+      darken: 38,
+      glow: 66,
       badge: 'EPISODE',
       position: 'auto',
-      textScale: 94,
+      textScale: 98,
     },
   },
   {
     id: 'reaction',
     name: 'Reaction',
-    shortDesc: 'Sunburst rays, heavy stroke & energy',
+    shortDesc: 'High-energy rays, sparks & tilted 3D',
     defaults: {
       font: 'Anton',
       textColor: '#ffffff',
       accentColor: '#ef4444',
-      bgTint: '#1c0a0d',
-      blur: 10,
-      darken: 36,
-      glow: 86,
-      badge: 'NO WAY',
+      bgTint: '#180608',
+      blur: 8,
+      darken: 22,
+      glow: 92,
+      badge: 'NO WAY!',
       position: 'auto',
-      textScale: 106,
+      textScale: 112,
     },
   },
 ];
@@ -164,7 +164,7 @@ const state = {
   videoWidth: 0,
   videoHeight: 0,
   topic: '',
-  autoHeadline: 'YOUR *BIG* STORY',
+  autoHeadline: 'WATCH *THIS* NOW',
 
   platform: 'youtube',
   ytChannels: [],
@@ -182,18 +182,18 @@ const state = {
   templateId: 'bold-creator',
 
   editor: {
-    headline: 'YOUR *BIG* STORY',
-    badge: 'NEW',
+    headline: 'WATCH *THIS* NOW',
+    badge: 'MUST WATCH',
     subtext: '',
     font: 'Anton',
     textColor: '#ffffff',
     accentColor: '#ff6a00',
-    bgTint: '#0e0a08',
+    bgTint: '#0b0806',
     position: 'auto', // auto | left | right | center
-    textScale: 100,
-    blur: 14,
-    darken: 44,
-    glow: 68,
+    textScale: 108,
+    blur: 10,
+    darken: 26,
+    glow: 78,
     showLogo: true,
     useCutout: true,
   },
@@ -309,22 +309,31 @@ function loadLogoImage() {
 // Headline generator: crisp 2–5 words with one *highlighted* word
 // ---------------------------------------------------------------------------
 function makeHeadlineFromTopic(raw) {
-  const cleaned = String(raw || '')
+  const withoutPipes = String(raw || '').replace(/\|+/g, ' ');
+  const noHashes = withoutPipes.replace(/#[\w]+/g, ' ');
+  let cleaned = noHashes
     .replace(/[^\p{L}\p{N}\s'&!-]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  if (!cleaned) return 'YOUR *BIG* STORY';
+  // Fallback to hashtag words (without #) if main title was mostly hashtags
+  if (cleaned.split(' ').filter(Boolean).length < 2) {
+    cleaned = withoutPipes
+      .replace(/#/g, ' ')
+      .replace(/[^\p{L}\p{N}\s'&!-]/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+  if (!cleaned) return 'WATCH *THIS* NOW';
 
   const words = cleaned.split(' ').filter(Boolean);
-  // Keep meaningful words if long
   let picked = words;
-  if (words.length > 5) {
+  if (words.length > 4) {
     const important = words.filter((w, idx) => idx === 0 || !STOP_WORDS.has(w.toLowerCase()));
-    picked = (important.length >= 2 ? important : words).slice(0, 5);
+    picked = (important.length >= 2 ? important : words).slice(0, 4);
   } else {
-    picked = words.slice(0, 5);
+    picked = words.slice(0, 4);
   }
-  if (picked.length === 1) picked.push('GUIDE');
+  if (picked.length === 1) picked.push('MOMENT');
 
   // Choose 1 word to highlight (power word, number, or punchiest long word)
   let bestIdx = 0;
@@ -336,7 +345,7 @@ function makeHeadlineFromTopic(raw) {
     if (/\d/.test(low)) sc += 45;
     if (!STOP_WORDS.has(low)) sc += 15;
     sc += Math.min(low.length, 8);
-    if (i === 0 && picked.length > 2) sc += 8;
+    if (i === 1 && picked.length >= 2) sc += 6;
     if (sc > bestScore) {
       bestScore = sc;
       bestIdx = i;
@@ -1232,6 +1241,222 @@ function drawSubjectWithRim(ctx, cutout, x, y, drawW, drawH, accent, glowAmt, ou
   ctx.restore();
 }
 
+function shiftHex(hex, amount) {
+  const { r, g, b } = hexToRgb(hex);
+  const f = (c) => clamp(Math.round(amount >= 0 ? c + (255 - c) * amount : c * (1 + amount)), 0, 255);
+  return `rgb(${f(r)},${f(g)},${f(b)})`;
+}
+
+/**
+ * Finds the highest-energy visual focal point inside the center 76% of a frame
+ * (avoiding HUD corners/minimaps on gameplay shots).
+ */
+function getFocalPoint(frame) {
+  if (frame.faceBox) {
+    return { x: frame.faceBox.cx, y: clamp(frame.faceBox.cy - 0.04, 0.22, 0.65) };
+  }
+  if (frame.focalPoint) return frame.focalPoint;
+  try {
+    const src = frame.canvas;
+    const w = 80;
+    const h = Math.max(45, Math.round((src.height / Math.max(1, src.width)) * w));
+    const tmp = document.createElement('canvas');
+    tmp.width = w;
+    tmp.height = h;
+    const ctx = tmp.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(src, 0, 0, w, h);
+    const { data } = ctx.getImageData(0, 0, w, h);
+    let sx = 0;
+    let sy = 0;
+    let wt = 0;
+    for (let y = Math.floor(h * 0.14); y < Math.floor(h * 0.84); y++) {
+      for (let x = Math.floor(w * 0.12); x < Math.floor(w * 0.88); x++) {
+        const i = (y * w + x) * 4;
+        const r = data[i];
+        const g = data[i + 1];
+        const b = data[i + 2];
+        const maxC = Math.max(r, g, b);
+        const minC = Math.min(r, g, b);
+        const sat = maxC - minC;
+        const r2 = data[i + 4];
+        const g2 = data[i + 5];
+        const b2 = data[i + 6];
+        const edge = Math.abs(r - r2) + Math.abs(g - g2) + Math.abs(b - b2);
+        const e = edge * 0.65 + sat * 0.45;
+        if (e > 52) {
+          sx += (x / w) * e;
+          sy += (y / h) * e;
+          wt += e;
+        }
+      }
+    }
+    const fp = wt > 0 ? { x: clamp(sx / wt, 0.25, 0.75), y: clamp(sy / wt, 0.24, 0.68) } : { x: 0.5, y: 0.44 };
+    frame.focalPoint = fp;
+    return fp;
+  } catch {
+    return { x: 0.5, y: 0.44 };
+  }
+}
+
+function drawCoverZoom(ctx, img, dx, dy, dw, dh, alignX = 0.5, alignY = 0.5, zoom = 1) {
+  const iw = img.width;
+  const ih = img.height;
+  if (!iw || !ih) return;
+  const scale = Math.max(dw / iw, dh / ih) * Math.max(1, zoom);
+  const sw = dw / scale;
+  const sh = dh / scale;
+  const sx = clamp((iw - sw) * alignX, 0, Math.max(0, iw - sw));
+  const sy = clamp((ih - sh) * alignY, 0, Math.max(0, ih - sh));
+  ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+}
+
+function drawCinemaVignette(ctx, W, H, strength = 0.55) {
+  const cx = W * 0.5;
+  const cy = H * 0.48;
+  const r = Math.hypot(W, H) * 0.62;
+  const vg = ctx.createRadialGradient(cx, cy, r * 0.32, cx, cy, r);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(0.72, `rgba(0,0,0,${(strength * 0.36).toFixed(3)})`);
+  vg.addColorStop(1, `rgba(0,0,0,${clamp(strength, 0, 0.9).toFixed(3)})`);
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, W, H);
+}
+
+function drawEnergySparks(ctx, W, H, accent, count = 22, seed = 7) {
+  ctx.save();
+  let s = seed >>> 0;
+  const rand = () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+  for (let i = 0; i < count; i++) {
+    const px = rand() * W;
+    const py = rand() * H;
+    const size = 2 + rand() * 7.5;
+    const alpha = 0.25 + rand() * 0.65;
+    const isHot = i % 3 === 0;
+    const g = ctx.createRadialGradient(px, py, 0, px, py, size * 2.4);
+    g.addColorStop(0, isHot ? `rgba(255,255,255,${alpha.toFixed(2)})` : rgba(accent, alpha));
+    g.addColorStop(0.45, rgba(accent, alpha * 0.72));
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(px, py, size * 2.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawHalftoneCorner(ctx, x, y, w, h, color, alpha = 0.22, step = 18) {
+  ctx.save();
+  ctx.fillStyle = rgba(color, alpha);
+  for (let yy = 0; yy < h; yy += step) {
+    for (let xx = 0; xx < w; xx += step) {
+      const dist = Math.hypot(xx / w, yy / h);
+      const r = Math.max(0, (1 - dist * 1.12) * (step * 0.26));
+      if (r < 0.8) continue;
+      ctx.beginPath();
+      ctx.arc(x + xx, y + yy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+function drawProBadge(ctx, label, x, y, w, h, accent, templateId, isVertical) {
+  ctx.save();
+  // Hard crisp drop shadow
+  ctx.shadowColor = 'rgba(0,0,0,0.65)';
+  ctx.shadowBlur = 16;
+  ctx.shadowOffsetY = 6;
+
+  const grad = ctx.createLinearGradient(x, y, x, y + h);
+  if (templateId === 'clean-minimal') {
+    grad.addColorStop(0, accent);
+    grad.addColorStop(1, shiftHex(accent, -0.22));
+  } else {
+    grad.addColorStop(0, shiftHex(accent, 0.26));
+    grad.addColorStop(1, shiftHex(accent, -0.18));
+  }
+  ctx.fillStyle = grad;
+  roundRectPath(ctx, x, y, w, h, templateId === 'tutorial' ? 8 : 999);
+  ctx.fill();
+
+  // Subtle top glossy sheen
+  ctx.shadowColor = 'transparent';
+  ctx.fillStyle = 'rgba(255,255,255,0.22)';
+  roundRectPath(ctx, x + 3, y + 2, w - 6, h * 0.42, templateId === 'tutorial' ? 6 : 999);
+  ctx.fill();
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+  ctx.lineWidth = 1.5;
+  roundRectPath(ctx, x, y, w, h, templateId === 'tutorial' ? 8 : 999);
+  ctx.stroke();
+
+  ctx.fillStyle = isColorDark(accent) ? '#ffffff' : '#0a0a0d';
+  ctx.font = `900 ${isVertical ? 28 : 22}px "Montserrat", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label.toUpperCase(), x + w / 2, y + h / 2 + 1);
+  ctx.restore();
+}
+
+function drawProHeadlineWord(ctx, word, lx, ly, size, fillTop, fillBot, accent, isHi, templateId) {
+  const isClean = templateId === 'clean-minimal';
+  if (isClean) {
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.45)';
+    ctx.shadowBlur = 14;
+    ctx.shadowOffsetY = 4;
+    ctx.fillStyle = isHi ? accent : fillTop;
+    ctx.fillText(word, lx, ly);
+    ctx.restore();
+    return;
+  }
+
+  const extrudeDepth = templateId === 'reaction' ? 9 : templateId === 'bold-creator' ? 7 : 5;
+  const strokeW = Math.max(8, Math.round(size * (templateId === 'reaction' ? 0.17 : 0.145)));
+
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.miterLimit = 2;
+
+  // 1. Deep soft bloom / shadow separating word from bright action
+  ctx.shadowColor = isHi ? rgba(accent, 0.72) : 'rgba(0,0,0,0.88)';
+  ctx.shadowBlur = isHi ? 34 : 24;
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = 10;
+  ctx.lineWidth = strokeW;
+  ctx.strokeStyle = 'rgba(0,0,0,0.96)';
+  ctx.strokeText(word, lx, ly);
+  ctx.shadowColor = 'transparent';
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetY = 0;
+
+  // 2. Physical 3D extrusion stack (angled down-right)
+  const extColor = isHi ? shiftHex(accent, -0.55) : '#09090d';
+  for (let d = extrudeDepth; d >= 1; d--) {
+    ctx.lineWidth = strokeW * 0.72;
+    ctx.strokeStyle = '#040407';
+    ctx.strokeText(word, lx + d * 1.15, ly + d * 1.45);
+    ctx.fillStyle = extColor;
+    ctx.fillText(word, lx + d * 1.15, ly + d * 1.45);
+  }
+
+  // 3. Thick black outer contour
+  ctx.lineWidth = strokeW;
+  ctx.strokeStyle = '#050508';
+  ctx.strokeText(word, lx, ly);
+
+  // 4. Glossy vertical gradient face
+  const grad = ctx.createLinearGradient(lx, ly, lx, ly + size * 0.96);
+  grad.addColorStop(0, fillTop);
+  grad.addColorStop(1, fillBot);
+  ctx.fillStyle = grad;
+  ctx.fillText(word, lx, ly);
+  ctx.restore();
+}
+
 /**
  * Renders any of the 6 templates onto `canvas` at exact native dimensions:
  * - YouTube 16:9  -> 1280 x 720
@@ -1253,7 +1478,7 @@ function renderDesignToCanvas(canvas, frame, templateId, opts, format) {
     ctx.fillStyle = 'rgba(255,255,255,0.45)';
     ctx.font = '700 32px "Plus Jakarta Sans", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('Upload a video to generate 6 thumbnails', W / 2, H / 2);
+    ctx.fillText('Upload a video or pick a YouTube video to generate 6 thumbnails', W / 2, H / 2);
     return;
   }
 
@@ -1269,6 +1494,7 @@ function renderDesignToCanvas(canvas, frame, templateId, opts, format) {
   const glowAmt = clamp(Number(opts.glow ?? tpl.defaults.glow), 0, 100);
   const fDef = fontDef(opts.font || tpl.defaults.font);
   const textScale = clamp(Number(opts.textScale ?? 100) / 100, 0.6, 1.4);
+  const focal = getFocalPoint(frame);
 
   // Resolve text side (respect face position so headline never covers the face!)
   let textSide = opts.position || tpl.defaults.position;
@@ -1283,125 +1509,168 @@ function renderDesignToCanvas(canvas, frame, templateId, opts, format) {
   }
   const subjectSide = textSide === 'left' ? 'right' : 'left';
 
-  // ---------------- 1. BACKGROUND LAYER ----------------
+  // ---------------- 1. CINEMA COLOR-GRADED BACKGROUND ----------------
   if (templateId === 'before-after') {
-    // Dramatic split comparison background (cool desaturated BEFORE vs vivid AFTER)
+    // Diagonal angled split: desaturated moody BEFORE vs vivid golden sharp AFTER
+    const slant = isVertical ? 90 : 120;
+    const xTop = W * 0.5 + slant * 0.5;
+    const xBot = W * 0.5 - slant * 0.5;
+
     ctx.save();
     ctx.beginPath();
-    ctx.rect(0, 0, W * 0.5, H);
+    ctx.moveTo(0, 0);
+    ctx.lineTo(xTop, 0);
+    ctx.lineTo(xBot, H);
+    ctx.lineTo(0, H);
+    ctx.closePath();
     ctx.clip();
-    ctx.filter = `saturate(0.18) contrast(0.95) brightness(0.86)${blurPx > 2 ? ` blur(${Math.round(blurPx * 0.35)}px)` : ''}`;
-    drawCover(ctx, src, 0, 0, W, H, 0.5, 0.35);
+    ctx.filter = `saturate(0.12) contrast(1.08) brightness(0.78)${useCutout && blurPx > 2 ? ` blur(${Math.round(blurPx * 0.5)}px)` : ''}`;
+    drawCoverZoom(ctx, src, 0, 0, W, H, focal.x, focal.y, useCutout ? 1.04 : 1.12);
+    ctx.fillStyle = 'rgba(20,38,68,0.22)';
+    ctx.fillRect(0, 0, W, H);
     ctx.restore();
 
     ctx.save();
     ctx.beginPath();
-    ctx.rect(W * 0.5, 0, W * 0.5, H);
+    ctx.moveTo(xTop, 0);
+    ctx.lineTo(W, 0);
+    ctx.lineTo(W, H);
+    ctx.lineTo(xBot, H);
+    ctx.closePath();
     ctx.clip();
-    ctx.filter = `saturate(1.25) contrast(1.12) brightness(1.04)${blurPx > 2 ? ` blur(${Math.round(blurPx * 0.25)}px)` : ''}`;
-    drawCover(ctx, src, 0, 0, W, H, 0.5, 0.35);
+    ctx.filter = `saturate(1.42) contrast(1.24) brightness(1.06)${useCutout && blurPx > 2 ? ` blur(${Math.round(blurPx * 0.35)}px)` : ''}`;
+    drawCoverZoom(ctx, src, 0, 0, W, H, focal.x, focal.y, useCutout ? 1.04 : 1.12);
+    ctx.fillStyle = rgba(accent, 0.08);
+    ctx.fillRect(0, 0, W, H);
     ctx.restore();
 
-    // Subtle dark gradient at top/bottom for crisp text readability
-    const baGrad = ctx.createLinearGradient(0, isVertical ? 0 : H * 0.35, 0, H);
-    baGrad.addColorStop(0, rgba(bgTint, isVertical ? darkenAmt + 0.32 : 0.12));
-    baGrad.addColorStop(0.5, rgba(bgTint, 0.15));
-    baGrad.addColorStop(1, rgba(bgTint, Math.min(0.88, darkenAmt + 0.42)));
+    drawCinemaVignette(ctx, W, H, 0.54);
+
+    // Subtle bottom readability gradient
+    const baGrad = ctx.createLinearGradient(0, H * 0.52, 0, H);
+    baGrad.addColorStop(0, 'rgba(0,0,0,0)');
+    baGrad.addColorStop(1, 'rgba(0,0,0,0.82)');
     ctx.fillStyle = baGrad;
     ctx.fillRect(0, 0, W, H);
 
-    // Crisp vertical divider line
+    // Glowing diagonal laser divider line
     ctx.save();
     ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = isVertical ? 7 : 6;
-    ctx.shadowColor = rgba(accent, 0.9);
-    ctx.shadowBlur = 18;
+    ctx.lineWidth = isVertical ? 9 : 8;
+    ctx.shadowColor = accent;
+    ctx.shadowBlur = 28;
     ctx.beginPath();
-    ctx.moveTo(W * 0.5, 0);
-    ctx.lineTo(W * 0.5, H);
+    ctx.moveTo(xTop, 0);
+    ctx.lineTo(xBot, H);
     ctx.stroke();
     ctx.restore();
 
-    // BEFORE / AFTER pills
-    const pillY = isVertical ? 220 : 40;
-    const pillH = isVertical ? 54 : 46;
-    const pillW = isVertical ? 190 : 158;
-    const drawBaPill = (label, px, bg, fg) => {
-      ctx.save();
-      ctx.fillStyle = bg;
-      roundRectPath(ctx, px, pillY, pillW, pillH, 10);
-      ctx.fill();
-      ctx.fillStyle = fg;
-      ctx.font = `900 ${isVertical ? 26 : 22}px "Montserrat", sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(label, px + pillW / 2, pillY + pillH / 2 + 1);
-      ctx.restore();
-    };
-    drawBaPill('BEFORE', W * 0.25 - pillW / 2, 'rgba(15,15,20,0.88)', '#e5e7eb');
-    drawBaPill('AFTER', W * 0.75 - pillW / 2, accent, isColorDark(accent) ? '#ffffff' : '#0b0b0e');
-  } else {
-    // Full-bleed blurred/recolored/darkened backdrop (keeps full frame sharp when no cutout!)
+    // Glowing VS badge right on the divider line
+    const vsR = isVertical ? 46 : 38;
+    const vsX = W * 0.5;
+    const vsY = isVertical ? H * 0.52 : H * 0.44;
     ctx.save();
-    const bgBlur = useCutout ? blurPx : Math.max(0, Math.round(blurPx * 0.12));
-    ctx.filter = bgBlur > 0 ? `blur(${bgBlur}px)` : 'none';
-    const overscan = bgBlur * 1.4;
-    drawCover(
-      ctx,
-      src,
-      -overscan,
-      -overscan,
-      W + overscan * 2,
-      H + overscan * 2,
-      frame.faceBox ? frame.faceBox.cx : 0.5,
-      frame.faceBox ? clamp(frame.faceBox.cy - 0.05, 0.2, 0.65) : 0.42
-    );
+    ctx.shadowColor = rgba(accent, 0.9);
+    ctx.shadowBlur = 26;
+    ctx.fillStyle = '#09090d';
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.arc(vsX, vsY, vsR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `900 ${isVertical ? 30 : 26}px "Montserrat", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('VS', vsX, vsY + 2);
     ctx.restore();
 
-    // Color tint / recolor wash
+    // BEFORE / AFTER crisp pills
+    const pillY = isVertical ? 148 : 34;
+    const pillH = isVertical ? 54 : 46;
+    const pillW = isVertical ? 196 : 168;
+    drawProBadge(ctx, 'BEFORE', W * 0.24 - pillW / 2, pillY, pillW, pillH, '#3f3f46', 'bold-creator', isVertical);
+    drawProBadge(ctx, 'AFTER', W * 0.76 - pillW / 2, pillY, pillW, pillH, accent, 'bold-creator', isVertical);
+  } else {
+    // Rich pro color grade: razor-sharp gameplay/no-person frames (NO muddy grey haze!)
+    ctx.save();
+    const bgBlur = useCutout ? blurPx : 0;
+    const grade =
+      templateId === 'reaction'
+        ? 'contrast(1.28) saturate(1.48) brightness(1.03)'
+        : templateId === 'tutorial'
+        ? 'contrast(1.22) saturate(1.28) brightness(0.98)'
+        : templateId === 'podcast'
+        ? 'contrast(1.16) saturate(1.2) brightness(0.92)'
+        : templateId === 'clean-minimal'
+        ? 'contrast(1.14) saturate(1.16) brightness(1.02)'
+        : 'contrast(1.24) saturate(1.38) brightness(1.02)';
+    ctx.filter = `${grade}${bgBlur > 0 ? ` blur(${bgBlur}px)` : ''}`;
+    const overscan = bgBlur * 1.4;
+    // Slight focal zoom on non-cutout gameplay shots crops out distracting HUD edges!
+    const zoomAmt = useCutout ? 1.02 : 1.13;
+    drawCoverZoom(ctx, src, -overscan, -overscan, W + overscan * 2, H + overscan * 2, focal.x, focal.y, zoomAmt);
+    ctx.restore();
+
+    // Template-specific atmosphere (clean light, glow orbs, rays, grid — never dull grey!)
     if (templateId === 'clean-minimal') {
-      ctx.fillStyle = rgba(bgTint, useCutout ? 0.76 : 0.45);
-      ctx.fillRect(0, 0, W, H);
+      if (useCutout) {
+        ctx.fillStyle = rgba(bgTint, 0.74);
+        ctx.fillRect(0, 0, W, H);
+      }
+      drawCinemaVignette(ctx, W, H, 0.48);
+      // Sleek minimalist accent edge bar
+      ctx.fillStyle = accent;
+      if (isVertical) ctx.fillRect(0, 0, W, 12);
+      else ctx.fillRect(textSide === 'right' ? W - 12 : 0, 0, 12, H);
     } else if (templateId === 'podcast') {
-      ctx.fillStyle = rgba(bgTint, useCutout ? Math.max(0.55, darkenAmt) : darkenAmt * 0.65);
+      ctx.fillStyle = rgba(bgTint, useCutout ? Math.max(0.45, darkenAmt) : darkenAmt * 0.45);
       ctx.fillRect(0, 0, W, H);
-      // Warm ambient studio ring light behind subject
-      const lx = isVertical ? W * 0.5 : subjectSide === 'right' ? W * 0.73 : W * 0.27;
-      const ly = isVertical ? H * 0.63 : H * 0.5;
-      const rad = ctx.createRadialGradient(lx, ly, 20, lx, ly, isVertical ? 540 : 460);
-      rad.addColorStop(0, rgba(accent, 0.42));
-      rad.addColorStop(0.55, rgba(accent, 0.12));
+      const lx = isVertical ? W * 0.5 : subjectSide === 'right' ? W * 0.72 : W * 0.28;
+      const ly = isVertical ? H * 0.63 : H * 0.48;
+      const rad = ctx.createRadialGradient(lx, ly, 24, lx, ly, isVertical ? 580 : 490);
+      rad.addColorStop(0, rgba(accent, 0.46));
+      rad.addColorStop(0.5, rgba(accent, 0.14));
       rad.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = rad;
       ctx.fillRect(0, 0, W, H);
+      drawCinemaVignette(ctx, W, H, 0.64);
     } else if (templateId === 'reaction') {
-      ctx.fillStyle = rgba(bgTint, useCutout ? Math.max(0.42, darkenAmt) : darkenAmt * 0.5);
-      ctx.fillRect(0, 0, W, H);
-      // High-energy sunburst speed rays radiating from subject
+      if (useCutout) {
+        ctx.fillStyle = rgba(bgTint, Math.max(0.32, darkenAmt * 0.85));
+        ctx.fillRect(0, 0, W, H);
+      }
+      // Punchy sunburst speed rays radiating behind focal point
       const rx = isVertical ? W * 0.5 : subjectSide === 'right' ? W * 0.72 : W * 0.28;
-      const ry = isVertical ? H * 0.66 : H * 0.55;
+      const ry = isVertical ? H * 0.64 : H * 0.5;
       ctx.save();
+      ctx.globalCompositeOperation = 'screen';
       ctx.translate(rx, ry);
-      const rays = 18;
+      const rays = 20;
       for (let i = 0; i < rays; i++) {
         const a0 = (i / rays) * Math.PI * 2;
-        const a1 = a0 + (Math.PI * 2) / (rays * 2.4);
+        const a1 = a0 + (Math.PI * 2) / (rays * 2.5);
         ctx.beginPath();
         ctx.moveTo(0, 0);
         ctx.arc(0, 0, Math.max(W, H) * 1.4, a0, a1);
         ctx.closePath();
-        ctx.fillStyle = rgba(accent, i % 2 === 0 ? 0.2 : 0.08);
+        ctx.fillStyle = rgba(accent, i % 2 === 0 ? 0.28 : 0.1);
         ctx.fill();
       }
       ctx.restore();
+      drawHalftoneCorner(ctx, 0, 0, W * 0.42, H * 0.58, accent, 0.26, 20);
+      drawCinemaVignette(ctx, W, H, 0.56);
+      drawEnergySparks(ctx, W, H, accent, 28, 19);
     } else if (templateId === 'tutorial') {
-      ctx.fillStyle = rgba(bgTint, useCutout ? Math.max(0.52, darkenAmt) : darkenAmt * 0.55);
+      // Electric cyan-navy cinematic wash on edges, sharp center
+      ctx.fillStyle = rgba(bgTint, useCutout ? Math.max(0.45, darkenAmt) : darkenAmt * 0.36);
       ctx.fillRect(0, 0, W, H);
-      // Crisp tech grid lines
       ctx.save();
-      ctx.strokeStyle = rgba(accent, 0.14);
+      ctx.strokeStyle = rgba(accent, 0.18);
       ctx.lineWidth = 1.5;
-      const step = isVertical ? 68 : 56;
+      const step = isVertical ? 68 : 58;
       for (let x = 0; x < W; x += step) {
         ctx.beginPath();
         ctx.moveTo(x, 0);
@@ -1415,37 +1684,73 @@ function renderDesignToCanvas(canvas, frame, templateId, opts, format) {
         ctx.stroke();
       }
       ctx.restore();
+      drawCinemaVignette(ctx, W, H, 0.54);
     } else {
-      // Bold Creator dark contrast wash + glow orb behind subject
-      ctx.fillStyle = rgba(bgTint, useCutout ? darkenAmt : darkenAmt * 0.35);
-      ctx.fillRect(0, 0, W, H);
-      const gx = isVertical ? W * 0.5 : subjectSide === 'right' ? W * 0.74 : W * 0.26;
-      const gy = isVertical ? H * 0.65 : H * 0.45;
-      const glow = ctx.createRadialGradient(gx, gy, 20, gx, gy, isVertical ? 580 : 480);
-      glow.addColorStop(0, rgba(accent, 0.36));
+      // Bold Creator: cinema teal-orange punch + glowing light flare + diagonal slash + embers!
+      if (useCutout) {
+        ctx.fillStyle = rgba(bgTint, darkenAmt * 0.9);
+        ctx.fillRect(0, 0, W, H);
+      }
+      const gx = isVertical ? W * 0.5 : subjectSide === 'right' ? W * 0.72 : W * 0.28;
+      const gy = isVertical ? H * 0.62 : H * 0.45;
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      const glow = ctx.createRadialGradient(gx, gy, 18, gx, gy, isVertical ? 600 : 520);
+      glow.addColorStop(0, rgba(accent, 0.42));
+      glow.addColorStop(0.55, rgba(accent, 0.12));
       glow.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = glow;
       ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+
+      // Opposite cool rim tint on far shadow edge for classic Hollywood teal/orange contrast
+      if (!isVertical) {
+        const oppX = subjectSide === 'right' ? 0 : W;
+        const cool = ctx.createRadialGradient(oppX, H * 0.2, 10, oppX, H * 0.2, W * 0.55);
+        cool.addColorStop(0, 'rgba(34,211,238,0.22)');
+        cool.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = cool;
+        ctx.fillRect(0, 0, W, H);
+      }
+
+      drawHalftoneCorner(ctx, textSide === 'right' ? W * 0.55 : 0, 0, W * 0.45, H * 0.6, accent, 0.2, 18);
+      drawCinemaVignette(ctx, W, H, 0.58);
+      drawEnergySparks(ctx, W, H, accent, 22, 42);
     }
 
-    // Directional readability scrim on the text side (especially vital when no cutout)
+    // Targeted dark contrast scrim strictly behind the text zone (keeps focal action vivid!)
     if (isVertical) {
       const vg = ctx.createLinearGradient(0, 0, 0, H);
-      vg.addColorStop(0, rgba(templateId === 'clean-minimal' ? bgTint : '#000000', useCutout ? 0.32 : 0.72));
-      vg.addColorStop(0.45, rgba(templateId === 'clean-minimal' ? bgTint : '#000000', 0.16));
-      vg.addColorStop(1, rgba(templateId === 'clean-minimal' ? bgTint : '#000000', 0.38));
+      vg.addColorStop(0, 'rgba(0,0,0,0.78)');
+      vg.addColorStop(0.36, 'rgba(0,0,0,0.28)');
+      vg.addColorStop(0.68, 'rgba(0,0,0,0.06)');
+      vg.addColorStop(1, 'rgba(0,0,0,0.48)');
       ctx.fillStyle = vg;
       ctx.fillRect(0, 0, W, H);
     } else if (textSide !== 'center') {
       const sx0 = textSide === 'left' ? 0 : W;
-      const sx1 = textSide === 'left' ? W * 0.74 : W * 0.26;
+      const sx1 = textSide === 'left' ? W * 0.62 : W * 0.38;
       const hg = ctx.createLinearGradient(sx0, 0, sx1, 0);
-      const scrimColor = templateId === 'clean-minimal' ? bgTint : '#050508';
-      hg.addColorStop(0, rgba(scrimColor, useCutout ? 0.62 : 0.88));
-      hg.addColorStop(0.55, rgba(scrimColor, useCutout ? 0.3 : 0.56));
-      hg.addColorStop(1, rgba(scrimColor, 0));
+      hg.addColorStop(0, 'rgba(4,4,8,0.82)');
+      hg.addColorStop(0.55, 'rgba(4,4,8,0.42)');
+      hg.addColorStop(1, 'rgba(4,4,8,0)');
       ctx.fillStyle = hg;
       ctx.fillRect(0, 0, W, H);
+    }
+
+    // Glowing diagonal slash separating text side from focal action (Bold Creator)
+    if (templateId === 'bold-creator' && !isVertical && textSide !== 'center') {
+      const sx = textSide === 'left' ? W * 0.54 : W * 0.46;
+      ctx.save();
+      ctx.strokeStyle = rgba(accent, 0.85);
+      ctx.lineWidth = 4;
+      ctx.shadowColor = accent;
+      ctx.shadowBlur = 22;
+      ctx.beginPath();
+      ctx.moveTo(sx + 65, 0);
+      ctx.lineTo(sx - 65, H);
+      ctx.stroke();
+      ctx.restore();
     }
   }
 
@@ -1456,7 +1761,6 @@ function renderDesignToCanvas(canvas, frame, templateId, opts, format) {
     let drawH, drawW, dx, dy;
 
     if (isVertical) {
-      // Reels/Shorts 9:16: large subject anchored in lower-mid safe band
       drawH = Math.round(H * 0.62);
       drawW = Math.round(drawH * aspect);
       if (drawW > W * 0.96) {
@@ -1466,7 +1770,6 @@ function renderDesignToCanvas(canvas, frame, templateId, opts, format) {
       dx = Math.round((W - drawW) / 2);
       dy = Math.round(H - drawH - 90);
     } else {
-      // YouTube 16:9: large person on the opposite side of headline
       drawH = Math.round(H * 0.97);
       drawW = Math.round(drawH * aspect);
       if (drawW > W * 0.6) {
@@ -1485,7 +1788,6 @@ function renderDesignToCanvas(canvas, frame, templateId, opts, format) {
 
     drawSubjectWithRim(ctx, cut, dx, dy, drawW, drawH, accent, glowAmt, templateId === 'reaction');
   } else if (templateId === 'before-after' && useCutout) {
-    // Centered punchy cutout straddling the BEFORE / AFTER split!
     const cut = frame.cutout;
     const aspect = cut.width / Math.max(1, cut.height);
     const drawH = isVertical ? Math.round(H * 0.56) : Math.round(H * 0.88);
@@ -1496,47 +1798,44 @@ function renderDesignToCanvas(canvas, frame, templateId, opts, format) {
     drawSubjectWithRim(ctx, cut, dx, dy, drawW, drawH, accent, glowAmt, false);
   }
 
-  // Subtle decorative template accents
-  if (templateId === 'bold-creator') {
-    ctx.fillStyle = accent;
-    if (isVertical) {
-      ctx.fillRect(0, 0, W, 16);
-    } else {
-      ctx.fillRect(textSide === 'right' ? W - 18 : 0, 0, 18, H);
-    }
-  } else if (templateId === 'podcast') {
+  // Crisp subtle pro outer border rim
+  if (templateId === 'podcast') {
     ctx.save();
-    ctx.strokeStyle = rgba(accent, 0.55);
-    ctx.lineWidth = isVertical ? 5 : 4;
-    const m = isVertical ? 48 : 30;
+    ctx.strokeStyle = rgba(accent, 0.72);
+    ctx.lineWidth = isVertical ? 6 : 5;
+    const m = isVertical ? 48 : 28;
     roundRectPath(ctx, m, m, W - m * 2, H - m * 2, 22);
     ctx.stroke();
     ctx.restore();
+  } else if (templateId === 'bold-creator' || templateId === 'reaction') {
+    ctx.save();
+    ctx.strokeStyle = rgba(accent, 0.55);
+    ctx.lineWidth = isVertical ? 8 : 7;
+    ctx.strokeRect(3.5, 3.5, W - 7, H - 7);
+    ctx.restore();
   }
 
-  // ---------------- 3. HEADLINE, BADGE & SUBTEXT (Safe Areas!) ----------------
-  const padX = isVertical ? 78 : 66;
-  const topSafe = isVertical ? 210 : 62;
-  const botSafe = isVertical ? 320 : 60;
+  // ---------------- 3. PRO 3D HEADLINE, BADGE & SUBTEXT ----------------
+  const padX = isVertical ? 78 : 64;
+  const topSafe = isVertical ? 200 : 54;
+  const botSafe = isVertical ? 300 : 54;
 
   let boxX, boxW, boxY, boxH, align;
   if (isVertical) {
-    // 9:16 Reels/Shorts safe area: headline in top band, clear of IG/YT UI overlays
     boxX = padX;
     boxW = W - padX * 2;
-    boxY = topSafe + (templateId === 'before-after' ? 95 : 10);
-    boxH = templateId === 'before-after' ? 420 : useCutout ? 500 : 680;
+    boxY = topSafe + (templateId === 'before-after' ? 90 : 14);
+    boxH = templateId === 'before-after' ? 420 : useCutout ? 520 : 720;
     align = textSide === 'left' ? 'left' : textSide === 'right' ? 'right' : 'center';
   } else {
-    // 16:9 YouTube safe area
     if (textSide === 'center' || templateId === 'before-after') {
-      boxX = padX + 40;
-      boxW = W - (padX + 40) * 2;
-      boxY = templateId === 'before-after' ? H - 255 : H * 0.3;
-      boxH = templateId === 'before-after' ? 195 : 320;
+      boxX = padX + 24;
+      boxW = W - (padX + 24) * 2;
+      boxY = templateId === 'before-after' ? H - 275 : H * 0.24;
+      boxH = templateId === 'before-after' ? 215 : 370;
       align = 'center';
     } else {
-      boxW = Math.round(W * (useCutout ? 0.52 : 0.6));
+      boxW = Math.round(W * (useCutout ? 0.5 : 0.54));
       boxX = textSide === 'left' ? padX : W - padX - boxW;
       boxY = topSafe;
       boxH = H - topSafe - botSafe;
@@ -1545,13 +1844,15 @@ function renderDesignToCanvas(canvas, frame, templateId, opts, format) {
   }
 
   const tokens = parseHeadlineTokens(opts.headline || state.autoHeadline);
-  const baseFontSize = isVertical ? 128 : 114;
-  const layout = layoutHeadline(ctx, tokens, boxW - 10, boxH - 96, fDef, textScale, baseFontSize);
+  const baseFontSize = isVertical ? 142 : 132;
+  const layout = layoutHeadline(ctx, tokens, boxW - 14, boxH - 102, fDef, textScale, baseFontSize);
 
   const badgeText = String(opts.badge || '').trim();
   const subText = String(opts.subtext || '').trim();
   const blockH =
-    (badgeText ? 64 : 0) + layout.lines.length * layout.lineHeight + (subText ? 54 : 0);
+    (badgeText && templateId !== 'before-after' ? 68 : 0) +
+    layout.lines.length * layout.lineHeight +
+    (subText ? 54 : 0);
 
   let startY;
   if (isVertical) {
@@ -1562,60 +1863,75 @@ function renderDesignToCanvas(canvas, frame, templateId, opts, format) {
     startY = boxY + Math.max(0, (boxH - blockH) / 2);
   }
 
-  // Optional badge pill
+  // Optional dynamic tilt for action templates
+  const tiltDeg =
+    !isVertical && templateId === 'reaction'
+      ? -3.2
+      : !isVertical && templateId === 'bold-creator'
+      ? -2.2
+      : 0;
+
+  ctx.save();
+  if (tiltDeg !== 0) {
+    const pivX = boxX + boxW * (align === 'left' ? 0.35 : align === 'right' ? 0.65 : 0.5);
+    const pivY = startY + blockH * 0.5;
+    ctx.translate(pivX, pivY);
+    ctx.rotate((tiltDeg * Math.PI) / 180);
+    ctx.translate(-pivX, -pivY);
+  }
+
+  // Sleek gradient pill badge
   if (badgeText && templateId !== 'before-after') {
     ctx.save();
     ctx.font = `900 ${isVertical ? 28 : 22}px "Montserrat", sans-serif`;
-    const bw = Math.min(boxW, ctx.measureText(badgeText.toUpperCase()).width + 44);
-    const bh = isVertical ? 54 : 44;
+    const bw = Math.min(boxW, ctx.measureText(badgeText.toUpperCase()).width + 46);
+    const bh = isVertical ? 54 : 46;
     let bx = boxX;
     if (align === 'center') bx = boxX + (boxW - bw) / 2;
     else if (align === 'right') bx = boxX + boxW - bw;
-
-    ctx.fillStyle = templateId === 'clean-minimal' ? textColor : accent;
-    roundRectPath(ctx, bx, startY, bw, bh, templateId === 'tutorial' ? 8 : 999);
-    ctx.fill();
-
-    ctx.fillStyle =
-      templateId === 'clean-minimal'
-        ? '#ffffff'
-        : isColorDark(accent)
-        ? '#ffffff'
-        : '#0a0a0d';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(badgeText.toUpperCase(), bx + bw / 2, startY + bh / 2 + 1);
     ctx.restore();
+    drawProBadge(ctx, badgeText, bx, startY, bw, bh, accent, templateId, isVertical);
     startY += bh + (isVertical ? 26 : 22);
   }
 
-  // Optional clean box behind Tutorial headline
+  // Frosted dark glass card behind Tutorial headline
   if (templateId === 'tutorial') {
-    const cardPad = 24;
+    const cardPad = 26;
     let maxLineW = 0;
     for (const ln of layout.lines) if (ln.width > maxLineW) maxLineW = ln.width;
     const cw = Math.min(boxW + cardPad, maxLineW + cardPad * 2);
-    const ch = layout.lines.length * layout.lineHeight + cardPad * 1.4;
+    const ch = layout.lines.length * layout.lineHeight + cardPad * 1.45;
     let cx = boxX - cardPad * 0.6;
     if (align === 'center') cx = boxX + (boxW - cw) / 2;
     else if (align === 'right') cx = boxX + boxW - cw + cardPad * 0.6;
     ctx.save();
-    ctx.fillStyle = rgba('#071019', 0.8);
-    ctx.strokeStyle = rgba(accent, 0.72);
+    ctx.shadowColor = 'rgba(0,0,0,0.6)';
+    ctx.shadowBlur = 24;
+    ctx.fillStyle = rgba('#04101d', 0.84);
+    ctx.strokeStyle = rgba(accent, 0.85);
     ctx.lineWidth = 3;
     roundRectPath(ctx, cx, startY - cardPad * 0.55, cw, ch, 16);
     ctx.fill();
     ctx.stroke();
+    // Crisp glowing accent bar on left edge of Tutorial card
+    ctx.fillStyle = accent;
+    ctx.shadowColor = accent;
+    ctx.shadowBlur = 14;
+    roundRectPath(ctx, cx + 10, startY - cardPad * 0.1, 8, ch - cardPad * 0.9, 4);
+    ctx.fill();
     ctx.restore();
   }
 
-  // Draw headline lines with highlight color & crisp readable stroke
+  // Draw headline lines with glossy 3D extrusion & glowing highlight power word
   ctx.save();
   ctx.font = `${fDef.weight} ${layout.size}px ${fDef.stack}`;
   ctx.textBaseline = 'top';
   ctx.textAlign = 'left';
-  const strokeW =
-    templateId === 'clean-minimal' ? 0 : Math.max(4, Math.round(layout.size * (templateId === 'reaction' ? 0.13 : 0.08)));
+
+  const baseTop = isColorDark(textColor) ? textColor : '#ffffff';
+  const baseBot = isColorDark(textColor) ? shiftHex(textColor, 0.2) : '#cbd5e1';
+  const hiTop = shiftHex(accent, 0.34);
+  const hiBot = shiftHex(accent, -0.06);
 
   layout.lines.forEach((ln, li) => {
     const ly = startY + li * layout.lineHeight;
@@ -1624,38 +1940,26 @@ function renderDesignToCanvas(canvas, frame, templateId, opts, format) {
     else if (align === 'right') lx = boxX + boxW - ln.width;
 
     ln.items.forEach((tok) => {
-      // Optional crisp accent highlight block on Bold Creator & Clean Minimal
-      if (tok.hi && (templateId === 'bold-creator' || templateId === 'reaction')) {
-        ctx.save();
-        ctx.fillStyle = rgba(accent, 0.16);
-        roundRectPath(ctx, lx - 6, ly + 2, tok.width + 12, layout.size * 0.96, 10);
-        ctx.fill();
-        ctx.restore();
-      }
-
-      if (strokeW > 0) {
-        ctx.lineJoin = 'round';
-        ctx.miterLimit = 2;
-        ctx.lineWidth = strokeW;
-        ctx.strokeStyle = 'rgba(0,0,0,0.9)';
-        ctx.shadowColor = 'rgba(0,0,0,0.65)';
-        ctx.shadowBlur = templateId === 'reaction' ? 20 : 12;
-        ctx.strokeText(tok.word, lx, ly);
-        ctx.shadowBlur = 0;
-      } else {
-        ctx.shadowColor = 'rgba(0,0,0,0.12)';
-        ctx.shadowBlur = 8;
-        ctx.shadowOffsetY = 3;
-      }
-
-      ctx.fillStyle = tok.hi ? accent : textColor;
-      ctx.fillText(tok.word, lx, ly);
-      ctx.shadowBlur = 0;
-      ctx.shadowOffsetY = 0;
+      drawProHeadlineWord(
+        ctx,
+        tok.word,
+        lx,
+        ly,
+        layout.size,
+        tok.hi ? hiTop : baseTop,
+        tok.hi ? hiBot : baseBot,
+        accent,
+        tok.hi,
+        templateId
+      );
 
       if (tok.hi && templateId === 'clean-minimal') {
+        ctx.save();
         ctx.fillStyle = accent;
-        ctx.fillRect(lx, ly + layout.size * 0.95, tok.width, Math.max(6, Math.round(layout.size * 0.08)));
+        ctx.shadowColor = rgba(accent, 0.65);
+        ctx.shadowBlur = 14;
+        ctx.fillRect(lx, ly + layout.size * 0.96, tok.width, Math.max(7, Math.round(layout.size * 0.085)));
+        ctx.restore();
       }
       lx += tok.width + layout.spaceW;
     });
@@ -1664,35 +1968,37 @@ function renderDesignToCanvas(canvas, frame, templateId, opts, format) {
 
   // Optional subtext
   if (subText) {
-    const sy = startY + layout.lines.length * layout.lineHeight + 18;
+    const sy = startY + layout.lines.length * layout.lineHeight + 20;
     ctx.save();
-    ctx.font = `700 ${isVertical ? 34 : 28}px "Plus Jakarta Sans", sans-serif`;
+    ctx.font = `800 ${isVertical ? 34 : 28}px "Plus Jakarta Sans", sans-serif`;
     ctx.textBaseline = 'top';
     ctx.textAlign = align;
     const sx = align === 'center' ? boxX + boxW / 2 : align === 'right' ? boxX + boxW : boxX;
     if (templateId !== 'clean-minimal') {
-      ctx.strokeStyle = 'rgba(0,0,0,0.85)';
-      ctx.lineWidth = 6;
+      ctx.strokeStyle = 'rgba(0,0,0,0.92)';
+      ctx.lineWidth = 7;
       ctx.lineJoin = 'round';
       ctx.strokeText(subText, sx, sy, boxW);
     }
-    ctx.fillStyle = templateId === 'clean-minimal' ? '#3f3f46' : '#f4f4f5';
+    ctx.fillStyle = '#f8fafc';
     ctx.fillText(subText, sx, sy, boxW);
     ctx.restore();
   }
 
+  ctx.restore(); // end tilt transform
+
   // Optional Brand Kit Logo watermark (top safe corner opposite text)
   if (opts.showLogo && state.logoImg) {
-    const maxLogo = isVertical ? 96 : 74;
+    const maxLogo = isVertical ? 96 : 76;
     const ratio = state.logoImg.width / Math.max(1, state.logoImg.height);
     const lw = ratio >= 1 ? maxLogo : maxLogo * ratio;
     const lh = ratio >= 1 ? maxLogo / ratio : maxLogo;
     const lx = isVertical ? W - padX - lw : textSide === 'right' ? padX : W - padX - lw;
-    const ly = isVertical ? 96 : 36;
+    const ly = isVertical ? 92 : 34;
     ctx.save();
-    ctx.globalAlpha = 0.95;
-    ctx.shadowColor = 'rgba(0,0,0,0.4)';
-    ctx.shadowBlur = 10;
+    ctx.globalAlpha = 0.96;
+    ctx.shadowColor = 'rgba(0,0,0,0.55)';
+    ctx.shadowBlur = 12;
     ctx.drawImage(state.logoImg, lx, ly, lw, lh);
     ctx.restore();
   }
@@ -2366,7 +2672,9 @@ async function processYouTubeVideo(item) {
   const fileLabel = $('tgFileName');
   if (fileLabel) fileLabel.textContent = `YouTube ${item.kind === 'shorts' ? 'Short' : 'Video'}: ${item.title}`;
 
-  const cleanTitle = item.title.replace(/#[\w]+/g, '').replace(/\s+/g, ' ').trim() || item.title;
+  const cleanTitle =
+    item.title.replace(/#[\w]+/g, '').replace(/\|+/g, ' ').replace(/\s+/g, ' ').trim() ||
+    item.title.replace(/#/g, ' ').replace(/\|+/g, ' ').replace(/\s+/g, ' ').trim();
   const topicInput = $('tgTopicInput');
   if (topicInput) topicInput.value = cleanTitle;
   state.topic = cleanTitle;
