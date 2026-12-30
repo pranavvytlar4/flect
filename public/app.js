@@ -4495,7 +4495,7 @@ function thSuggestHeadline(rawTitle) {
     .replace(/\s+/g, ' ')
     .trim();
   if (!cleaned) return '*NEW* VIDEO\nWATCH NOW';
-  const rawWords = cleaned.split(' ').filter((w) => w.length > 0).slice(0, 6);
+  const rawWords = cleaned.split(' ').filter((w) => w.length > 0).slice(0, 7);
   if (rawWords.length === 0) return '*NEW* VIDEO';
   let hiIdx = rawWords.findIndex((w) => TH_POWER_WORDS.has(w.toLowerCase()));
   if (hiIdx < 0) hiIdx = rawWords.length > 1 ? 1 : 0;
@@ -4905,9 +4905,20 @@ function renderThumbnailMediaGrid() {
       if (note) note.textContent = `Based on: ${picked.title.slice(0, 72)}`;
       const promptInp = document.getElementById('thAiPromptInput');
       if (promptInp) promptInp.value = picked.title.replace(/#[\w]+/g, '').trim().slice(0, 220);
+      const frameRow = document.getElementById('thFrameRow');
+      const isYtPick = state.platform === 'youtube' && picked.id;
+      if (frameRow) {
+        frameRow.classList.toggle('hidden', !isYtPick);
+        frameRow.querySelectorAll('[data-th-frame]').forEach((b) => {
+          b.classList.toggle('active', b.dataset.thFrame === '2');
+        });
+      }
+      const initialImg = isYtPick
+        ? `https://i.ytimg.com/vi/${encodeURIComponent(picked.id)}/2.jpg`
+        : picked.thumb;
       renderThumbnailMediaGrid();
       thAutoGenerate(false);
-      thLoadImageUrl(picked.thumb);
+      thLoadImageUrl(initialImg);
     });
   });
 }
@@ -4964,17 +4975,45 @@ async function loadThumbnailStudio(force = false) {
   thState.items = items;
   renderThumbnailMediaGrid();
   if (!thState.img && items.length > 0 && items[0].thumb && !thState.selectedId) {
-    thState.selectedId = items[0].id;
-    thState.headline = thSuggestHeadline(items[0].title);
+    const first = items[0];
+    thState.selectedId = first.id;
+    thState.headline = thSuggestHeadline(first.title);
     const hlInp = document.getElementById('thHeadlineInput');
     if (hlInp) hlInp.value = thState.headline;
+    const promptInp = document.getElementById('thAiPromptInput');
+    if (promptInp) promptInp.value = first.title.replace(/#[\w]+/g, '').trim().slice(0, 220);
+    const isYtFirst = state.platform === 'youtube' && first.id;
+    const frameRow = document.getElementById('thFrameRow');
+    if (frameRow) {
+      frameRow.classList.toggle('hidden', !isYtFirst);
+      frameRow.querySelectorAll('[data-th-frame]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.thFrame === '2');
+      });
+    }
     renderThumbnailMediaGrid();
-    thLoadImageUrl(items[0].thumb);
+    thAutoGenerate(false);
+    thLoadImageUrl(
+      isYtFirst
+        ? `https://i.ytimg.com/vi/${encodeURIComponent(first.id)}/2.jpg`
+        : first.thumb
+    );
   } else {
     renderThumbnailCanvas();
   }
 }
 
+document.querySelectorAll('#thFrameRow [data-th-frame]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const vid = thState.selectedId;
+    if (!vid || state.platform !== 'youtube') return;
+    const f = btn.dataset.thFrame || '2';
+    const url = f === 'hq'
+      ? `https://i.ytimg.com/vi/${encodeURIComponent(vid)}/hqdefault.jpg`
+      : `https://i.ytimg.com/vi/${encodeURIComponent(vid)}/${f}.jpg`;
+    document.querySelectorAll('#thFrameRow [data-th-frame]').forEach((b) => b.classList.toggle('active', b === btn));
+    thLoadImageUrl(url);
+  });
+});
 document.getElementById('thAiGenerateBtn')?.addEventListener('click', async () => {
   const promptInp = document.getElementById('thAiPromptInput');
   const btn = document.getElementById('thAiGenerateBtn');
