@@ -3876,11 +3876,11 @@ function selectPlatform(platform, initialView = null) {
   state.platform = platform === 'youtube' ? 'youtube' : 'instagram';
   state.audienceFilter = 'all';
   lastAudienceData = null;
-  if (typeof thState !== 'undefined') {
-    thState.items = [];
-    thState.selectedId = '';
-    thState.img = null;
-    thState.imgUrl = '';
+  if (window.thState) {
+    window.thState.items = [];
+    window.thState.selectedId = '';
+    window.thState.img = null;
+    window.thState.imgUrl = '';
   }
   document.querySelectorAll('[data-aud-filter]').forEach((b) => {
     b.classList.toggle('active', b.dataset.audFilter === 'all');
@@ -4405,7 +4405,7 @@ document.getElementById('clearAllYtLogsBtn')?.addEventListener('click', async ()
 /* ============================================================
    Thumbnail Studio (YouTube 1280x720 & Reels/Shorts 1080x1920)
    ============================================================ */
-const thState = {
+const thState = (window.thState = {
   format: '16:9',
   preset: 'bold-fire',
   fx: 'glow-orbs',
@@ -4421,7 +4421,7 @@ const thState = {
   selectedId: '',
   items: [],
   variantIdx: 0,
-};
+});
 
 const TH_POWER_WORDS = new Set([
   'free', 'best', 'pro', 'live', 'new', 'top', 'insane', 'secret', 'epic', 'crazy',
