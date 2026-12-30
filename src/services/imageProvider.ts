@@ -267,6 +267,7 @@ export class ThumbnailImageProvider {
     };
 
     if (!res.ok) {
+      console.error(`[thumbnail-provider] primary-a HTTP ${res.status}`);
       if (res.status === 429) {
         throw new ThumbnailImageProviderError(
           'Image generation quota is currently unavailable (0 free-tier quota or rate limit). Try again later or contact the admin.',
@@ -276,7 +277,10 @@ export class ThumbnailImageProvider {
       if (res.status === 401 || res.status === 403) {
         throw new ThumbnailImageProviderError('Server image generation credentials are invalid or restricted.', 502);
       }
-      throw new ThumbnailImageProviderError('Could not generate artwork for this prompt. Try adjusting your edit or retrying.', 502);
+      throw new ThumbnailImageProviderError(
+        `Could not generate artwork right now (code ${res.status}). Try adjusting your edit or retrying.`,
+        502
+      );
     }
 
     const outParts = data.candidates?.[0]?.content?.parts ?? [];
@@ -326,13 +330,14 @@ export class ThumbnailImageProvider {
     }
 
     if (!submitRes.ok) {
+      console.error(`[thumbnail-provider] primary-b submit HTTP ${submitRes.status}`);
       if (submitRes.status === 429) {
         throw new ThumbnailImageProviderError('Generator quota reached for now. Please retry shortly.', 429);
       }
       if (submitRes.status === 401 || submitRes.status === 403) {
         throw new ThumbnailImageProviderError('Server image generation credentials are invalid.', 502);
       }
-      throw new ThumbnailImageProviderError('Could not start image generation. Please retry.', 502);
+      throw new ThumbnailImageProviderError(`Could not start image generation (code ${submitRes.status}). Please retry.`, 502);
     }
 
     const submitData = (await submitRes.json().catch(() => ({}))) as {
@@ -401,18 +406,19 @@ export class ThumbnailImageProvider {
     const modelPath = (this.cfg.hfImageModel || 'black-forest-labs/FLUX.1-schnell').trim();
     const url = `https://router.huggingface.co/hf-inference/models/${modelPath}`;
     const isVertical = req.format === '9:16';
-    const width = isVertical ? 720 : 1280;
-    const height = isVertical ? 1280 : 720;
+    const width = isVertical ? 576 : 1024;
+    const height = isVertical ? 1024 : 576;
+    const headers = {
+      Authorization: `Bearer ${this.cfg.hfToken!}`,
+      'Content-Type': 'application/json',
+      Accept: '*/*',
+    };
 
     let res: Response;
     try {
       res = await this.fetchImpl(url, {
         method: 'POST',
-        headers: {
-          Authorization: `Bearer ${this.cfg.hfToken!}`,
-          'Content-Type': 'application/json',
-          Accept: 'image/jpeg',
-        },
+        headers,
         body: JSON.stringify({
           inputs: req.prompt.slice(0, 1500),
           parameters: {
@@ -422,11 +428,21 @@ export class ThumbnailImageProvider {
           },
         }),
       });
+      // Retry once with minimal payload if backend rejects explicit parameters (400 / 422)
+      if (res.status === 400 || res.status === 422) {
+        res = await this.fetchImpl(url, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ inputs: req.prompt.slice(0, 1200) }),
+        });
+      }
     } catch {
       throw new ThumbnailImageProviderError('Could not reach the thumbnail generator. Please retry.', 502);
     }
 
     if (!res.ok) {
+      const errBody = await res.text().catch(() => '');
+      console.error(`[thumbnail-provider] primary-c HTTP ${res.status}: ${errBody.slice(0, 220)}`);
       if (res.status === 429) {
         throw new ThumbnailImageProviderError('Generator quota reached for now. Please wait a moment and retry.', 429);
       }
@@ -439,16 +455,22 @@ export class ThumbnailImageProvider {
       if (res.status === 503) {
         throw new ThumbnailImageProviderError('Generator model is warming up. Click Regenerate in 15 seconds.', 503);
       }
-      throw new ThumbnailImageProviderError('Could not generate artwork right now. Try adjusting your edit or retrying.', 502);
+      if (res.status === 402) {
+        throw new ThumbnailImageProviderError('Free generation credits exhausted for this month.', 402);
+      }
+      throw new ThumbnailImageProviderError(
+        `Could not generate artwork right now (code ${res.status}). Try adjusting your edit or retrying.`,
+        502
+      );
     }
 
     const ct = (res.headers.get('content-type') || '').toLowerCase();
-    if (ct.startsWith('image/')) {
+    if (ct.startsWith('image/') || ct === 'application/octet-stream') {
       const buf = Buffer.from(await res.arrayBuffer());
       if (buf.length < 256) {
         throw new ThumbnailImageProviderError('Generator returned an empty image. Try again.', 502);
       }
-      const mime = ct.split(';')[0].trim() || 'image/jpeg';
+      const mime = ct.startsWith('image/') ? ct.split(';')[0].trim() : 'image/png';
       return {
         imageDataUrl: `data:${mime};base64,${buf.toString('base64')}`,
         mimeType: mime,
