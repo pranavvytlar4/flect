@@ -2,18 +2,21 @@
  * Swappable Server-Side AI Image & Frame Analysis Provider.
  *
  * Provider selection via env var `IMAGE_PROVIDER`:
- *   - `auto`        (default): uses Gemini/OpenAI for frame analysis; for images tries Gemini -> MuAPI -> HF -> OpenAI -> custom
+ *   - `auto`        (default): uses Gemini/OpenAI for frame analysis; for images tries Cloudflare -> custom (THUMBNAIL_API_URL) -> Gemini -> MuAPI -> HF -> OpenAI
+ *   - `cloudflare`  : Cloudflare Workers AI (@cf/black-forest-labs/flux-2-klein-4b, dedicated file cloudflareProvider.ts)
+ *   - `custom`      : Self-hosted FastAPI service (THUMBNAIL_API_URL, THUMBNAIL_API_KEY)
  *   - `gemini`      : Google Gemini API (GEMINI_API_KEY, GEMINI_IMAGE_MODEL default gemini-2.5-flash-image)
  *   - `muapi`       : MuAPI backend used by Anil-matcha/Open-Generative-AI (MUAPI_API_KEY, MUAPI_IMAGE_MODEL default flux-dev)
  *   - `huggingface` : Hugging Face Inference Router (HF_TOKEN, HF_IMAGE_MODEL default black-forest-labs/FLUX.1-schnell)
  *   - `openai`      : OpenAI Images & Vision (OPENAI_API_KEY, OPENAI_IMAGE_MODEL default gpt-image-1)
- *   - `custom`      : Self-hosted HTTP service (CUSTOM_IMAGE_API_URL, CUSTOM_IMAGE_API_KEY)
  *
  * Security rule: Provider names, API keys, model IDs, and raw upstream errors stay
  * strictly server-side and are never serialized to frontend responses.
  */
 
-export type ProviderId = 'gemini' | 'muapi' | 'huggingface' | 'openai' | 'custom' | 'none';
+import { CloudflareWorkersAIProvider, CloudflareProviderError } from './cloudflareProvider';
+
+export type ProviderId = 'cloudflare' | 'gemini' | 'muapi' | 'huggingface' | 'openai' | 'custom' | 'none';
 
 export interface ReferenceImagePart {
   mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
@@ -50,24 +53,30 @@ export interface ProviderConfig {
   hfImageModel?: string;
   muapiApiKey?: string;
   muapiImageModel?: string;
+  cloudflareAccountId?: string;
+  cloudflareApiToken?: string;
+  cloudflareImageModel?: string;
   customImageApiUrl?: string;
   customImageApiKey?: string;
 }
 
 export function resolveActiveProvider(cfg: ProviderConfig): ProviderId {
   const pref = (cfg.imageProvider || 'auto').trim().toLowerCase();
+  const hasCf = Boolean(cfg.cloudflareAccountId && cfg.cloudflareApiToken);
+  if (pref === 'cloudflare' || pref === 'cf') return hasCf ? 'cloudflare' : 'none';
+  if (pref === 'custom' || pref === 'selfhosted' || pref === 'local') return cfg.customImageApiUrl ? 'custom' : 'none';
   if (pref === 'gemini') return cfg.geminiApiKey ? 'gemini' : 'none';
   if (pref === 'muapi') return cfg.muapiApiKey ? 'muapi' : 'none';
   if (pref === 'huggingface' || pref === 'hf') return cfg.hfToken ? 'huggingface' : 'none';
   if (pref === 'openai') return cfg.openaiApiKey ? 'openai' : 'none';
-  if (pref === 'custom') return cfg.customImageApiUrl ? 'custom' : 'none';
 
-  // auto priority
+  // auto priority: Cloudflare Workers AI first, then self-hosted THUMBNAIL_API_URL, then Gemini -> MuAPI -> HF -> OpenAI
+  if (hasCf) return 'cloudflare';
+  if (cfg.customImageApiUrl) return 'custom';
   if (cfg.geminiApiKey) return 'gemini';
   if (cfg.muapiApiKey) return 'muapi';
   if (cfg.hfToken) return 'huggingface';
   if (cfg.openaiApiKey) return 'openai';
-  if (cfg.customImageApiUrl) return 'custom';
   return 'none';
 }
 
@@ -149,6 +158,7 @@ export class ThumbnailImageProvider {
         503
       );
     }
+    if (provider === 'cloudflare') return this.generateWithCloudflare(req);
     if (provider === 'muapi') return this.generateWithMuApi(req);
     if (provider === 'huggingface') return this.generateWithHuggingFace(req);
     if (provider === 'openai') return this.generateWithOpenAI(req);
@@ -159,6 +169,12 @@ export class ThumbnailImageProvider {
       return await this.generateWithGemini(req);
     } catch (err) {
       if (pref === 'auto' && err instanceof ThumbnailImageProviderError && err.statusCode === 429) {
+        if (this.cfg.cloudflareAccountId && this.cfg.cloudflareApiToken) {
+          return this.generateWithCloudflare(req);
+        }
+        if (this.cfg.customImageApiUrl) {
+          return this.generateWithCustom(req);
+        }
         if (this.cfg.muapiApiKey) {
           return this.generateWithMuApi(req);
         }
@@ -168,11 +184,32 @@ export class ThumbnailImageProvider {
         if (this.cfg.openaiApiKey) {
           return this.generateWithOpenAI(req);
         }
-        if (this.cfg.customImageApiUrl) {
-          return this.generateWithCustom(req);
-        }
       }
       throw err;
+    }
+  }
+
+  // ---------------- Cloudflare Workers AI Adapter (dedicated file) ----------------
+  private async generateWithCloudflare(req: GenerateImageRequest): Promise<GenerateImageResult> {
+    const cf = new CloudflareWorkersAIProvider(
+      {
+        accountId: this.cfg.cloudflareAccountId,
+        apiToken: this.cfg.cloudflareApiToken,
+        model: this.cfg.cloudflareImageModel,
+      },
+      this.fetchImpl
+    );
+    try {
+      return await cf.generateImage({
+        prompt: req.prompt,
+        format: req.format,
+        referenceFrames: req.referenceFrames,
+      });
+    } catch (err) {
+      if (err instanceof CloudflareProviderError) {
+        throw new ThumbnailImageProviderError(err.message, err.statusCode);
+      }
+      throw new ThumbnailImageProviderError('Could not generate artwork right now. Please retry.', 502);
     }
   }
 
@@ -606,41 +643,94 @@ export class ThumbnailImageProvider {
     }
   }
 
-  // ---------------- Custom HTTP Adapter (self-hosted thumbnail-api/) ----------------
+  // ---------------- Self-Hosted FastAPI Adapter (THUMBNAIL_API_URL + THUMBNAIL_API_KEY) ----------------
   private async generateWithCustom(req: GenerateImageRequest): Promise<GenerateImageResult> {
     const base = (this.cfg.customImageApiUrl || '').replace(/\/+$/, '');
-    const width = req.format === '9:16' ? 576 : 1024;
-    const height = req.format === '9:16' ? 1024 : 576;
+    const width = req.format === '9:16' ? 720 : 1280;
+    const height = req.format === '9:16' ? 1280 : 720;
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (this.cfg.customImageApiKey) {
       headers.Authorization = `Bearer ${this.cfg.customImageApiKey}`;
     }
 
+    const bodyPayload = JSON.stringify({
+      prompt: req.prompt,
+      style: req.style || 'bold-creator',
+      width,
+      height,
+      referenceImages: req.referenceFrames.slice(0, 4).map((f) => `data:${f.mimeType};base64,${f.data}`),
+    });
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 55_000);
+    let res: Response;
     try {
-      const res = await this.fetchImpl(`${base}/generate`, {
+      res = await this.fetchImpl(`${base}/generate`, {
         method: 'POST',
         headers,
-        body: JSON.stringify({
-          prompt: req.prompt,
-          style: req.style || 'bold-creator',
-          width,
-          height,
-          referenceImages: req.referenceFrames.map((f) => `data:${f.mimeType};base64,${f.data}`),
-        }),
+        body: bodyPayload,
+        signal: controller.signal,
       });
-      const data = (await res.json().catch(() => ({}))) as { imageBase64?: string; mimeType?: string };
-      if (!res.ok) {
-        throw new ThumbnailImageProviderError('Could not generate artwork right now. Please retry.', 502);
-      }
-      const b64 = typeof data.imageBase64 === 'string' ? data.imageBase64 : '';
-      const mime = typeof data.mimeType === 'string' && data.mimeType.startsWith('image/') ? data.mimeType : 'image/png';
-      if (!b64) {
-        throw new ThumbnailImageProviderError('Generator did not return an image.', 502);
-      }
-      return { imageDataUrl: `data:${mime};base64,${b64}`, mimeType: mime };
     } catch (err) {
-      if (err instanceof ThumbnailImageProviderError) throw err;
-      throw new ThumbnailImageProviderError('Could not reach the thumbnail generator. Please retry.', 502);
+      console.error('[selfhosted-api] unreachable:', err instanceof Error ? err.message : String(err));
+      throw new ThumbnailImageProviderError('Generator offline', 503);
+    } finally {
+      clearTimeout(timeout);
     }
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      console.error(`[selfhosted-api] HTTP ${res.status}: ${errText.slice(0, 400)}`);
+      if (res.status === 502 || res.status === 503 || res.status === 504) {
+        throw new ThumbnailImageProviderError('Generator offline', 503);
+      }
+      if (res.status === 429) {
+        throw new ThumbnailImageProviderError('Generator queue is full right now. Please wait a moment and retry.', 429);
+      }
+      throw new ThumbnailImageProviderError(`Could not generate artwork right now (code ${res.status}).`, 502);
+    }
+
+    const data = (await res.json().catch(() => ({}))) as {
+      imageBase64?: string;
+      mimeType?: string;
+      jobId?: string;
+      status?: string;
+    };
+
+    // Optional async job polling so slow GPU/CPU generation avoids Vercel function timeout
+    if (!data.imageBase64 && data.jobId) {
+      const jobId = encodeURIComponent(data.jobId);
+      const started = Date.now();
+      while (Date.now() - started < 45_000) {
+        await new Promise((r) => setTimeout(r, 2000));
+        try {
+          const poll = await this.fetchImpl(`${base}/jobs/${jobId}`, { headers });
+          if (!poll.ok) continue;
+          const jd = (await poll.json().catch(() => ({}))) as {
+            status?: string;
+            imageBase64?: string;
+            mimeType?: string;
+            error?: string;
+          };
+          if (jd.status === 'completed' && jd.imageBase64) {
+            const mime = typeof jd.mimeType === 'string' && jd.mimeType.startsWith('image/') ? jd.mimeType : 'image/png';
+            return { imageDataUrl: `data:${mime};base64,${jd.imageBase64}`, mimeType: mime };
+          }
+          if (jd.status === 'failed') {
+            throw new ThumbnailImageProviderError(jd.error || 'Image generation failed.', 502);
+          }
+        } catch (err) {
+          if (err instanceof ThumbnailImageProviderError) throw err;
+        }
+      }
+      throw new ThumbnailImageProviderError('Generation is still running — please retry in a moment.', 504);
+    }
+
+    const b64 = typeof data.imageBase64 === 'string' ? data.imageBase64 : '';
+    const mime = typeof data.mimeType === 'string' && data.mimeType.startsWith('image/') ? data.mimeType : 'image/png';
+    if (!b64) {
+      throw new ThumbnailImageProviderError('Generator did not return an image.', 502);
+    }
+    return { imageDataUrl: `data:${mime};base64,${b64}`, mimeType: mime };
   }
 }

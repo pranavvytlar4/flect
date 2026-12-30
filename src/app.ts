@@ -405,16 +405,19 @@ export function createApp(options: {
       openaiTextModel: config.openaiTextModel,
       hfToken: config.hfToken,
       hfImageModel: config.hfImageModel,
+      cloudflareAccountId: config.cloudflareAccountId,
+      cloudflareApiToken: config.cloudflareApiToken,
+      cloudflareImageModel: config.cloudflareImageModel,
       muapiApiKey: config.muapiApiKey,
       muapiImageModel: config.muapiImageModel,
-      customImageApiUrl: config.customImageApiUrl,
-      customImageApiKey: config.customImageApiKey,
+      customImageApiUrl: config.thumbnailApiUrl || config.customImageApiUrl,
+      customImageApiKey: config.thumbnailApiKey || config.customImageApiKey,
     },
     options.fetchImpl ?? fetch
   );
   const thumbLimiter = new ThumbnailRateLimiter(
-    config.thumbnailDailyLimit ?? 20,
-    config.thumbnailBurstLimit ?? 5
+    config.thumbnailDailyLimit ?? 3,
+    config.thumbnailBurstLimit ?? 3
   );
 
   const resolveThumbUserKey = (req: Request): string | null => {
@@ -441,8 +444,8 @@ export function createApp(options: {
     res.json({
       configured: imageProvider.isConfigured(),
       authenticated: Boolean(userKey),
-      limit: q?.limit ?? config.thumbnailDailyLimit ?? 20,
-      remaining: q?.remaining ?? config.thumbnailDailyLimit ?? 20,
+      limit: q?.limit ?? config.thumbnailDailyLimit ?? 3,
+      remaining: q?.remaining ?? config.thumbnailDailyLimit ?? 3,
       resetInSec: q?.resetInSec ?? 0,
     });
   });

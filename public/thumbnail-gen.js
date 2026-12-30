@@ -39,8 +39,8 @@ const state = {
   // Server availability & per-user quota (never leaks provider info)
   configured: null,
   authenticated: true,
-  limit: 20,
-  remaining: 20,
+  limit: 3,
+  remaining: 3,
 
   // Source video / YouTube channel items
   ytChannels: [],
@@ -325,13 +325,17 @@ function scoreActionFrame(canvas) {
 }
 
 function makeRefDataUrl(srcCanvas) {
-  const w = 640;
-  const h = Math.max(360, Math.round((srcCanvas.height / Math.max(1, srcCanvas.width)) * w));
+  // Resize reference frames to fit <= 512x512 (keeps payloads fast & within server model limits)
+  const iw = Math.max(1, srcCanvas.width);
+  const ih = Math.max(1, srcCanvas.height);
+  const scale = Math.min(1, 512 / Math.max(iw, ih));
+  const w = Math.max(64, Math.round(iw * scale));
+  const h = Math.max(64, Math.round(ih * scale));
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
   c.getContext('2d').drawImage(srcCanvas, 0, 0, w, h);
-  return c.toDataURL('image/jpeg', 0.78);
+  return c.toDataURL('image/jpeg', 0.82);
 }
 
 function makeFrameSignature(canvas) {
@@ -384,7 +388,7 @@ async function checkStatus() {
       const data = await res.json();
       state.configured = Boolean(data.configured);
       state.authenticated = Boolean(data.authenticated);
-      state.limit = Number(data.limit) || 20;
+      state.limit = Number(data.limit) || 3;
       state.remaining = Number(data.remaining ?? state.limit);
     }
   } catch {

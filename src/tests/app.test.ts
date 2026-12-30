@@ -1819,4 +1819,109 @@ describe('multi-tenant OAuth, webhooks, and admin API integration', () => {
       await store.close();
     }
   });
+
+  it('uses Cloudflare Workers AI flux-2-klein-4b multipart with 3/day cap and zero leaks', async () => {
+    let sawAuth = false;
+    let sawNoSteps = false;
+    let sawRefCount = 0;
+    let hitUrl = '';
+
+    const fakeFetch: typeof fetch = async (input, init) => {
+      hitUrl = typeof input === 'string' ? input : input.toString();
+      const hdrs = new Headers(init?.headers);
+      sawAuth = hdrs.get('authorization') === 'Bearer cf_secret_tok';
+      if (init?.body instanceof FormData) {
+        sawNoSteps = !init.body.has('steps');
+        sawRefCount = ['input_image_0', 'input_image_1', 'input_image_2', 'input_image_3'].filter((k) =>
+          init.body instanceof FormData && init.body.has(k)
+        ).length;
+      }
+      const jpgBuf = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(400, 0x22)]);
+      return new Response(
+        JSON.stringify({ success: true, result: { image: jpgBuf.toString('base64') }, errors: [] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    };
+
+    const config = makeTestConfig({
+      imageProvider: 'cloudflare',
+      cloudflareAccountId: 'acct_12345',
+      cloudflareApiToken: 'cf_secret_tok',
+      cloudflareImageModel: '@cf/black-forest-labs/flux-2-klein-4b',
+      thumbnailDailyLimit: 3,
+      thumbnailBurstLimit: 3,
+    });
+    const { app, store } = createApp({ config, fetchImpl: fakeFetch });
+    await store.init();
+    const server = app.listen(0);
+    await new Promise<void>((resolve) => server.once('listening', resolve));
+    try {
+      const addr = server.address() as AddressInfo;
+      const base = `http://127.0.0.1:${addr.port}`;
+      const fakeFrame = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/';
+
+      for (let i = 0; i < 3; i++) {
+        const res = await fetch(`${base}/api/thumbnails/generate`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-api-key': config.adminApiKey },
+          body: JSON.stringify({
+            prompt: 'epic gta showdown',
+            format: '16:9',
+            referenceFrames: [fakeFrame, fakeFrame, fakeFrame],
+          }),
+        });
+        assert.equal(res.status, 200);
+        const raw = await res.text();
+        assert.equal(raw.toLowerCase().includes('cloudflare'), false);
+        assert.equal(raw.includes('cf_secret_tok'), false);
+      }
+
+      assert.ok(hitUrl.includes('/accounts/acct_12345/ai/run/@cf/black-forest-labs/flux-2-klein-4b'));
+      assert.equal(sawAuth, true);
+      assert.equal(sawNoSteps, true);
+      assert.equal(sawRefCount, 3);
+
+      // 4th request hits exact 3/day cap message
+      const blocked = await fetch(`${base}/api/thumbnails/generate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': config.adminApiKey },
+        body: JSON.stringify({ prompt: 'fourth try', format: '16:9' }),
+      });
+      assert.equal(blocked.status, 429);
+      const bJson = (await blocked.json()) as { error: string };
+      assert.equal(bJson.error, 'Daily limit reached, try again tomorrow.');
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await store.close();
+    }
+  });
+
+  it('returns "Generator offline" when self-hosted THUMBNAIL_API_URL is unreachable', async () => {
+    const fakeFetch: typeof fetch = async () => {
+      throw new TypeError('fetch failed');
+    };
+    const config = makeTestConfig({
+      imageProvider: 'custom',
+      customImageApiUrl: 'https://offline.example.invalid',
+      customImageApiKey: 'local_secret',
+    });
+    const { app, store } = createApp({ config, fetchImpl: fakeFetch });
+    await store.init();
+    const server = app.listen(0);
+    await new Promise<void>((resolve) => server.once('listening', resolve));
+    try {
+      const addr = server.address() as AddressInfo;
+      const res = await fetch(`http://127.0.0.1:${addr.port}/api/thumbnails/generate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': config.adminApiKey },
+        body: JSON.stringify({ prompt: 'test offline', format: '16:9' }),
+      });
+      assert.equal(res.status, 503);
+      const data = (await res.json()) as { error: string };
+      assert.equal(data.error, 'Generator offline');
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await store.close();
+    }
+  });
 });

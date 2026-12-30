@@ -28,6 +28,11 @@ export interface AppConfig {
   openaiTextModel?: string;
   hfToken?: string;
   hfImageModel?: string;
+  cloudflareAccountId?: string;
+  cloudflareApiToken?: string;
+  cloudflareImageModel?: string;
+  thumbnailApiUrl?: string;
+  thumbnailApiKey?: string;
   muapiApiKey?: string;
   muapiImageModel?: string;
   thumbnailDailyLimit?: number;
@@ -87,10 +92,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     openaiTextModel: (env.OPENAI_TEXT_MODEL || 'gpt-4o-mini').trim(),
     hfToken: (env.HF_TOKEN || '').trim(),
     hfImageModel: (env.HF_IMAGE_MODEL || 'black-forest-labs/FLUX.1-schnell').trim(),
+    cloudflareAccountId: (env.CLOUDFLARE_ACCOUNT_ID || '').trim(),
+    cloudflareApiToken: (env.CLOUDFLARE_API_TOKEN || '').trim(),
+    cloudflareImageModel: (env.CLOUDFLARE_IMAGE_MODEL || '@cf/black-forest-labs/flux-2-klein-4b').trim(),
+    thumbnailApiUrl: (env.THUMBNAIL_API_URL || env.CUSTOM_IMAGE_API_URL || '').replace(/\/+$/, ''),
+    thumbnailApiKey: (env.THUMBNAIL_API_KEY || env.CUSTOM_IMAGE_API_KEY || '').trim(),
     muapiApiKey: (env.MUAPI_API_KEY || '').trim(),
     muapiImageModel: (env.MUAPI_IMAGE_MODEL || 'flux-dev').trim(),
-    thumbnailDailyLimit: Math.max(1, Number.parseInt(env.THUMBNAIL_DAILY_LIMIT || '20', 10) || 20),
-    thumbnailBurstLimit: Math.max(1, Number.parseInt(env.THUMBNAIL_BURST_LIMIT || '5', 10) || 5),
+    thumbnailDailyLimit: Math.max(1, Number.parseInt(env.THUMBNAIL_DAILY_LIMIT || '3', 10) || 3),
+    thumbnailBurstLimit: Math.max(1, Number.parseInt(env.THUMBNAIL_BURST_LIMIT || '3', 10) || 3),
     databaseUrl: env.DATABASE_URL || env.POSTGRES_URL || env.POSTGRES_URL_NON_POOLING || '',
     databasePath: env.DATABASE_PATH || './data/ig-automation.db',
   };

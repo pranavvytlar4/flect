@@ -22,7 +22,7 @@ export class ThumbnailRateLimiter {
   private readonly dayMs = 24 * 60 * 60 * 1000;
   private readonly burstMs = 5 * 60 * 1000;
 
-  constructor(dailyLimit = 20, burstLimit = 5) {
+  constructor(dailyLimit = 3, burstLimit = 3) {
     this.dailyLimit = Math.max(1, dailyLimit);
     this.burstLimit = Math.max(1, burstLimit);
   }
@@ -54,7 +54,7 @@ export class ThumbnailRateLimiter {
         limit: this.dailyLimit,
         remaining: 0,
         resetInSec,
-        reason: `Daily limit reached (${this.dailyLimit} thumbnails per 24h). Try again later.`,
+        reason: 'Daily limit reached, try again tomorrow.',
       };
     }
 
