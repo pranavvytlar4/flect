@@ -1302,6 +1302,13 @@
               <div class="th-canvas-stage">
                 <canvas id="thCanvas" width="1280" height="720"></canvas>
               </div>
+              <div class="row" style="gap:8px;align-items:stretch;flex-wrap:wrap;">
+                <input id="thAiPromptInput" class="input" type="text" maxlength="600" placeholder="Describe an AI background (e.g. intense gaming setup with glowing orange lights)..." style="flex:1;min-width:220px;" />
+                <button type="button" id="thAiGenerateBtn" class="btn btn-shimmer btn-sm" style="white-space:nowrap;">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>
+                  <span id="thAiGenerateLabel">Generate with My AI</span>
+                </button>
+              </div>
               <div class="muted" id="thSourceNote" style="font-size:0.78rem;">Pick any video or reel on the right, or upload your own photo. Wrap any word in <code>*asterisks*</code> to highlight it.</div>
             </article>
 
@@ -1588,7 +1595,7 @@
 
   <script src="/bg-canvas.js?v=18"></script>
   <script src="/custom-select.js?v=1"></script>
-  <script src="/app.js?v=72"></script>
+  <script src="/app.js?v=73"></script>
   <script src="/no-copy.js?v=1"></script>
 </body>
 </html>

@@ -381,6 +381,80 @@ export function createApp(options: {
     }
   });
 
+  // Custom self-hosted Thumbnail AI API bridge (forwards securely with server-side Bearer key)
+  app.post('/api/thumbnails/generate', async (req: Request, res: Response) => {
+    const cookies = parseCookies(req.headers.cookie);
+    const igSess = verifySessionToken(cookies.ig_session ?? '', config.oauthStateSecret);
+    const ytSess = verifySessionToken(cookies.yt_session ?? '', config.oauthStateSecret);
+    const adminHdr = req.header('x-api-key') || '';
+    const hasAdmin = Boolean(config.adminApiKey && adminHdr && adminHdr === config.adminApiKey);
+    const hasUser = Boolean((igSess && igSess.accountIds.length > 0) || (ytSess && ytSess.accountIds.length > 0));
+    if (!hasAdmin && !hasUser) {
+      res.status(401).json({ error: 'Unauthorized: sign in to generate AI thumbnails.' });
+      return;
+    }
+
+    if (!config.customImageApiUrl) {
+      res.status(503).json({
+        error:
+          'Your custom Thumbnail AI API is not connected yet. Deploy thumbnail-api/ and set CUSTOM_IMAGE_API_URL (and CUSTOM_IMAGE_API_KEY) in Vercel.',
+      });
+      return;
+    }
+
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const prompt = typeof body.prompt === 'string' ? body.prompt.trim().slice(0, 600) : '';
+    if (!prompt || prompt.length < 2) {
+      res.status(400).json({ error: 'Enter a thumbnail prompt first.' });
+      return;
+    }
+    const format = body.format === '9:16' ? '9:16' : '16:9';
+    const style = typeof body.style === 'string' ? body.style : 'bold-fire';
+    const width = format === '9:16' ? 576 : 1024;
+    const height = format === '9:16' ? 1024 : 576;
+
+    try {
+      const fetchFn = options.fetchImpl ?? fetch;
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (config.customImageApiKey) {
+        headers.Authorization = `Bearer ${config.customImageApiKey}`;
+      }
+      const upstream = await fetchFn(`${config.customImageApiUrl}/generate`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ prompt, style, width, height }),
+      });
+      const data = (await upstream.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!upstream.ok) {
+        res.status(upstream.status).json({
+          error:
+            typeof data.detail === 'string'
+              ? data.detail
+              : typeof data.error === 'string'
+                ? data.error
+                : `Thumbnail AI API returned HTTP ${upstream.status}.`,
+        });
+        return;
+      }
+      const b64 = typeof data.imageBase64 === 'string' ? data.imageBase64 : '';
+      const mime = typeof data.mimeType === 'string' && data.mimeType.startsWith('image/')
+        ? data.mimeType
+        : 'image/png';
+      if (!b64) {
+        res.status(502).json({ error: 'Your Thumbnail AI API did not return imageBase64.' });
+        return;
+      }
+      res.json({
+        imageDataUrl: `data:${mime};base64,${b64}`,
+        promptUsed: typeof data.promptUsed === 'string' ? data.promptUsed : prompt,
+      });
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? `Could not reach your Thumbnail AI API: ${err.message}` : 'Could not reach your Thumbnail AI API.',
+      });
+    }
+  });
+
   app.use('/api/youtube', createYouTubeApiRouter({ config, store, ytApi, encryptionKey }));
   app.use('/api', createApiRouter({ config, store, igApi, encryptionKey }));
 

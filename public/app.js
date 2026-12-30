@@ -4903,6 +4903,8 @@ function renderThumbnailMediaGrid() {
       }
       const note = document.getElementById('thSourceNote');
       if (note) note.textContent = `Based on: ${picked.title.slice(0, 72)}`;
+      const promptInp = document.getElementById('thAiPromptInput');
+      if (promptInp) promptInp.value = picked.title.replace(/#[\w]+/g, '').trim().slice(0, 220);
       renderThumbnailMediaGrid();
       thAutoGenerate(false);
       thLoadImageUrl(picked.thumb);
@@ -4973,6 +4975,44 @@ async function loadThumbnailStudio(force = false) {
   }
 }
 
+document.getElementById('thAiGenerateBtn')?.addEventListener('click', async () => {
+  const promptInp = document.getElementById('thAiPromptInput');
+  const btn = document.getElementById('thAiGenerateBtn');
+  const lbl = document.getElementById('thAiGenerateLabel');
+  const prompt = (promptInp?.value || thState.headline || '').replace(/[*]/g, '').trim();
+  if (!prompt || prompt.length < 2) {
+    toast('Describe the thumbnail scene you want to generate first.', 'bad');
+    promptInp?.focus();
+    return;
+  }
+  if (btn) btn.disabled = true;
+  if (lbl) lbl.textContent = 'Generating...';
+  try {
+    const res = await api('/api/thumbnails/generate', {
+      method: 'POST',
+      body: JSON.stringify({
+        prompt,
+        format: thState.format,
+        style: thState.preset,
+      }),
+    });
+    if (res && res.imageDataUrl) {
+      thState.selectedId = '';
+      renderThumbnailMediaGrid();
+      thLoadImageUrl(res.imageDataUrl);
+      const note = document.getElementById('thSourceNote');
+      if (note) note.textContent = `AI-generated from your API: "${prompt.slice(0, 68)}"`;
+      toast('AI thumbnail generated!');
+    } else {
+      toast('No image returned from your AI API.', 'bad');
+    }
+  } catch (err) {
+    toast(err.message || 'Could not generate AI thumbnail.', 'bad');
+  } finally {
+    if (btn) btn.disabled = false;
+    if (lbl) lbl.textContent = 'Generate with My AI';
+  }
+});
 document.getElementById('thAutoGenBtn')?.addEventListener('click', () => {
   thAutoGenerate(false);
   toast('Auto-generated thumbnail design!');

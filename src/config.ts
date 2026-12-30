@@ -17,6 +17,8 @@ export interface AppConfig {
   googleClientId: string;
   googleClientSecret: string;
   googleRedirectUri: string;
+  customImageApiUrl?: string;
+  customImageApiKey?: string;
   databaseUrl: string;
   databasePath: string;
 }
@@ -61,6 +63,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     googleClientSecret: env.GOOGLE_CLIENT_SECRET || '',
     googleRedirectUri:
       env.GOOGLE_REDIRECT_URI || `${publicBaseUrl}/auth/youtube/callback`,
+    customImageApiUrl: (env.CUSTOM_IMAGE_API_URL || '').replace(/\/+$/, ''),
+    customImageApiKey: env.CUSTOM_IMAGE_API_KEY || '',
     databaseUrl: env.DATABASE_URL || env.POSTGRES_URL || env.POSTGRES_URL_NON_POOLING || '',
     databasePath: env.DATABASE_PATH || './data/ig-automation.db',
   };
