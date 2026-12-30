@@ -5603,6 +5603,120 @@ html[data-theme="light"] .pg-or {
   filter: brightness(1.06);
 }
 
+.tg-concepts-btn {
+  white-space: nowrap;
+  padding: 10px 14px;
+  font-weight: 600;
+}
+
+.tg-concepts-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.tg-concepts-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tg-concept-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.tg-concept-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  height: auto !important;
+  min-width: 0;
+  width: 100%;
+  gap: 6px;
+  padding: 11px 12px !important;
+  border-radius: 11px;
+  border: 1.5px solid var(--border);
+  background: var(--input-bg);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s ease, transform 0.14s ease, background 0.14s ease;
+}
+
+.tg-concept-card:hover {
+  border-color: var(--accent-border);
+  background: var(--surface-hover);
+  transform: translateY(-1px);
+}
+
+.tg-concept-card.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.tg-concept-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.tg-concept-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--text-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.tg-concept-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.tg-concept-badge {
+  font-size: 0.6rem;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--surface-hover);
+  color: var(--text-soft);
+  text-transform: uppercase;
+}
+
+.tg-concept-hl {
+  font-size: 0.9rem;
+  font-weight: 800;
+  line-height: 1.25;
+  color: var(--text);
+  white-space: normal;
+  word-break: break-word;
+}
+
+.tg-concept-sub {
+  font-size: 0.68rem;
+  color: var(--text-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 780px) {
+  .tg-concept-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .tg-progress-wrap {
   display: flex;
   flex-direction: column;

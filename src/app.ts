@@ -1,5 +1,6 @@
 import express, { type Express, type Request, type Response } from 'express';
 import path from 'node:path';
+import { buildProArtPrompt, generateThumbnailConceptsWithAgent } from './services/thumbnailAgent';
 import type { AppConfig } from './config';
 import { parseCookies, parseEncryptionKey, verifySessionToken } from './crypto';
 import { getValidAccountToken } from './services/tokenRefresher';
@@ -388,25 +389,38 @@ export function createApp(options: {
     });
   });
 
-  const buildThumbnailArtPrompt = (rawPrompt: string, style: string, format: '16:9' | '9:16'): string => {
-    const hints: Record<string, string> = {
-      'bold-creator':
-        'dramatic cinematic orange rim lighting, hero subject on one side, open negative space on opposite side for title text, ultra high contrast, glowing ember sparks, Hollywood color grading',
-      'clean-minimal':
-        'clean modern studio lighting, uncluttered minimalist backdrop with generous negative space, crisp editorial framing, sharp focus',
-      tutorial:
-        'sharp tech studio atmosphere, electric cyan and deep navy rim lighting, crisp depth of field, clean dark backdrop with room for title card',
-      'before-after':
-        'dramatic high-contrast transformation scene, split cool blue vs warm gold lighting, sharp central focal subject, energetic glow',
-      podcast:
-        'warm moody studio lighting, soft amber ring light glow behind subject, shallow depth of field bokeh background, rich shadows',
-      reaction:
-        'explosive high-energy YouTube gaming reaction artwork, intense crimson and gold rim light, dynamic angle, speed energy, ultra vivid colors',
-    };
-    const framing = format === '9:16' ? 'vertical 9:16 portrait composition' : 'widescreen 16:9 composition';
-    const hint = hints[style] || hints['bold-creator'];
-    return `${rawPrompt}, ${hint}, ${framing}, professional viral YouTube thumbnail artwork, studio lighting, hyper-detailed, crisp sharp focus, vivid saturated colors, no text, no letters, no words, no watermark, no logo, no UI HUD`;
-  };
+  // Stage 1: Thumbnail Designer Agent — returns 3 high-CTR thumbnail concepts (headline, badge, style, artPrompt)
+  app.post('/api/thumbnails/concepts', async (req: Request, res: Response) => {
+    const cookies = parseCookies(req.headers.cookie);
+    const igSess = verifySessionToken(cookies.ig_session ?? '', config.oauthStateSecret);
+    const ytSess = verifySessionToken(cookies.yt_session ?? '', config.oauthStateSecret);
+    const adminHdr = req.header('x-api-key') || '';
+    const hasAdmin = Boolean(config.adminApiKey && adminHdr && adminHdr === config.adminApiKey);
+    const hasUser = Boolean((igSess && igSess.accountIds.length > 0) || (ytSess && ytSess.accountIds.length > 0));
+    if (!hasAdmin && !hasUser) {
+      res.status(401).json({ error: 'Sign in to generate thumbnail concepts.' });
+      return;
+    }
+
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const topic = typeof body.topic === 'string' ? body.topic.trim().slice(0, 180) : '';
+    if (!topic || topic.length < 2) {
+      res.status(400).json({ error: 'Enter a video title or topic first.' });
+      return;
+    }
+    const format: '16:9' | '9:16' = body.format === '9:16' ? '9:16' : '16:9';
+    const result = await generateThumbnailConceptsWithAgent({
+      apiKey: config.geminiApiKey,
+      textModel: config.geminiTextModel,
+      topic,
+      format,
+      fetchImpl: options.fetchImpl,
+    });
+    res.json({
+      concepts: result.concepts,
+      mode: result.source === 'agent' ? 'ai' : 'smart',
+    });
+  });
 
   // Server-side AI thumbnail generator (API key & provider stay strictly private on the server)
   app.post('/api/thumbnails/generate', async (req: Request, res: Response) => {
@@ -436,7 +450,8 @@ export function createApp(options: {
     }
     const format: '16:9' | '9:16' = body.format === '9:16' ? '9:16' : '16:9';
     const style = typeof body.style === 'string' ? body.style : 'bold-creator';
-    const fullPrompt = buildThumbnailArtPrompt(prompt, style, format);
+    const textSide = typeof body.textSide === 'string' ? body.textSide : undefined;
+    const fullPrompt = buildProArtPrompt(prompt, style, format, textSide);
     const fetchFn = options.fetchImpl ?? fetch;
 
     // Primary private server-side generator (hidden from frontend)

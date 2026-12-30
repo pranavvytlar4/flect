@@ -21,6 +21,7 @@ export interface AppConfig {
   customImageApiKey?: string;
   geminiApiKey?: string;
   geminiImageModel?: string;
+  geminiTextModel?: string;
   databaseUrl: string;
   databasePath: string;
 }
@@ -69,6 +70,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     customImageApiKey: env.CUSTOM_IMAGE_API_KEY || '',
     geminiApiKey: (env.GEMINI_API_KEY || '').trim(),
     geminiImageModel: (env.GEMINI_IMAGE_MODEL || 'gemini-2.5-flash-image').trim(),
+    geminiTextModel: (env.GEMINI_TEXT_MODEL || 'gemini-2.5-flash').trim(),
     databaseUrl: env.DATABASE_URL || env.POSTGRES_URL || env.POSTGRES_URL_NON_POOLING || '',
     databasePath: env.DATABASE_PATH || './data/ig-automation.db',
   };

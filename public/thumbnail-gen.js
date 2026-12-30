@@ -176,6 +176,8 @@ const state = {
   activeSrcTab: '',
   aiConfigured: null, // null = unknown, true/false after /api/thumbnails/status
   aiPromptDirty: false,
+  concepts: [],
+  activeConceptId: '',
 
   frames: [], // { id, time, canvas, thumbUrl, score, scores:{sharpness,lighting,face,space}, faceBox, freeSide, cutout, hasCutout, cutoutQuality, enhancedCanvas }
   selectedFrameId: null,
@@ -2422,6 +2424,7 @@ function bindEvents() {
   });
 
   $('tgAiGenBtn')?.addEventListener('click', () => void generateAiScene());
+  $('tgConceptsBtn')?.addEventListener('click', () => void fetchThumbnailConcepts(true));
 
   $('tgAnalyzeBtn')?.addEventListener('click', () => {
     void (async () => {
@@ -2888,12 +2891,135 @@ async function processYouTubeVideo(item) {
       : `Loaded ${candidates.length} YouTube frames — using full-bleed layout.`;
     setProgress(100, modeMsg, false);
     notify(modeMsg);
+    void fetchThumbnailConcepts(false);
   } catch (err) {
     console.error(err);
     setProgress(0, '', false);
     notify(err.message || 'Could not analyze this YouTube video.', 'bad');
   } finally {
     state.busy = false;
+  }
+}
+
+function escapeHtml(s) {
+  return String(s || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function renderConceptCards() {
+  const wrap = $('tgConceptsWrap');
+  const grid = $('tgConceptGrid');
+  if (!wrap || !grid) return;
+  if (!state.concepts.length) {
+    wrap.classList.add('hidden');
+    grid.innerHTML = '';
+    return;
+  }
+  wrap.classList.remove('hidden');
+  grid.innerHTML = '';
+
+  state.concepts.forEach((c) => {
+    const tplDef = TEMPLATE_DEFS.find((t) => t.id === c.templateId) || TEMPLATE_DEFS[0];
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `tg-concept-card${state.activeConceptId === c.id ? ' active' : ''}`;
+    const safeHl = escapeHtml(c.headline).replace(
+      /\*([^*]+)\*/g,
+      `<span style="color:${c.accentColor};">$1</span>`
+    );
+    btn.innerHTML = `
+      <div class="tg-concept-top">
+        <span class="tg-concept-label"><span class="tg-concept-dot" style="background:${c.accentColor};"></span>${escapeHtml(c.label)}</span>
+        ${c.badge ? `<span class="tg-concept-badge">${escapeHtml(c.badge)}</span>` : ''}
+      </div>
+      <div class="tg-concept-hl">${safeHl}</div>
+      <div class="tg-concept-sub">${escapeHtml(tplDef.name)} &middot; ${c.textSide}</div>
+    `;
+    btn.addEventListener('click', () => void applyConcept(c));
+    grid.appendChild(btn);
+  });
+}
+
+async function fetchThumbnailConcepts(showToast = true) {
+  const topic = ($('tgTopicInput')?.value || state.topic || '').trim();
+  if (topic.length < 2) {
+    if (showToast) {
+      notify('Enter a video title or pick a YouTube video first.', 'bad');
+      $('tgTopicInput')?.focus();
+    }
+    return;
+  }
+  const btn = $('tgConceptsBtn');
+  const badge = $('tgConceptsBadge');
+  if (btn) btn.disabled = true;
+  if (badge) badge.textContent = 'Thinking…';
+  try {
+    const res = await fetch('/api/thumbnails/concepts', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ topic, format: state.format }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !Array.isArray(data.concepts) || !data.concepts.length) {
+      throw new Error('Could not generate concepts right now.');
+    }
+    state.concepts = data.concepts;
+    state.activeConceptId = '';
+    if (badge) badge.textContent = data.mode === 'ai' ? 'AI Agent' : 'Smart';
+    renderConceptCards();
+    if (showToast) notify(`Generated ${data.concepts.length} thumbnail concepts!`);
+  } catch (err) {
+    if (badge) badge.textContent = 'Smart';
+    if (showToast) notify(err.message || 'Could not suggest concepts.', 'bad');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function applyConcept(concept) {
+  if (!concept) return;
+  pushUndo();
+  state.activeConceptId = concept.id;
+  state.templateId = TEMPLATE_DEFS.some((t) => t.id === concept.templateId) ? concept.templateId : 'bold-creator';
+  applyTemplateDefaults(state.templateId, false);
+  state.editor.headline = concept.headline;
+  state.editor.badge = concept.badge || '';
+  state.editor.accentColor = concept.accentColor || state.editor.accentColor;
+  state.editor.position = concept.textSide || 'auto';
+  state.autoHeadline = concept.headline;
+  saveCurrentTemplateOverride();
+
+  const aiInp = $('tgAiPromptInput');
+  if (aiInp && concept.artPrompt) {
+    aiInp.value = concept.artPrompt;
+    state.aiPromptDirty = true;
+  }
+
+  renderConceptCards();
+  syncEditorControls();
+
+  if (state.aiConfigured === null) await checkAiApiStatus();
+  if (state.aiConfigured && concept.artPrompt) {
+    await generateAiScene({
+      promptOverride: concept.artPrompt,
+      textSide: concept.textSide,
+      keepHeadline: concept.headline,
+    });
+    return;
+  }
+
+  if (state.frames.length) {
+    $('tgResultsSection')?.classList.remove('hidden');
+    $('tgEditorSection')?.classList.remove('hidden');
+    renderMainCanvas();
+    renderTemplateGallery();
+    notify(`Applied "${concept.label}" concept!`);
+  } else {
+    notify(`Applied "${concept.label}" — now upload or pick a video.`);
   }
 }
 
@@ -2934,7 +3060,7 @@ function loadDataUrlImage(dataUrl) {
   });
 }
 
-async function generateAiScene() {
+async function generateAiScene(options = {}) {
   if (state.busy) return;
   if (state.aiConfigured === null) await checkAiApiStatus();
   if (!state.aiConfigured) {
@@ -2949,7 +3075,7 @@ async function generateAiScene() {
 
   const promptInp = $('tgAiPromptInput');
   const topicInp = $('tgTopicInput');
-  const prompt = (promptInp?.value || topicInp?.value || state.topic || '').trim();
+  const prompt = (options.promptOverride || promptInp?.value || topicInp?.value || state.topic || '').trim();
   if (prompt.length < 2) {
     notify('Describe the thumbnail scene first (or pick a YouTube video).', 'bad');
     promptInp?.focus();
@@ -2989,6 +3115,7 @@ async function generateAiScene() {
         prompt,
         style: state.templateId,
         format: state.format,
+        ...(options.textSide ? { textSide: options.textSide } : { textSide: state.editor.position === 'auto' ? 'left' : state.editor.position }),
         ...(referenceImageDataUrl ? { referenceImageDataUrl } : {}),
       }),
     });
@@ -3036,7 +3163,7 @@ async function generateAiScene() {
     state.sourceMode = 'ai';
     state.frames = [aiFrame, ...state.frames.filter((f) => !f.id.startsWith('ai-')).slice(0, 5)];
     state.selectedFrameId = aiFrame.id;
-    state.autoHeadline = makeHeadlineFromTopic(topicInp?.value || state.topic || prompt);
+    state.autoHeadline = options.keepHeadline || makeHeadlineFromTopic(topicInp?.value || state.topic || prompt);
     state.editor.headline = state.autoHeadline;
 
     $('tgResultsSection')?.classList.remove('hidden');
