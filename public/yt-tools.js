@@ -81,7 +81,9 @@ function videoOptionsHtml(selectedId = '') {
     .map((v) => {
       const sel = v.id === selectedId ? ' selected' : '';
       const tag = v.type === 'short' ? '[Short]' : v.type === 'live' ? '[Live]' : '[Video]';
-      return `<option value="${esc(v.id)}"${sel}>${esc(tag)} ${esc(v.title)}</option>`;
+      const rawTitle = String(v.title || v.id);
+      const shortTitle = rawTitle.length > 52 ? `${rawTitle.slice(0, 51)}…` : rawTitle;
+      return `<option value="${esc(v.id)}" title="${esc(rawTitle)}"${sel}>${esc(tag)} ${esc(shortTitle)}</option>`;
     })
     .join('');
 }

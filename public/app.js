@@ -524,7 +524,7 @@ function switchView(view) {
   if (['ytthumb', 'ytmod', 'ytopt', 'ytfirst', 'ytgrowth', 'ytlive'].includes(view) && state.authenticated) {
     void (async () => {
       try {
-        const mod = await import('/yt-tools.js?v=1');
+        const mod = await import('/yt-tools.js?v=2');
         if (typeof mod.initYouTubeToolView === 'function') {
           const chId = state.ytChannels?.[0]?.id || '';
           const cachedVids = chId && state.ytVideosCache?.[chId] ? state.ytVideosCache[chId] : [];
