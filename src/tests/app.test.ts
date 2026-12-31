@@ -1882,3 +1882,267 @@ describe('multi-tenant OAuth, webhooks, and admin API integration', () => {
     }
   });
 });
+
+function makeMinimalPng(width: number, height: number): Buffer {
+  const buf = Buffer.alloc(32);
+  buf.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
+  buf.writeUInt32BE(13, 8);
+  buf.write('IHDR', 12, 'ascii');
+  buf.writeUInt32BE(width, 16);
+  buf.writeUInt32BE(height, 20);
+  buf[24] = 8; // bit depth
+  buf[25] = 2; // RGB
+  return buf;
+}
+
+describe('YouTube pro features (1-6) & quota guard', () => {
+  it('enforces thumbnail validation, moderation dry-run/batch/undo, optimizer snapshot/restore, first comment, growth alerts, and live chat bot guards', async () => {
+    const modCalls: Array<{ url: string; method: string }> = [];
+    const videoUpdates: Array<Record<string, unknown>> = [];
+    const postedTopComments: string[] = [];
+    const liveReplies: string[] = [];
+    const liveDeletes: string[] = [];
+    let thumbUploads = 0;
+
+    const fakeFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      const method = (init?.method || 'GET').toUpperCase();
+
+      if (url.includes('upload/youtube/v3/thumbnails/set')) {
+        thumbUploads += 1;
+        return new Response(JSON.stringify({ items: [{ default: { url: 'https://i.ytimg.com/vi/abc12345/default.jpg' } }] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/youtube/v3/comments/setModerationStatus')) {
+        modCalls.push({ url, method });
+        return new Response(null, { status: 204 });
+      }
+      if (url.includes('/youtube/v3/videos?part=snippet') && method === 'PUT') {
+        const parsed = JSON.parse(String(init?.body || '{}')) as { id: string; snippet: Record<string, unknown> };
+        videoUpdates.push(parsed);
+        return new Response(JSON.stringify({ id: parsed.id, snippet: parsed.snippet }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/youtube/v3/videos?part=')) {
+        const nowIso = new Date(Date.now() + 5000).toISOString();
+        const oldIso = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString();
+        return new Response(JSON.stringify({
+          items: [
+            {
+              id: 'vid_new_1',
+              snippet: { title: 'New Public Upload', description: 'Original desc', tags: ['gaming'], categoryId: '20', defaultLanguage: 'en', publishedAt: nowIso },
+              status: { privacyStatus: 'public' },
+              processingDetails: { processingStatus: 'succeeded' },
+              statistics: { viewCount: '50', likeCount: '5', commentCount: '1' },
+            },
+            {
+              id: 'vid_low_1',
+              snippet: { title: 'Low Views Video', description: 'd', tags: ['gta'], categoryId: '20', publishedAt: oldIso },
+              status: { privacyStatus: 'public' },
+              statistics: { viewCount: '100', likeCount: '10', commentCount: '2' },
+            },
+            {
+              id: 'vid_base_1',
+              snippet: { title: 'Base 1', description: 'd', tags: [], categoryId: '20', publishedAt: oldIso },
+              status: { privacyStatus: 'public' },
+              statistics: { viewCount: '1000', likeCount: '100', commentCount: '20' },
+            },
+            {
+              id: 'vid_base_2',
+              snippet: { title: 'Base 2', description: 'd', tags: [], categoryId: '20', publishedAt: oldIso },
+              status: { privacyStatus: 'public' },
+              statistics: { viewCount: '1200', likeCount: '120', commentCount: '25' },
+            },
+            {
+              id: 'vid_base_3',
+              snippet: { title: 'Base 3', description: 'd', tags: [], categoryId: '20', publishedAt: oldIso },
+              status: { privacyStatus: 'public' },
+              statistics: { viewCount: '1100', likeCount: '110', commentCount: '22' },
+            },
+          ],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (url.includes('/youtube/v3/channels?part=contentDetails')) {
+        return new Response(JSON.stringify({ items: [{ contentDetails: { relatedPlaylists: { uploads: 'UU_TEST' } } }] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/youtube/v3/playlistItems')) {
+        const nowIso = new Date(Date.now() + 5000).toISOString();
+        const oldIso = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString();
+        return new Response(JSON.stringify({
+          items: [
+            { snippet: { title: 'New Public Upload', publishedAt: nowIso, resourceId: { videoId: 'vid_new_1' } } },
+            { snippet: { title: 'Old Upload', publishedAt: oldIso, resourceId: { videoId: 'vid_low_1' } } },
+            { snippet: { title: 'Base 1', publishedAt: oldIso, resourceId: { videoId: 'vid_base_1' } } },
+            { snippet: { title: 'Base 2', publishedAt: oldIso, resourceId: { videoId: 'vid_base_2' } } },
+            { snippet: { title: 'Base 3', publishedAt: oldIso, resourceId: { videoId: 'vid_base_3' } } },
+          ],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (url.includes('/youtube/v3/commentThreads') && method === 'GET') {
+        return new Response(JSON.stringify({
+          items: [
+            { snippet: { videoId: 'vid_new_1', topLevelComment: { id: 'c_spam_1', snippet: { authorDisplayName: 'Bot1', authorChannelId: { value: 'UC_BOT1' }, textOriginal: 'free nitro at bit.ly/scam123', publishedAt: new Date().toISOString() } } } },
+            { snippet: { videoId: 'vid_new_1', topLevelComment: { id: 'c_trusted', snippet: { authorDisplayName: 'TrustedPal', authorChannelId: { value: 'UC_TRUSTED' }, textOriginal: 'free nitro joke', publishedAt: new Date().toISOString() } } } },
+            { snippet: { videoId: 'vid_new_1', topLevelComment: { id: 'c_owner', snippet: { authorDisplayName: 'MyChannel', authorChannelId: { value: 'UC_OWNER' }, textOriginal: 'bit.ly/ownlink', publishedAt: new Date().toISOString() } } } },
+          ],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (url.includes('/youtube/v3/commentThreads?part=snippet') && method === 'POST') {
+        const b = JSON.parse(String(init?.body || '{}')) as { snippet?: { topLevelComment?: { snippet?: { textOriginal?: string } } } };
+        postedTopComments.push(b.snippet?.topLevelComment?.snippet?.textOriginal || '');
+        return new Response(JSON.stringify({ id: 'thread_1', snippet: { topLevelComment: { id: 'top_cmt_1' } } }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/youtube/v3/liveBroadcasts')) {
+        return new Response(JSON.stringify({
+          items: [{ id: 'bc_1', snippet: { title: 'GTA RP Live', liveChatId: 'chat_1' }, status: { lifeCycleStatus: 'live' } }],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (url.includes('/youtube/v3/liveChat/messages') && method === 'GET') {
+        const nowIso = new Date().toISOString();
+        return new Response(JSON.stringify({
+          nextPageToken: 'tok2',
+          pollingIntervalMillis: 5000,
+          items: [
+            { id: 'lm_own', snippet: { publishedAt: nowIso, textMessageDetails: { messageText: '!discord' } }, authorDetails: { channelId: 'UC_OWNER', displayName: 'Owner' } },
+            { id: 'lm_cmd', snippet: { publishedAt: nowIso, textMessageDetails: { messageText: '!discord' } }, authorDetails: { channelId: 'UC_V1', displayName: 'Viewer1' } },
+            { id: 'lm_spam', snippet: { publishedAt: nowIso, textMessageDetails: { messageText: 'free nitro bit.ly/bad' } }, authorDetails: { channelId: 'UC_V2', displayName: 'Spammer' } },
+          ],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (url.includes('/youtube/v3/liveChat/messages') && method === 'POST') {
+        const b = JSON.parse(String(init?.body || '{}')) as { snippet?: { textMessageDetails?: { messageText?: string } } };
+        liveReplies.push(b.snippet?.textMessageDetails?.messageText || '');
+        return new Response(JSON.stringify({ id: 'lm_reply_1' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (url.includes('/youtube/v3/liveChat/messages?id=') && method === 'DELETE') {
+        liveDeletes.push(url);
+        return new Response(null, { status: 204 });
+      }
+      return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+    };
+
+    const config = makeTestConfig({ googleClientId: 'gid', googleClientSecret: 'gsec' });
+    const { app, store, encryptionKey } = createApp({ config, fetchImpl: fakeFetch });
+    await store.init();
+    const { channel } = await store.upsertYouTubeChannel({
+      channelId: 'UC_OWNER',
+      title: 'MyChannel',
+      handle: '@mychannel',
+      accessTokenEnc: encryptToken('yt-tok', encryptionKey),
+      refreshTokenEnc: encryptToken('yt-ref', encryptionKey),
+      tokenExpiresAt: Date.now() + 3600_000,
+    });
+
+    const server = app.listen(0);
+    await new Promise<void>((resolve) => server.once('listening', resolve));
+    const addr = server.address() as AddressInfo;
+    const base = `http://127.0.0.1:${addr.port}/api/youtube/channels/${channel.id}`;
+    const hdr = { 'x-api-key': config.adminApiKey, 'Content-Type': 'application/json' };
+
+    try {
+      // Feature #1: rejects wrong dims
+      const badPng = makeMinimalPng(640, 360).toString('base64');
+      const rBad = await fetch(`${base}/videos/vid_new_1/thumbnail`, {
+        method: 'POST', headers: hdr, body: JSON.stringify({ imageDataUrl: `data:image/png;base64,${badPng}` }),
+      });
+      assert.equal(rBad.status, 400);
+
+      // Feature #1: accepts 1280x720 PNG and rejects duplicate
+      const goodPng = makeMinimalPng(1280, 720).toString('base64');
+      const rGood = await fetch(`${base}/videos/vid_new_1/thumbnail`, {
+        method: 'POST', headers: hdr, body: JSON.stringify({ imageDataUrl: `data:image/png;base64,${goodPng}` }),
+      });
+      assert.equal(rGood.status, 200);
+      assert.equal(thumbUploads, 1);
+      const rDup = await fetch(`${base}/videos/vid_new_1/thumbnail`, {
+        method: 'POST', headers: hdr, body: JSON.stringify({ imageDataUrl: `data:image/png;base64,${goodPng}` }),
+      });
+      assert.equal(rDup.status, 409);
+
+      // Feature #2: default OFF, dry-run skips write, live batches heldForReview & Undo works
+      const modInit = await (await fetch(`${base}/moderation`, { headers: hdr })).json() as { enabled: boolean; config: { dryRun: boolean } };
+      assert.equal(modInit.enabled, false);
+      assert.equal(modInit.config.dryRun, true);
+      await fetch(`${base}/moderation/settings`, {
+        method: 'PUT', headers: hdr, body: JSON.stringify({ enabled: true, dryRun: false, trustedAuthors: ['UC_TRUSTED'], bannedWords: ['badword'] }),
+      });
+      const modRun = await (await fetch(`${base}/moderation/run`, { method: 'POST', headers: hdr })).json() as { result: { held: number }; actions: Array<{ id: string; commentId: string; actionStatus: string }> };
+      assert.equal(modRun.result.held, 1);
+      assert.equal(modCalls.length, 1);
+      assert.ok(modCalls[0].url.includes('moderationStatus=heldForReview'));
+      assert.equal(modCalls[0].url.includes('c_trusted'), false);
+      assert.equal(modCalls[0].url.includes('c_owner'), false);
+      const heldAction = modRun.actions[0];
+      const undoRes = await fetch(`${base}/moderation/${heldAction.id}/undo`, { method: 'POST', headers: hdr });
+      assert.equal(undoRes.status, 200);
+      assert.ok(modCalls[1].url.includes('moderationStatus=published'));
+
+      // Feature #3: optimize draft + save preserves categoryId/defaultLanguage + restore
+      const optRes = await (await fetch(`${base}/videos/vid_new_1/optimize`, {
+        method: 'POST', headers: hdr, body: JSON.stringify({ title: 'GTA RP Police Chase', description: '', tags: ['gta'] }),
+      })).json() as { suggestions: { titles: string[] } };
+      assert.equal(optRes.suggestions.titles.length, 5);
+      const saveRes = await (await fetch(`${base}/videos/vid_new_1/metadata`, {
+        method: 'PUT', headers: hdr, body: JSON.stringify({ title: 'New Optimized Title', description: 'New desc', tags: ['gta', 'rp'] }),
+      })).json() as { snapshots: Array<{ id: string; title: string }> };
+      assert.equal(saveRes.snapshots.length, 1);
+      assert.equal(saveRes.snapshots[0].title, 'New Public Upload');
+      assert.equal((videoUpdates[0].snippet as Record<string, unknown>).categoryId, '20');
+      assert.equal((videoUpdates[0].snippet as Record<string, unknown>).defaultLanguage, 'en');
+      const restoreRes = await fetch(`${base}/videos/vid_new_1/restore/${saveRes.snapshots[0].id}`, { method: 'POST', headers: hdr });
+      assert.equal(restoreRes.status, 200);
+      assert.equal((videoUpdates[1].snippet as Record<string, unknown>).title, 'New Public Upload');
+
+      // Feature #4: Auto First Comment posts once only on new public upload
+      await fetch(`${base}/first-comment/settings`, {
+        method: 'PUT', headers: hdr, body: JSON.stringify({ enabled: true, templateText: 'Welcome to {{title}}!' }),
+      });
+      await fetch(`${base}/first-comment/run`, { method: 'POST', headers: hdr });
+      await fetch(`${base}/first-comment/run`, { method: 'POST', headers: hdr });
+      assert.equal(postedTopComments.length, 1);
+      assert.equal(postedTopComments[0], 'Welcome to New Public Upload!');
+
+      // Feature #5: Growth Alerts flags vid_low_1 below median & dismisses
+      const growthRes = await (await fetch(`${base}/growth/snapshot`, { method: 'POST', headers: hdr })).json() as { result: { alertsCreated: number }; alerts: Array<{ id: string; videoId: string }> };
+      assert.equal(growthRes.result.alertsCreated, 1);
+      assert.equal(growthRes.alerts[0].videoId, 'vid_low_1');
+      const disRes = await fetch(`${base}/growth/alerts/${growthRes.alerts[0].id}/dismiss`, { method: 'POST', headers: hdr });
+      assert.equal(disRes.status, 200);
+
+      // Feature #6: Live Chat Bot handles !discord, ignores own message, deletes spam via liveChatMessages.delete
+      await fetch(`${base}/live-bot/settings`, {
+        method: 'PUT', headers: hdr, body: JSON.stringify({ enabled: true, spamModEnabled: true, commands: { '!discord': 'discord.gg/flect', '!specs': 'RTX', '!ip': 'rp.ip', '!rank': 'Gold' } }),
+      });
+      const startRes = await fetch(`${base}/live-bot/sessions/start`, { method: 'POST', headers: hdr });
+      assert.equal(startRes.status, 201);
+      const tick1 = await (await fetch(`${base}/live-bot/tick`, { method: 'POST', headers: hdr })).json() as { result: { replied: number; skippedOwn: number; deletedSpam: number } };
+      assert.equal(tick1.result.replied, 1);
+      assert.equal(tick1.result.skippedOwn, 1);
+      assert.equal(tick1.result.deletedSpam, 1);
+      assert.equal(liveReplies[0], 'discord.gg/flect');
+      assert.equal(liveDeletes.length, 1);
+      // Duplicate tick does not repeat reply/delete
+      const tick2 = await (await fetch(`${base}/live-bot/tick`, { method: 'POST', headers: hdr })).json() as { result: { replied: number; deletedSpam: number } };
+      assert.equal(tick2.result.replied, 0);
+      assert.equal(tick2.result.deletedSpam, 0);
+
+      // Quota summary tracked everything accurately
+      const quotaRes = await (await fetch(`${base}/quota`, { headers: hdr })).json() as { quota: { globalUsed: number; dailyLimit: number } };
+      assert.ok(quotaRes.quota.globalUsed > 200);
+      assert.equal(quotaRes.quota.dailyLimit, 10_000);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await store.close();
+    }
+  });
+});

@@ -1,4 +1,5 @@
-import { Router, type NextFunction, type Request, type Response } from 'express';
+import crypto from 'node:crypto';
+import express, { Router, type NextFunction, type Request, type Response } from 'express';
 import { assertYouTubeOAuthConfigured, type AppConfig } from '../config';
 import {
   createSessionToken,
@@ -10,10 +11,43 @@ import {
   verifySignedState,
 } from '../crypto';
 import { toPublicYouTubeChannel, type AutomationStore } from '../db';
+import { MAX_THUMBNAIL_BYTES, inspectImageBuffer } from '../services/imageDimensions';
+import type { ThumbnailImageProvider } from '../services/imageProvider';
 import { extractYouTubeVideoId, validateRuleInput } from '../services/ruleEngine';
-import type { YouTubeApiClient } from '../services/youtubeApi';
+import {
+  DEFAULT_FIRST_COMMENT_CONFIG,
+  DEFAULT_GROWTH_CONFIG,
+  runAutoFirstCommentPass,
+  runGrowthAlertsPass,
+  runLiveChatBotTick,
+  runModerationPass,
+} from '../services/youtubeAutomations';
+import { YouTubeApiError, type YouTubeApiClient } from '../services/youtubeApi';
+import {
+  DEFAULT_LIVE_BOT_CONFIG,
+  LiveChatCooldownTracker,
+  normalizeLiveBotConfig,
+} from '../services/youtubeLiveBot';
+import {
+  DEFAULT_MODERATION_CONFIG,
+  normalizeModerationConfig,
+} from '../services/youtubeModeration';
+import { generateVideoOptimization } from '../services/youtubeOptimizer';
 import { getValidYouTubeToken, pollYouTubeChannel } from '../services/youtubePoller';
-import type { RuleMatchType } from '../types';
+import {
+  YouTubeQuotaExceededError,
+  consumeQuotaOrThrow,
+  getQuotaSummary,
+  markQuotaExhaustedForToday,
+  withYouTubeCache,
+} from '../services/youtubeQuota';
+import type {
+  RuleMatchType,
+  YouTubeFirstCommentConfig,
+  YouTubeGrowthConfig,
+  YouTubeLiveBotConfig,
+  YouTubeModerationConfig,
+} from '../types';
 import { renderHtmlPage } from './auth';
 
 const VALID_MATCH_TYPES = new Set<RuleMatchType>(['exact', 'contains', 'starts_with', 'regex']);
@@ -156,9 +190,33 @@ export function createYouTubeApiRouter(deps: {
   store: AutomationStore;
   ytApi: YouTubeApiClient;
   encryptionKey: Buffer | null;
+  imageProvider?: ThumbnailImageProvider;
 }): Router {
   const router = Router();
-  const { config, store, ytApi, encryptionKey } = deps;
+  const { config, store, ytApi, encryptionKey, imageProvider } = deps;
+  const liveCooldowns = new LiveChatCooldownTracker();
+
+  const isQuotaApiErr = (err: unknown): boolean =>
+    err instanceof YouTubeApiError && (err.reason === 'quotaExceeded' || err.reason === 'dailyLimitExceeded');
+
+  function sendYouTubeError(res: Response, err: unknown, fallback: string): void {
+    if (err instanceof YouTubeQuotaExceededError) {
+      res.status(429).json({
+        error: err.message,
+        quotaExceeded: true,
+        remaining: err.remaining,
+        required: err.required,
+        quotaDatePt: err.quotaDatePt,
+      });
+      return;
+    }
+    if (err instanceof YouTubeApiError) {
+      const status = err.status >= 400 && err.status < 600 ? err.status : 502;
+      res.status(status).json({ error: err.message, reason: err.reason });
+      return;
+    }
+    res.status(502).json({ error: err instanceof Error ? err.message : fallback });
+  }
 
   function asyncHandler(fn: (req: AuthRequest, res: Response, next: NextFunction) => Promise<void>) {
     return (req: AuthRequest, res: Response, next: NextFunction): void => {
@@ -355,6 +413,7 @@ export function createYouTubeApiRouter(deps: {
       res.status(404).json({ error: 'YouTube channel not found.' });
       return;
     }
+    const force = req.query.refresh === '1' || req.query.refresh === 'true';
     try {
       const accessToken = await getValidYouTubeToken({
         channel: ch,
@@ -363,10 +422,29 @@ export function createYouTubeApiRouter(deps: {
         encryptionKey,
         now: Date.now(),
       });
-      const grouped = await ytApi.listCategorizedVideos(accessToken, ch.channelId, 24);
+      const cached = await withYouTubeCache({
+        store,
+        cacheKey: `yt:videos:${ch.id}`,
+        channelId: ch.id,
+        ttlMs: 10 * 60 * 1000,
+        forceRefresh: force,
+        loader: async () => {
+          await consumeQuotaOrThrow({
+            store,
+            channelId: ch.id,
+            endpoint: 'playlistItems.list',
+            units: 3,
+          });
+          return ytApi.listCategorizedVideos(accessToken, ch.channelId, 24);
+        },
+      });
+      const grouped = cached.data;
       const flat = [...grouped.videos, ...grouped.shorts, ...grouped.lives];
-      res.json({ videos: flat, grouped });
+      res.json({ videos: flat, grouped, cached: cached.fromCache });
     } catch (err) {
+      if (isQuotaApiErr(err)) {
+        await markQuotaExhaustedForToday({ store, channelId: ch.id, endpoint: 'playlistItems.list' });
+      }
       res.json({
         videos: [],
         grouped: { videos: [], shorts: [], lives: [] },
@@ -406,6 +484,758 @@ export function createYouTubeApiRouter(deps: {
     }
     const deletedCount = await store.clearYouTubeLogs(ch.id);
     res.json({ deleted: true, deletedCount });
+  }));
+
+  // ---------- Shared Quota & Feature Summary ----------
+  router.get('/channels/:id/quota', asyncHandler(async (req, res) => {
+    const quota = await getQuotaSummary({ store, channelId: req.params.id });
+    res.json({ quota });
+  }));
+
+  router.get('/channels/:id/features', asyncHandler(async (req, res) => {
+    const [mod, firstCmt, growth, liveBot, quota] = await Promise.all([
+      store.getYouTubeFeatureSetting<YouTubeModerationConfig>(req.params.id, 'comment_moderation'),
+      store.getYouTubeFeatureSetting<YouTubeFirstCommentConfig>(req.params.id, 'auto_first_comment'),
+      store.getYouTubeFeatureSetting<YouTubeGrowthConfig>(req.params.id, 'growth_alerts'),
+      store.getYouTubeFeatureSetting<YouTubeLiveBotConfig>(req.params.id, 'live_chat_bot'),
+      getQuotaSummary({ store, channelId: req.params.id }),
+    ]);
+    res.json({
+      quota,
+      features: {
+        comment_moderation: { enabled: Boolean(mod?.enabled), config: normalizeModerationConfig(mod?.config) },
+        auto_first_comment: { enabled: Boolean(firstCmt?.enabled), config: { ...DEFAULT_FIRST_COMMENT_CONFIG, ...(firstCmt?.config ?? {}) } },
+        growth_alerts: { enabled: Boolean(growth?.enabled), config: { ...DEFAULT_GROWTH_CONFIG, ...(growth?.config ?? {}) } },
+        live_chat_bot: { enabled: Boolean(liveBot?.enabled), config: normalizeLiveBotConfig(liveBot?.config) },
+      },
+    });
+  }));
+
+  // ---------- Feature #1: Set Thumbnail (thumbnails.set) ----------
+  router.get('/channels/:id/thumbnails/history', asyncHandler(async (req, res) => {
+    const uploads = await store.listYouTubeThumbnailUploads(req.params.id, 30);
+    const quota = await getQuotaSummary({ store, channelId: req.params.id });
+    res.json({ uploads, quota });
+  }));
+
+  const thumbBodyParsers = [
+    express.raw({ type: ['image/jpeg', 'image/png'], limit: '2mb' }),
+    express.json({ limit: '3mb' }),
+  ];
+
+  router.post(
+    '/channels/:id/videos/:videoId/thumbnail',
+    ...thumbBodyParsers,
+    asyncHandler(async (req, res) => {
+      const ch = await store.getYouTubeChannelById(req.params.id);
+      if (!ch) {
+        res.status(404).json({ error: 'YouTube channel not found.' });
+        return;
+      }
+      const videoId = extractYouTubeVideoId(req.params.videoId) || req.params.videoId.trim();
+      if (!/^[a-zA-Z0-9_-]{6,20}$/.test(videoId)) {
+        res.status(400).json({ error: 'Invalid YouTube video ID.' });
+        return;
+      }
+
+      let imageBuffer: Buffer | null = null;
+      let force = false;
+      if (Buffer.isBuffer(req.body)) {
+        imageBuffer = req.body;
+        force = req.query.force === '1' || req.query.force === 'true';
+      } else if (req.body && typeof req.body === 'object') {
+        const b = req.body as Record<string, unknown>;
+        force = b.force === true;
+        const dataUrl = typeof b.imageDataUrl === 'string' ? b.imageDataUrl.trim() : '';
+        const m = /^data:(image\/(?:jpeg|png));base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
+        if (m) {
+          imageBuffer = Buffer.from(m[2], 'base64');
+        }
+      }
+
+      if (!imageBuffer || imageBuffer.length === 0) {
+        res.status(400).json({ error: 'Provide a JPEG or PNG image (1280×720, under 2 MB).' });
+        return;
+      }
+      if (imageBuffer.length >= MAX_THUMBNAIL_BYTES) {
+        res.status(413).json({
+          error: `Thumbnail must be strictly under 2 MB (got ${(imageBuffer.length / (1024 * 1024)).toFixed(2)} MB).`,
+        });
+        return;
+      }
+
+      const info = inspectImageBuffer(imageBuffer);
+      if (!info) {
+        res.status(400).json({ error: 'File must be a valid JPEG or PNG image.' });
+        return;
+      }
+      if (info.width !== 1280 || info.height !== 720) {
+        res.status(400).json({
+          error: `Thumbnail must be exactly 1280×720 (got ${info.width}×${info.height}).`,
+        });
+        return;
+      }
+
+      const contentHash = crypto.createHash('sha256').update(imageBuffer).digest('hex');
+      if (!force) {
+        const recent = await store.listYouTubeThumbnailUploads(ch.id, 30);
+        const dup = recent.find((u) => u.videoId === videoId && u.contentHash === contentHash && u.status === 'uploaded');
+        if (dup) {
+          res.status(409).json({
+            error: 'This exact thumbnail was already uploaded to this video.',
+            duplicate: true,
+            upload: dup,
+          });
+          return;
+        }
+      }
+
+      try {
+        const accessToken = await getValidYouTubeToken({ channel: ch, store, ytApi, encryptionKey, now: Date.now() });
+
+        // Verify ownership & Shorts processing status before spending 50 units
+        await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'videos.list' });
+        const [video] = await ytApi.getVideoDetails(accessToken, [videoId]);
+        if (!video) {
+          res.status(404).json({ error: 'Video not found on your connected YouTube channel.' });
+          return;
+        }
+        if (video.processingStatus && video.processingStatus !== 'succeeded') {
+          res.status(409).json({
+            error: `YouTube is still processing this video (${video.processingStatus}). Try again once processing finishes.`,
+          });
+          return;
+        }
+
+        await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'thumbnails.set' });
+        const result = await ytApi.uploadThumbnail(accessToken, videoId, imageBuffer, info.mimeType);
+
+        const upload = await store.addYouTubeThumbnailUpload({
+          channelId: ch.id,
+          videoId,
+          sizeBytes: info.sizeBytes,
+          mimeType: info.mimeType,
+          contentHash,
+          status: 'uploaded',
+        });
+        await store.addYouTubeLog({
+          channelId: ch.id,
+          commentId: `thumb:${videoId}:${upload.id}`,
+          videoId,
+          authorName: ch.title,
+          incomingText: `Set thumbnail on ${video.title}`,
+          matchedRuleName: 'Set Thumbnail',
+          replyText: `${info.width}×${info.height} ${(info.sizeBytes / 1024).toFixed(0)} KB`,
+          status: 'uploaded',
+        });
+        const quota = await getQuotaSummary({ store, channelId: ch.id });
+        res.json({ uploaded: true, upload, thumbnails: result.thumbnails, quota });
+      } catch (err) {
+        if (isQuotaApiErr(err)) {
+          await markQuotaExhaustedForToday({ store, channelId: ch.id, endpoint: 'thumbnails.set' });
+        }
+        const msg = err instanceof Error ? err.message : 'Failed to upload thumbnail.';
+        await store.addYouTubeThumbnailUpload({
+          channelId: ch.id,
+          videoId,
+          sizeBytes: info.sizeBytes,
+          mimeType: info.mimeType,
+          contentHash,
+          status: 'error',
+          errorMessage: msg,
+        });
+        await store.addYouTubeLog({
+          channelId: ch.id,
+          commentId: `thumb-err:${videoId}:${Date.now()}`,
+          videoId,
+          authorName: ch.title,
+          incomingText: `Set thumbnail failed (${videoId})`,
+          matchedRuleName: 'Set Thumbnail',
+          status: 'error',
+          errorMessage: msg,
+        });
+        sendYouTubeError(res, err, 'Failed to upload thumbnail.');
+      }
+    })
+  );
+
+  // ---------- Feature #2: Comment Moderation (comments.setModerationStatus) ----------
+  router.get('/channels/:id/moderation', asyncHandler(async (req, res) => {
+    const setting = await store.getYouTubeFeatureSetting<YouTubeModerationConfig>(req.params.id, 'comment_moderation');
+    const actions = await store.listYouTubeModerationActions(req.params.id, 100);
+    const quota = await getQuotaSummary({ store, channelId: req.params.id });
+    res.json({
+      enabled: Boolean(setting?.enabled),
+      config: normalizeModerationConfig(setting?.config ?? DEFAULT_MODERATION_CONFIG),
+      actions,
+      quota,
+      liveChatNote: 'Live chat uses a separate API from comments. Handle live stream chat spam inside Live Chat Bot.',
+    });
+  }));
+
+  router.put('/channels/:id/moderation/settings', asyncHandler(async (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const existing = await store.getYouTubeFeatureSetting<YouTubeModerationConfig>(req.params.id, 'comment_moderation');
+    const enabled = typeof body.enabled === 'boolean' ? body.enabled : Boolean(existing?.enabled);
+    const nextCfg = normalizeModerationConfig({
+      ...(existing?.config ?? DEFAULT_MODERATION_CONFIG),
+      ...(typeof body.config === 'object' && body.config !== null ? (body.config as Partial<YouTubeModerationConfig>) : (body as Partial<YouTubeModerationConfig>)),
+    });
+    const saved = await store.upsertYouTubeFeatureSetting(req.params.id, 'comment_moderation', enabled, nextCfg);
+    res.json({ enabled: saved.enabled, config: saved.config });
+  }));
+
+  router.post('/channels/:id/moderation/run', asyncHandler(async (req, res) => {
+    const ch = await store.getYouTubeChannelById(req.params.id);
+    if (!ch) {
+      res.status(404).json({ error: 'YouTube channel not found.' });
+      return;
+    }
+    try {
+      const accessToken = await getValidYouTubeToken({ channel: ch, store, ytApi, encryptionKey, now: Date.now() });
+      const result = await runModerationPass({
+        channel: ch,
+        store,
+        ytApi,
+        accessToken,
+        isBackground: false,
+      });
+      const actions = await store.listYouTubeModerationActions(ch.id, 100);
+      const quota = await getQuotaSummary({ store, channelId: ch.id });
+      res.json({ result, actions, quota });
+    } catch (err) {
+      sendYouTubeError(res, err, 'Moderation run failed.');
+    }
+  }));
+
+  router.post('/channels/:id/moderation/:actionId/undo', asyncHandler(async (req, res) => {
+    const ch = await store.getYouTubeChannelById(req.params.id);
+    if (!ch) {
+      res.status(404).json({ error: 'YouTube channel not found.' });
+      return;
+    }
+    const actions = await store.listYouTubeModerationActions(ch.id, 200);
+    const action = actions.find((a) => a.id === req.params.actionId);
+    if (!action) {
+      res.status(404).json({ error: 'Moderation action not found.' });
+      return;
+    }
+    if (action.isDryRun) {
+      const updated = await store.markYouTubeModerationUndone(action.id, ch.id);
+      res.json({ undone: true, action: updated, dryRun: true });
+      return;
+    }
+    if (action.actionStatus === 'undone') {
+      res.status(409).json({ error: 'This action was already undone.' });
+      return;
+    }
+    try {
+      const accessToken = await getValidYouTubeToken({ channel: ch, store, ytApi, encryptionKey, now: Date.now() });
+      await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'comments.setModerationStatus' });
+      await ytApi.setCommentsModerationStatus(accessToken, [action.commentId], 'published');
+      const updated = await store.markYouTubeModerationUndone(action.id, ch.id);
+      await store.addYouTubeLog({
+        channelId: ch.id,
+        commentId: `undo:${action.commentId}`,
+        videoId: action.videoId,
+        authorName: action.authorName,
+        incomingText: action.commentText,
+        matchedRuleName: 'Moderation Undo',
+        replyText: 'Restored comment to published',
+        status: 'undone',
+      });
+      const quota = await getQuotaSummary({ store, channelId: ch.id });
+      res.json({ undone: true, action: updated, quota });
+    } catch (err) {
+      if (isQuotaApiErr(err)) {
+        await markQuotaExhaustedForToday({ store, channelId: ch.id, endpoint: 'comments.setModerationStatus' });
+      }
+      sendYouTubeError(res, err, 'Failed to undo comment moderation.');
+    }
+  }));
+
+  // ---------- Feature #3: Title / Description / Tags Optimizer (videos.update) ----------
+  router.get('/channels/:id/videos/:videoId/metadata', asyncHandler(async (req, res) => {
+    const ch = await store.getYouTubeChannelById(req.params.id);
+    if (!ch) {
+      res.status(404).json({ error: 'YouTube channel not found.' });
+      return;
+    }
+    const videoId = extractYouTubeVideoId(req.params.videoId) || req.params.videoId.trim();
+    if (!/^[a-zA-Z0-9_-]{6,20}$/.test(videoId)) {
+      res.status(400).json({ error: 'Invalid YouTube video ID.' });
+      return;
+    }
+    try {
+      const accessToken = await getValidYouTubeToken({ channel: ch, store, ytApi, encryptionKey, now: Date.now() });
+      const cached = await withYouTubeCache({
+        store,
+        cacheKey: `yt:meta:${ch.id}:${videoId}`,
+        channelId: ch.id,
+        ttlMs: 2 * 60 * 1000,
+        forceRefresh: req.query.refresh === '1',
+        loader: async () => {
+          await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'videos.list' });
+          const [detail] = await ytApi.getVideoDetails(accessToken, [videoId]);
+          if (!detail) throw new YouTubeApiError('Video not found on your channel.', 404);
+          return detail;
+        },
+      });
+      const snapshots = await store.listYouTubeVideoSnapshots(ch.id, videoId, 15);
+      const quota = await getQuotaSummary({ store, channelId: ch.id });
+      res.json({ video: cached.data, snapshots, quota, cached: cached.fromCache });
+    } catch (err) {
+      if (isQuotaApiErr(err)) {
+        await markQuotaExhaustedForToday({ store, channelId: ch.id, endpoint: 'videos.list' });
+      }
+      sendYouTubeError(res, err, 'Failed to load video metadata.');
+    }
+  }));
+
+  router.post('/channels/:id/videos/:videoId/optimize', asyncHandler(async (req, res) => {
+    const ch = await store.getYouTubeChannelById(req.params.id);
+    if (!ch) {
+      res.status(404).json({ error: 'YouTube channel not found.' });
+      return;
+    }
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const title = typeof body.title === 'string' ? body.title.trim().slice(0, 120) : '';
+    const description = typeof body.description === 'string' ? body.description.slice(0, 5000) : '';
+    const tags = Array.isArray(body.tags) ? body.tags.map(String) : parseKeywords(body.tags);
+    const notes = typeof body.notes === 'string' ? body.notes.slice(0, 300) : '';
+    if (!title) {
+      res.status(400).json({ error: 'Video title is required.' });
+      return;
+    }
+    if (!imageProvider) {
+      res.status(503).json({ error: 'Optimizer service is not initialized.' });
+      return;
+    }
+    const suggestions = await generateVideoOptimization({
+      provider: imageProvider,
+      title,
+      description,
+      tags,
+      notes,
+    });
+    res.json({ suggestions });
+  }));
+
+  router.put('/channels/:id/videos/:videoId/metadata', asyncHandler(async (req, res) => {
+    const ch = await store.getYouTubeChannelById(req.params.id);
+    if (!ch) {
+      res.status(404).json({ error: 'YouTube channel not found.' });
+      return;
+    }
+    const videoId = extractYouTubeVideoId(req.params.videoId) || req.params.videoId.trim();
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const nextTitle = typeof body.title === 'string' ? body.title.trim() : '';
+    if (!nextTitle || nextTitle.length > 100) {
+      res.status(400).json({ error: 'Title must be between 1 and 100 characters.' });
+      return;
+    }
+    const nextDesc = typeof body.description === 'string' ? body.description.slice(0, 5000) : undefined;
+    const nextTags = body.tags !== undefined
+      ? (Array.isArray(body.tags) ? body.tags.map((t) => String(t).trim()).filter(Boolean) : parseKeywords(body.tags))
+      : undefined;
+
+    try {
+      const accessToken = await getValidYouTubeToken({ channel: ch, store, ytApi, encryptionKey, now: Date.now() });
+      // Always fetch fresh snippet before updating so we preserve categoryId & unchanged fields
+      await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'videos.list' });
+      const [current] = await ytApi.getVideoDetails(accessToken, [videoId]);
+      if (!current) {
+        res.status(404).json({ error: 'Video not found on your channel.' });
+        return;
+      }
+
+      // Save full pre-edit snapshot for 1-click restore
+      await store.addYouTubeVideoSnapshot({
+        channelId: ch.id,
+        videoId,
+        title: current.title,
+        description: current.description,
+        tags: current.tags,
+        categoryId: current.categoryId,
+        defaultLanguage: current.defaultLanguage,
+        defaultAudioLanguage: current.defaultAudioLanguage,
+        rawSnippet: current.rawSnippet,
+        source: 'pre_edit',
+      });
+
+      const mergedSnippet: Record<string, unknown> = {
+        ...current.rawSnippet,
+        title: nextTitle,
+        categoryId: current.categoryId,
+        description: nextDesc !== undefined ? nextDesc : current.description,
+        tags: nextTags !== undefined ? nextTags : current.tags,
+      };
+      // Remove read-only properties rejected by videos.update
+      delete mergedSnippet.publishedAt;
+      delete mergedSnippet.channelId;
+      delete mergedSnippet.channelTitle;
+      delete mergedSnippet.thumbnails;
+      delete mergedSnippet.liveBroadcastContent;
+      delete mergedSnippet.localized;
+
+      await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'videos.update' });
+      const updated = await ytApi.updateVideoSnippet(accessToken, videoId, mergedSnippet);
+      // Invalidate metadata cache
+      await store.setYouTubeCache(`yt:meta:${ch.id}:${videoId}`, ch.id, '', 0);
+      await store.addYouTubeLog({
+        channelId: ch.id,
+        commentId: `meta:${videoId}:${Date.now()}`,
+        videoId,
+        authorName: ch.title,
+        incomingText: `Previous title: ${current.title}`,
+        matchedRuleName: 'Title/Tags Optimizer',
+        replyText: `Updated title: ${nextTitle}`,
+        status: 'updated',
+      });
+      const snapshots = await store.listYouTubeVideoSnapshots(ch.id, videoId, 15);
+      const quota = await getQuotaSummary({ store, channelId: ch.id });
+      res.json({ updated: true, videoId: updated.id, snippet: updated.snippet, snapshots, quota });
+    } catch (err) {
+      if (isQuotaApiErr(err)) {
+        await markQuotaExhaustedForToday({ store, channelId: ch.id, endpoint: 'videos.update' });
+      }
+      sendYouTubeError(res, err, 'Failed to update video metadata.');
+    }
+  }));
+
+  router.post('/channels/:id/videos/:videoId/restore/:snapshotId', asyncHandler(async (req, res) => {
+    const ch = await store.getYouTubeChannelById(req.params.id);
+    if (!ch) {
+      res.status(404).json({ error: 'YouTube channel not found.' });
+      return;
+    }
+    const videoId = extractYouTubeVideoId(req.params.videoId) || req.params.videoId.trim();
+    const snap = await store.getYouTubeVideoSnapshotById(req.params.snapshotId, ch.id, videoId);
+    if (!snap) {
+      res.status(404).json({ error: 'Snapshot not found.' });
+      return;
+    }
+    try {
+      const accessToken = await getValidYouTubeToken({ channel: ch, store, ytApi, encryptionKey, now: Date.now() });
+      await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'videos.list' });
+      const [current] = await ytApi.getVideoDetails(accessToken, [videoId]);
+      if (current) {
+        await store.addYouTubeVideoSnapshot({
+          channelId: ch.id,
+          videoId,
+          title: current.title,
+          description: current.description,
+          tags: current.tags,
+          categoryId: current.categoryId,
+          defaultLanguage: current.defaultLanguage,
+          defaultAudioLanguage: current.defaultAudioLanguage,
+          rawSnippet: current.rawSnippet,
+          source: 'pre_restore',
+        });
+      }
+
+      const restoreSnippet: Record<string, unknown> = {
+        ...snap.rawSnippet,
+        title: snap.title,
+        description: snap.description,
+        tags: snap.tags,
+        categoryId: snap.categoryId,
+      };
+      if (snap.defaultLanguage) restoreSnippet.defaultLanguage = snap.defaultLanguage;
+      if (snap.defaultAudioLanguage) restoreSnippet.defaultAudioLanguage = snap.defaultAudioLanguage;
+      delete restoreSnippet.publishedAt;
+      delete restoreSnippet.channelId;
+      delete restoreSnippet.channelTitle;
+      delete restoreSnippet.thumbnails;
+      delete restoreSnippet.liveBroadcastContent;
+      delete restoreSnippet.localized;
+
+      await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'videos.update' });
+      await ytApi.updateVideoSnippet(accessToken, videoId, restoreSnippet);
+      await store.setYouTubeCache(`yt:meta:${ch.id}:${videoId}`, ch.id, '', 0);
+      await store.addYouTubeLog({
+        channelId: ch.id,
+        commentId: `restore:${videoId}:${Date.now()}`,
+        videoId,
+        authorName: ch.title,
+        incomingText: `Restored previous metadata version`,
+        matchedRuleName: 'Metadata Restore',
+        replyText: snap.title,
+        status: 'undone',
+      });
+      const snapshots = await store.listYouTubeVideoSnapshots(ch.id, videoId, 15);
+      const quota = await getQuotaSummary({ store, channelId: ch.id });
+      res.json({ restored: true, snapshots, quota });
+    } catch (err) {
+      if (isQuotaApiErr(err)) {
+        await markQuotaExhaustedForToday({ store, channelId: ch.id, endpoint: 'videos.update' });
+      }
+      sendYouTubeError(res, err, 'Failed to restore metadata snapshot.');
+    }
+  }));
+
+  // ---------- Feature #4: Auto First Comment (commentThreads.insert) ----------
+  router.get('/channels/:id/first-comment', asyncHandler(async (req, res) => {
+    const setting = await store.getYouTubeFeatureSetting<YouTubeFirstCommentConfig>(req.params.id, 'auto_first_comment');
+    const history = await store.listYouTubeFirstComments(req.params.id, 50);
+    const quota = await getQuotaSummary({ store, channelId: req.params.id });
+    res.json({
+      enabled: Boolean(setting?.enabled),
+      config: { ...DEFAULT_FIRST_COMMENT_CONFIG, ...(setting?.config ?? {}) },
+      history,
+      quota,
+      pinNote: 'Official YouTube API cannot pin comments automatically. Pin manually in YouTube Studio using the link beside each comment.',
+    });
+  }));
+
+  router.put('/channels/:id/first-comment/settings', asyncHandler(async (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const existing = await store.getYouTubeFeatureSetting<YouTubeFirstCommentConfig>(req.params.id, 'auto_first_comment');
+    const enabled = typeof body.enabled === 'boolean' ? body.enabled : Boolean(existing?.enabled);
+    const templateText = typeof body.templateText === 'string'
+      ? body.templateText.trim().slice(0, 1000)
+      : (existing?.config?.templateText ?? '');
+    if (enabled && !templateText) {
+      res.status(400).json({ error: 'Enter a first-comment template before turning this on.' });
+      return;
+    }
+    // Set enabledAt the moment it transitions from OFF -> ON so old uploads are never commented on
+    const enabledAt = enabled
+      ? (existing?.enabled && existing.config?.enabledAt ? existing.config.enabledAt : Date.now())
+      : null;
+    const saved = await store.upsertYouTubeFeatureSetting<YouTubeFirstCommentConfig>(
+      req.params.id,
+      'auto_first_comment',
+      enabled,
+      { templateText, enabledAt }
+    );
+    res.json({ enabled: saved.enabled, config: saved.config });
+  }));
+
+  router.post('/channels/:id/first-comment/run', asyncHandler(async (req, res) => {
+    const ch = await store.getYouTubeChannelById(req.params.id);
+    if (!ch) {
+      res.status(404).json({ error: 'YouTube channel not found.' });
+      return;
+    }
+    try {
+      const accessToken = await getValidYouTubeToken({ channel: ch, store, ytApi, encryptionKey, now: Date.now() });
+      const result = await runAutoFirstCommentPass({
+        channel: ch,
+        store,
+        ytApi,
+        accessToken,
+        isBackground: false,
+      });
+      const history = await store.listYouTubeFirstComments(ch.id, 50);
+      const quota = await getQuotaSummary({ store, channelId: ch.id });
+      res.json({ result, history, quota });
+    } catch (err) {
+      sendYouTubeError(res, err, 'Auto first comment run failed.');
+    }
+  }));
+
+  // ---------- Feature #5: Growth Alerts (videos.list) ----------
+  router.get('/channels/:id/growth', asyncHandler(async (req, res) => {
+    const setting = await store.getYouTubeFeatureSetting<YouTubeGrowthConfig>(req.params.id, 'growth_alerts');
+    const [metrics, alerts, quota] = await Promise.all([
+      store.listYouTubeVideoMetrics(req.params.id, 100),
+      store.listYouTubeGrowthAlerts(req.params.id, 100),
+      getQuotaSummary({ store, channelId: req.params.id }),
+    ]);
+    res.json({
+      enabled: Boolean(setting?.enabled),
+      config: { ...DEFAULT_GROWTH_CONFIG, ...(setting?.config ?? {}) },
+      metrics,
+      alerts,
+      quota,
+    });
+  }));
+
+  router.put('/channels/:id/growth/settings', asyncHandler(async (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const existing = await store.getYouTubeFeatureSetting<YouTubeGrowthConfig>(req.params.id, 'growth_alerts');
+    const enabled = typeof body.enabled === 'boolean' ? body.enabled : Boolean(existing?.enabled);
+    const thresholdPct = Number.isFinite(Number(body.thresholdPct))
+      ? Math.min(Math.max(Math.floor(Number(body.thresholdPct)), 10), 90)
+      : (existing?.config?.thresholdPct ?? DEFAULT_GROWTH_CONFIG.thresholdPct);
+    const minBaselineVideos = Number.isFinite(Number(body.minBaselineVideos))
+      ? Math.min(Math.max(Math.floor(Number(body.minBaselineVideos)), 2), 20)
+      : (existing?.config?.minBaselineVideos ?? DEFAULT_GROWTH_CONFIG.minBaselineVideos);
+    const maxVideoAgeDays = Number.isFinite(Number(body.maxVideoAgeDays))
+      ? Math.min(Math.max(Math.floor(Number(body.maxVideoAgeDays)), 3), 180)
+      : (existing?.config?.maxVideoAgeDays ?? DEFAULT_GROWTH_CONFIG.maxVideoAgeDays);
+    const saved = await store.upsertYouTubeFeatureSetting<YouTubeGrowthConfig>(
+      req.params.id,
+      'growth_alerts',
+      enabled,
+      { thresholdPct, minBaselineVideos, maxVideoAgeDays }
+    );
+    res.json({ enabled: saved.enabled, config: saved.config });
+  }));
+
+  router.post('/channels/:id/growth/snapshot', asyncHandler(async (req, res) => {
+    const ch = await store.getYouTubeChannelById(req.params.id);
+    if (!ch) {
+      res.status(404).json({ error: 'YouTube channel not found.' });
+      return;
+    }
+    try {
+      const accessToken = await getValidYouTubeToken({ channel: ch, store, ytApi, encryptionKey, now: Date.now() });
+      const result = await runGrowthAlertsPass({
+        channel: ch,
+        store,
+        ytApi,
+        accessToken,
+        force: true,
+        isBackground: false,
+      });
+      const [metrics, alerts, quota] = await Promise.all([
+        store.listYouTubeVideoMetrics(ch.id, 100),
+        store.listYouTubeGrowthAlerts(ch.id, 100),
+        getQuotaSummary({ store, channelId: ch.id }),
+      ]);
+      res.json({ result, metrics, alerts, quota });
+    } catch (err) {
+      sendYouTubeError(res, err, 'Growth snapshot failed.');
+    }
+  }));
+
+  router.post('/channels/:id/growth/alerts/:alertId/dismiss', asyncHandler(async (req, res) => {
+    const updated = await store.dismissYouTubeGrowthAlert(req.params.alertId, req.params.id);
+    if (!updated) {
+      res.status(404).json({ error: 'Growth alert not found.' });
+      return;
+    }
+    res.json({ dismissed: true, alert: updated });
+  }));
+
+  // ---------- Feature #6: Live Chat Bot (liveChatMessages) ----------
+  router.get('/channels/:id/live-bot', asyncHandler(async (req, res) => {
+    const ch = await store.getYouTubeChannelById(req.params.id);
+    if (!ch) {
+      res.status(404).json({ error: 'YouTube channel not found.' });
+      return;
+    }
+    const [setting, sessions, logs, quota] = await Promise.all([
+      store.getYouTubeFeatureSetting<YouTubeLiveBotConfig>(ch.id, 'live_chat_bot'),
+      store.listYouTubeLiveBotSessions(ch.id),
+      store.listYouTubeLiveBotLogs(ch.id, 100),
+      getQuotaSummary({ store, channelId: ch.id }),
+    ]);
+
+    let broadcasts: Awaited<ReturnType<YouTubeApiClient['listActiveBroadcasts']>> = [];
+    if (req.query.checkLive === '1') {
+      try {
+        const accessToken = await getValidYouTubeToken({ channel: ch, store, ytApi, encryptionKey, now: Date.now() });
+        await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'liveBroadcasts.list' });
+        broadcasts = await ytApi.listActiveBroadcasts(accessToken);
+      } catch {
+        broadcasts = [];
+      }
+    }
+
+    res.json({
+      enabled: Boolean(setting?.enabled),
+      config: normalizeLiveBotConfig(setting?.config ?? DEFAULT_LIVE_BOT_CONFIG),
+      sessions,
+      logs,
+      broadcasts,
+      quota,
+    });
+  }));
+
+  router.put('/channels/:id/live-bot/settings', asyncHandler(async (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const existing = await store.getYouTubeFeatureSetting<YouTubeLiveBotConfig>(req.params.id, 'live_chat_bot');
+    const enabled = typeof body.enabled === 'boolean' ? body.enabled : Boolean(existing?.enabled);
+    const merged = normalizeLiveBotConfig({
+      ...(existing?.config ?? DEFAULT_LIVE_BOT_CONFIG),
+      ...(typeof body.config === 'object' && body.config !== null ? (body.config as Partial<YouTubeLiveBotConfig>) : (body as Partial<YouTubeLiveBotConfig>)),
+    });
+    const saved = await store.upsertYouTubeFeatureSetting(req.params.id, 'live_chat_bot', enabled, merged);
+    res.json({ enabled: saved.enabled, config: saved.config });
+  }));
+
+  router.post('/channels/:id/live-bot/sessions/start', asyncHandler(async (req, res) => {
+    const ch = await store.getYouTubeChannelById(req.params.id);
+    if (!ch) {
+      res.status(404).json({ error: 'YouTube channel not found.' });
+      return;
+    }
+    const setting = await store.getYouTubeFeatureSetting<YouTubeLiveBotConfig>(ch.id, 'live_chat_bot');
+    if (!setting?.enabled) {
+      res.status(400).json({ error: 'Turn on the Live Chat Bot toggle before starting a session.' });
+      return;
+    }
+    try {
+      const accessToken = await getValidYouTubeToken({ channel: ch, store, ytApi, encryptionKey, now: Date.now() });
+      await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'liveBroadcasts.list' });
+      const active = await ytApi.listActiveBroadcasts(accessToken);
+      const target = active.find((b) => b.liveChatId);
+      if (!target?.liveChatId) {
+        res.status(404).json({ error: 'No active YouTube Live stream with chat enabled was found on this channel.' });
+        return;
+      }
+      const existing = await store.listYouTubeLiveBotSessions(ch.id, 'running');
+      const already = existing.find((s) => s.liveChatId === target.liveChatId);
+      if (already) {
+        res.json({ session: already, broadcast: target, alreadyRunning: true });
+        return;
+      }
+      const session = await store.createYouTubeLiveBotSession({
+        channelId: ch.id,
+        broadcastId: target.broadcastId,
+        liveChatId: target.liveChatId,
+      });
+      res.status(201).json({ session, broadcast: target });
+    } catch (err) {
+      if (isQuotaApiErr(err)) {
+        await markQuotaExhaustedForToday({ store, channelId: ch.id, endpoint: 'liveBroadcasts.list' });
+      }
+      sendYouTubeError(res, err, 'Could not start live chat bot session.');
+    }
+  }));
+
+  router.post('/channels/:id/live-bot/sessions/stop', asyncHandler(async (req, res) => {
+    const running = await store.listYouTubeLiveBotSessions(req.params.id, 'running');
+    const stopped: typeof running = [];
+    for (const s of running) {
+      const u = await store.updateYouTubeLiveBotSession(s.id, { status: 'stopped', stoppedAt: Date.now() });
+      if (u) stopped.push(u);
+    }
+    res.json({ stoppedCount: stopped.length, sessions: stopped });
+  }));
+
+  router.post('/channels/:id/live-bot/tick', asyncHandler(async (req, res) => {
+    const ch = await store.getYouTubeChannelById(req.params.id);
+    if (!ch) {
+      res.status(404).json({ error: 'YouTube channel not found.' });
+      return;
+    }
+    const running = await store.listYouTubeLiveBotSessions(ch.id, 'running');
+    const session = running[0];
+    if (!session) {
+      res.status(404).json({ error: 'No running live chat session. Start a session while live first.' });
+      return;
+    }
+    try {
+      const accessToken = await getValidYouTubeToken({ channel: ch, store, ytApi, encryptionKey, now: Date.now() });
+      const result = await runLiveChatBotTick({
+        channel: ch,
+        session,
+        store,
+        ytApi,
+        accessToken,
+        cooldowns: liveCooldowns,
+        isBackground: false,
+      });
+      const logs = await store.listYouTubeLiveBotLogs(ch.id, 100);
+      const quota = await getQuotaSummary({ store, channelId: ch.id });
+      res.json({ result, logs, quota });
+    } catch (err) {
+      sendYouTubeError(res, err, 'Live chat poll failed.');
+    }
   }));
 
   return router;

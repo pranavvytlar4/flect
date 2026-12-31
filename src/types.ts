@@ -73,6 +73,12 @@ export type MessageLogStatus =
   | 'skipped_inactive'
   | 'skipped_window_expired'
   | 'skipped_not_following'
+  | 'held_for_review'
+  | 'undone'
+  | 'posted'
+  | 'updated'
+  | 'uploaded'
+  | 'dry_run'
   | 'error';
 
 export interface MessageLogRecord {
@@ -287,4 +293,162 @@ export interface InstagramMessagingEvent {
     reaction?: string;
     emoji?: string;
   };
+}
+
+// ---------- YouTube Pro Features (Quota, Cache, Features 1-6) ----------
+
+export type YouTubeFeatureKey =
+  | 'comment_moderation'
+  | 'auto_first_comment'
+  | 'growth_alerts'
+  | 'live_chat_bot';
+
+export interface YouTubeQuotaSummary {
+  quotaDatePt: string;
+  dailyLimit: number;
+  reserve: number;
+  globalUsed: number;
+  channelUsed: number;
+  remaining: number;
+  backgroundAllowed: boolean;
+  byEndpoint: Record<string, number>;
+}
+
+export interface YouTubeFeatureSettingRecord<TConfig = Record<string, unknown>> {
+  channelId: string;
+  featureKey: YouTubeFeatureKey;
+  enabled: boolean;
+  config: TConfig;
+  updatedAt: number;
+}
+
+export interface YouTubeThumbnailUploadRecord {
+  id: string;
+  channelId: string;
+  videoId: string;
+  sizeBytes: number;
+  mimeType: string;
+  contentHash: string;
+  status: 'uploaded' | 'error';
+  errorMessage: string | null;
+  createdAt: number;
+}
+
+export interface YouTubeModerationConfig {
+  bannedWords: string[];
+  scamLinksEnabled: boolean;
+  selfPromoEnabled: boolean;
+  repeatSpamThreshold: number;
+  trustedAuthors: string[];
+  dryRun: boolean;
+}
+
+export interface YouTubeModerationActionRecord {
+  id: string;
+  channelId: string;
+  commentId: string;
+  videoId: string | null;
+  authorChannelId: string | null;
+  authorName: string;
+  commentText: string;
+  matchedRule: string;
+  actionStatus: 'held_for_review' | 'dry_run' | 'undone' | 'error';
+  isDryRun: boolean;
+  undoneAt: number | null;
+  createdAt: number;
+}
+
+export interface YouTubeVideoSnapshotRecord {
+  id: string;
+  channelId: string;
+  videoId: string;
+  title: string;
+  description: string;
+  tags: string[];
+  categoryId: string;
+  defaultLanguage: string | null;
+  defaultAudioLanguage: string | null;
+  rawSnippet: Record<string, unknown>;
+  source: 'pre_edit' | 'pre_restore';
+  createdAt: number;
+}
+
+export interface YouTubeFirstCommentConfig {
+  templateText: string;
+  enabledAt: number | null;
+}
+
+export interface YouTubeFirstCommentRecord {
+  id: string;
+  channelId: string;
+  videoId: string;
+  commentId: string | null;
+  templateText: string;
+  status: 'posted' | 'error';
+  errorMessage: string | null;
+  createdAt: number;
+}
+
+export interface YouTubeGrowthConfig {
+  thresholdPct: number;
+  minBaselineVideos: number;
+  maxVideoAgeDays: number;
+}
+
+export interface YouTubeVideoMetricRecord {
+  channelId: string;
+  videoId: string;
+  metricDate: string;
+  publishedAt: string | null;
+  title: string;
+  views: number;
+  likes: number;
+  comments: number;
+  capturedAt: number;
+}
+
+export interface YouTubeGrowthAlertRecord {
+  id: string;
+  channelId: string;
+  videoId: string;
+  metricDate: string;
+  metricReason: string;
+  baselineViews: number;
+  actualViews: number;
+  dismissedAt: number | null;
+  createdAt: number;
+}
+
+export interface YouTubeLiveBotConfig {
+  commands: Record<string, string>;
+  userCooldownSec: number;
+  globalCooldownSec: number;
+  pollIntervalSec: number;
+  spamModEnabled: boolean;
+  bannedWords: string[];
+}
+
+export interface YouTubeLiveBotSessionRecord {
+  id: string;
+  channelId: string;
+  broadcastId: string;
+  liveChatId: string;
+  status: 'running' | 'stopped' | 'ended' | 'error';
+  nextPageToken: string | null;
+  startedAt: number;
+  stoppedAt: number | null;
+  lastError: string | null;
+}
+
+export interface YouTubeLiveBotLogRecord {
+  id: string;
+  channelId: string;
+  liveChatId: string;
+  messageId: string;
+  authorChannelId: string | null;
+  authorName: string;
+  command: string | null;
+  replyText: string | null;
+  status: 'replied' | 'skipped_cooldown' | 'skipped_own' | 'flagged_spam' | 'deleted_spam' | 'error';
+  createdAt: number;
 }

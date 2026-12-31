@@ -1281,6 +1281,28 @@ function bindEvents() {
   });
 
   $('tgExportJpgBtn')?.addEventListener('click', () => void exportJpeg());
+  $('tgSendToYtBtn')?.addEventListener('click', async () => {
+    const main = $('tgMainCanvas');
+    if (!main) return;
+    let dataUrl = '';
+    for (const q of [0.92, 0.85, 0.78, 0.7]) {
+      const candidate = main.toDataURL('image/jpeg', q);
+      if (candidate.length * 0.75 < 2 * 1024 * 1024) {
+        dataUrl = candidate;
+        break;
+      }
+    }
+    if (!dataUrl) {
+      setError('Could not compress thumbnail under 2 MB. Try downloading instead.');
+      return;
+    }
+    window.__flectPendingThumbDataUrl = dataUrl;
+    if (typeof window.switchView === 'function') {
+      window.switchView('ytthumb');
+    } else {
+      document.querySelector('[data-view="ytthumb"]')?.click();
+    }
+  });
 }
 
 export async function initThumbnailGenerator(ctx = {}) {

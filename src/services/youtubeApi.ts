@@ -51,13 +51,50 @@ export interface GroupedYouTubeVideos {
   lives: YouTubeVideoItem[];
 }
 
+export interface YouTubeVideoDetails {
+  id: string;
+  title: string;
+  description: string;
+  tags: string[];
+  categoryId: string;
+  defaultLanguage: string | null;
+  defaultAudioLanguage: string | null;
+  publishedAt: string | null;
+  privacyStatus: string | null;
+  processingStatus: string | null;
+  thumbnailUrl: string | null;
+  duration: string | null;
+  views: number;
+  likes: number;
+  comments: number;
+  rawSnippet: Record<string, unknown>;
+}
+
+export interface YouTubeActiveBroadcast {
+  broadcastId: string;
+  title: string;
+  liveChatId: string | null;
+  lifeCycleStatus: string;
+}
+
+export interface YouTubeLiveChatMessageItem {
+  id: string;
+  authorChannelId: string | null;
+  authorName: string;
+  text: string;
+  publishedAtMs: number;
+  type: string;
+}
+
 export class YouTubeApiError extends Error {
   readonly status: number;
+  readonly reason: string | null;
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, reason: string | null = null) {
     super(message);
     this.name = 'YouTubeApiError';
     this.status = status;
+    this.reason = reason;
   }
 }
 
@@ -495,6 +532,354 @@ export class YouTubeApiClient {
     return this.fetchPlaylistVideos(accessToken, uploadsId, 'video', maxResults);
   }
 
+  async getUploadsPlaylistId(accessToken: string, channelId: string): Promise<string | null> {
+    const chData = await this.requestJson<{
+      items?: Array<{
+        contentDetails?: { relatedPlaylists?: { uploads?: string } };
+      }>;
+    }>(
+      `https://www.googleapis.com/youtube/v3/channels?part=contentDetails&id=${encodeURIComponent(channelId)}`,
+      { method: 'GET', headers: { Authorization: `Bearer ${accessToken}` } }
+    );
+    return chData.items?.[0]?.contentDetails?.relatedPlaylists?.uploads ?? null;
+  }
+
+  async listUploadsPlaylist(
+    accessToken: string,
+    playlistId: string,
+    maxResults = 15
+  ): Promise<YouTubeVideoItem[]> {
+    return this.fetchPlaylistVideos(accessToken, playlistId, 'video', maxResults);
+  }
+
+  /**
+   * Batch fetch video metadata, statistics, status & processingDetails (1 quota unit per 50 videos).
+   */
+  async getVideoDetails(accessToken: string, videoIds: string[]): Promise<YouTubeVideoDetails[]> {
+    const cleanIds = Array.from(new Set(videoIds.map((x) => x.trim()).filter(Boolean)));
+    if (cleanIds.length === 0) return [];
+    const results: YouTubeVideoDetails[] = [];
+    for (let i = 0; i < cleanIds.length; i += 50) {
+      const chunk = cleanIds.slice(i, i + 50);
+      const qs = new URLSearchParams({
+        part: 'snippet,statistics,status,processingDetails,contentDetails',
+        id: chunk.join(','),
+      });
+      const data = await this.requestJson<{
+        items?: Array<{
+          id?: string;
+          snippet?: Record<string, unknown>;
+          statistics?: { viewCount?: string; likeCount?: string; commentCount?: string };
+          status?: { privacyStatus?: string };
+          processingDetails?: { processingStatus?: string };
+          contentDetails?: { duration?: string };
+        }>;
+      }>(`https://www.googleapis.com/youtube/v3/videos?${qs.toString()}`, {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      for (const item of data.items ?? []) {
+        if (!item.id || !item.snippet) continue;
+        const snip = item.snippet;
+        const thumbs = snip.thumbnails as Record<string, { url?: string }> | undefined;
+        const thumb =
+          thumbs?.maxres?.url ||
+          thumbs?.standard?.url ||
+          thumbs?.high?.url ||
+          thumbs?.medium?.url ||
+          thumbs?.default?.url ||
+          null;
+        results.push({
+          id: item.id,
+          title: typeof snip.title === 'string' ? snip.title : item.id,
+          description: typeof snip.description === 'string' ? snip.description : '',
+          tags: Array.isArray(snip.tags) ? snip.tags.map(String) : [],
+          categoryId: typeof snip.categoryId === 'string' ? snip.categoryId : '20',
+          defaultLanguage: typeof snip.defaultLanguage === 'string' ? snip.defaultLanguage : null,
+          defaultAudioLanguage:
+            typeof snip.defaultAudioLanguage === 'string' ? snip.defaultAudioLanguage : null,
+          publishedAt: typeof snip.publishedAt === 'string' ? snip.publishedAt : null,
+          privacyStatus: item.status?.privacyStatus ?? null,
+          processingStatus: item.processingDetails?.processingStatus ?? null,
+          thumbnailUrl: thumb,
+          duration: item.contentDetails?.duration ?? null,
+          views: Number(item.statistics?.viewCount ?? 0) || 0,
+          likes: Number(item.statistics?.likeCount ?? 0) || 0,
+          comments: Number(item.statistics?.commentCount ?? 0) || 0,
+          rawSnippet: { ...snip },
+        });
+      }
+    }
+    return results;
+  }
+
+  /**
+   * Feature #1: Binary upload to thumbnails.set (50 quota units). No JSON body allowed.
+   */
+  async uploadThumbnail(
+    accessToken: string,
+    videoId: string,
+    imageBuffer: Buffer,
+    mimeType: 'image/jpeg' | 'image/png'
+  ): Promise<{ thumbnails: Record<string, unknown> }> {
+    const url = `https://youtube.googleapis.com/upload/youtube/v3/thumbnails/set?videoId=${encodeURIComponent(videoId)}`;
+    const res = await this.fetchImpl(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': mimeType,
+        'Content-Length': String(imageBuffer.byteLength),
+      },
+      body: new Uint8Array(imageBuffer),
+    });
+    const raw = await res.text();
+    let parsed: Record<string, unknown> = {};
+    if (raw) {
+      try {
+        parsed = JSON.parse(raw) as Record<string, unknown>;
+      } catch {
+        throw new YouTubeApiError(`YouTube thumbnail upload HTTP ${res.status}: ${raw.slice(0, 200)}`, res.status);
+      }
+    }
+    if (!res.ok) {
+      const { message, reason } = this.extractApiError(parsed, res.status);
+      throw new YouTubeApiError(message, res.status, reason);
+    }
+    const items = Array.isArray(parsed.items) ? parsed.items : [];
+    const first = (items[0] ?? {}) as Record<string, unknown>;
+    return { thumbnails: first };
+  }
+
+  /**
+   * Feature #2: Batch moderation status update (50 quota units per call, up to 50 IDs).
+   * Intentionally restricted to 'heldForReview' | 'published' so FLECT never irreversibly rejects or deletes.
+   */
+  async setCommentsModerationStatus(
+    accessToken: string,
+    commentIds: string[],
+    moderationStatus: 'heldForReview' | 'published'
+  ): Promise<void> {
+    const clean = Array.from(new Set(commentIds.map((id) => id.trim()).filter(Boolean))).slice(0, 50);
+    if (clean.length === 0) return;
+    const qs = new URLSearchParams({
+      id: clean.join(','),
+      moderationStatus,
+    });
+    const res = await this.fetchImpl(
+      `https://www.googleapis.com/youtube/v3/comments/setModerationStatus?${qs.toString()}`,
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${accessToken}` },
+      }
+    );
+    if (!res.ok) {
+      const raw = await res.text();
+      let parsed: Record<string, unknown> = {};
+      try {
+        parsed = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+      } catch {
+        throw new YouTubeApiError(`Moderation API HTTP ${res.status}: ${raw.slice(0, 200)}`, res.status);
+      }
+      const { message, reason } = this.extractApiError(parsed, res.status);
+      throw new YouTubeApiError(message, res.status, reason);
+    }
+  }
+
+  /**
+   * Feature #3: Full-snippet replacement update (50 quota units). Caller must preserve categoryId & unchanged fields.
+   */
+  async updateVideoSnippet(
+    accessToken: string,
+    videoId: string,
+    snippet: Record<string, unknown>
+  ): Promise<{ id: string; snippet: Record<string, unknown> }> {
+    const data = await this.requestJson<{ id?: string; snippet?: Record<string, unknown> }>(
+      'https://www.googleapis.com/youtube/v3/videos?part=snippet',
+      {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ id: videoId, snippet }),
+      }
+    );
+    return { id: data.id ?? videoId, snippet: data.snippet ?? snippet };
+  }
+
+  /**
+   * Feature #4: Post a top-level comment on a video (50 quota units). Pinning is not available in the official API.
+   */
+  async createTopLevelComment(
+    accessToken: string,
+    videoId: string,
+    textOriginal: string
+  ): Promise<{ id: string }> {
+    const data = await this.requestJson<{
+      id?: string;
+      snippet?: { topLevelComment?: { id?: string } };
+    }>('https://www.googleapis.com/youtube/v3/commentThreads?part=snippet', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        snippet: {
+          videoId,
+          topLevelComment: {
+            snippet: { textOriginal },
+          },
+        },
+      }),
+    });
+    return { id: data.snippet?.topLevelComment?.id ?? data.id ?? '' };
+  }
+
+  /**
+   * Feature #6: Active live broadcasts for the signed-in channel (1 quota unit).
+   */
+  async listActiveBroadcasts(accessToken: string): Promise<YouTubeActiveBroadcast[]> {
+    const qs = new URLSearchParams({
+      part: 'snippet,status',
+      broadcastStatus: 'active',
+      mine: 'true',
+      maxResults: '5',
+    });
+    const data = await this.requestJson<{
+      items?: Array<{
+        id?: string;
+        snippet?: { title?: string; liveChatId?: string };
+        status?: { lifeCycleStatus?: string };
+      }>;
+    }>(`https://www.googleapis.com/youtube/v3/liveBroadcasts?${qs.toString()}`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    return (data.items ?? [])
+      .filter((it) => Boolean(it.id))
+      .map((it) => ({
+        broadcastId: it.id!,
+        title: it.snippet?.title || it.id!,
+        liveChatId: it.snippet?.liveChatId ?? null,
+        lifeCycleStatus: it.status?.lifeCycleStatus || 'live',
+      }));
+  }
+
+  async listLiveChatMessages(
+    accessToken: string,
+    liveChatId: string,
+    pageToken?: string | null
+  ): Promise<{ items: YouTubeLiveChatMessageItem[]; nextPageToken: string | null; pollingIntervalMillis: number }> {
+    const qs = new URLSearchParams({
+      liveChatId,
+      part: 'snippet,authorDetails',
+      maxResults: '100',
+    });
+    if (pageToken) qs.set('pageToken', pageToken);
+    const data = await this.requestJson<{
+      nextPageToken?: string;
+      pollingIntervalMillis?: number;
+      items?: Array<{
+        id?: string;
+        snippet?: {
+          type?: string;
+          publishedAt?: string;
+          displayMessage?: string;
+          textMessageDetails?: { messageText?: string };
+        };
+        authorDetails?: {
+          channelId?: string;
+          displayName?: string;
+        };
+      }>;
+    }>(`https://www.googleapis.com/youtube/v3/liveChat/messages?${qs.toString()}`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    const items: YouTubeLiveChatMessageItem[] = [];
+    for (const m of data.items ?? []) {
+      if (!m.id) continue;
+      const text = m.snippet?.textMessageDetails?.messageText || m.snippet?.displayMessage || '';
+      const ts = m.snippet?.publishedAt ? Date.parse(m.snippet.publishedAt) : Date.now();
+      items.push({
+        id: m.id,
+        authorChannelId: m.authorDetails?.channelId ?? null,
+        authorName: m.authorDetails?.displayName || 'Viewer',
+        text,
+        publishedAtMs: Number.isFinite(ts) ? ts : Date.now(),
+        type: m.snippet?.type || 'textMessageEvent',
+      });
+    }
+    return {
+      items,
+      nextPageToken: data.nextPageToken ?? null,
+      pollingIntervalMillis: Math.max(5000, Number(data.pollingIntervalMillis ?? 10_000) || 10_000),
+    };
+  }
+
+  async sendLiveChatMessage(
+    accessToken: string,
+    liveChatId: string,
+    messageText: string
+  ): Promise<{ id: string }> {
+    const data = await this.requestJson<{ id?: string }>(
+      'https://www.googleapis.com/youtube/v3/liveChat/messages?part=snippet',
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          snippet: {
+            liveChatId,
+            type: 'textMessageEvent',
+            textMessageDetails: {
+              messageText: messageText.slice(0, 200),
+            },
+          },
+        }),
+      }
+    );
+    return { id: data.id ?? '' };
+  }
+
+  async deleteLiveChatMessage(accessToken: string, messageId: string): Promise<void> {
+    const res = await this.fetchImpl(
+      `https://www.googleapis.com/youtube/v3/liveChat/messages?id=${encodeURIComponent(messageId)}`,
+      {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${accessToken}` },
+      }
+    );
+    if (!res.ok) {
+      const raw = await res.text();
+      let parsed: Record<string, unknown> = {};
+      try {
+        parsed = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+      } catch {
+        throw new YouTubeApiError(`Live chat delete HTTP ${res.status}: ${raw.slice(0, 200)}`, res.status);
+      }
+      const { message, reason } = this.extractApiError(parsed, res.status);
+      throw new YouTubeApiError(message, res.status, reason);
+    }
+  }
+
+  private extractApiError(parsed: Record<string, unknown>, status: number): { message: string; reason: string | null } {
+    const errObj =
+      typeof parsed.error === 'object' && parsed.error !== null
+        ? (parsed.error as Record<string, unknown>)
+        : parsed;
+    const errorsArr = Array.isArray(errObj.errors) ? (errObj.errors as Array<Record<string, unknown>>) : [];
+    const reason = typeof errorsArr[0]?.reason === 'string' ? (errorsArr[0].reason as string) : null;
+    const message =
+      (typeof errObj.message === 'string' && errObj.message) ||
+      (typeof parsed.error_description === 'string' && parsed.error_description) ||
+      `YouTube API error (HTTP ${status})`;
+    return { message, reason };
+  }
+
   private async requestJson<T>(url: string, init: RequestInit): Promise<T> {
     const res = await this.fetchImpl(url, init);
     const raw = await res.text();
@@ -507,15 +892,8 @@ export class YouTubeApiClient {
       }
     }
     if (!res.ok) {
-      const errObj =
-        typeof parsed.error === 'object' && parsed.error !== null
-          ? (parsed.error as Record<string, unknown>)
-          : parsed;
-      const msg =
-        (typeof errObj.message === 'string' && errObj.message) ||
-        (typeof parsed.error_description === 'string' && parsed.error_description) ||
-        `YouTube API error (HTTP ${res.status})`;
-      throw new YouTubeApiError(msg, res.status);
+      const { message, reason } = this.extractApiError(parsed, res.status);
+      throw new YouTubeApiError(message, res.status, reason);
     }
     return parsed as T;
   }

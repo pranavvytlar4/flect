@@ -2,7 +2,17 @@ import { decryptToken, encryptToken } from '../crypto';
 import type { AutomationStore } from '../db';
 import type { YouTubeChannelRecord } from '../types';
 import { matchSimpleRule } from './ruleEngine';
-import type { YouTubeApiClient } from './youtubeApi';
+import {
+  runAutoFirstCommentPass,
+  runGrowthAlertsPass,
+  runModerationPass,
+} from './youtubeAutomations';
+import { YouTubeApiError, type YouTubeApiClient } from './youtubeApi';
+import {
+  YouTubeQuotaExceededError,
+  consumeQuotaOrThrow,
+  markQuotaExhaustedForToday,
+} from './youtubeQuota';
 
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 
@@ -15,6 +25,10 @@ export interface YouTubePollResult {
   skippedOld: number;
   skippedNoMatch: number;
   errors: number;
+  quotaStopped?: boolean;
+  moderatedHeld?: number;
+  firstCommentsPosted?: number;
+  growthAlertsCreated?: number;
 }
 
 export async function getValidYouTubeToken(options: {
@@ -69,7 +83,33 @@ export async function pollYouTubeChannel(options: {
   }
 
   const accessToken = await getValidYouTubeToken({ channel, store, ytApi, encryptionKey, now });
-  const comments = await ytApi.listRecentComments(accessToken, channel.channelId, 25);
+  let comments: Awaited<ReturnType<YouTubeApiClient['listRecentComments']>> = [];
+  try {
+    await consumeQuotaOrThrow({
+      store,
+      channelId: channel.id,
+      endpoint: 'commentThreads.list',
+      isBackground: true,
+      nowMs: now,
+    });
+    comments = await ytApi.listRecentComments(accessToken, channel.channelId, 25);
+  } catch (err) {
+    if (err instanceof YouTubeQuotaExceededError) {
+      summary.quotaStopped = true;
+      return summary;
+    }
+    if (err instanceof YouTubeApiError && (err.reason === 'quotaExceeded' || err.reason === 'dailyLimitExceeded')) {
+      await markQuotaExhaustedForToday({
+        store,
+        channelId: channel.id,
+        endpoint: 'commentThreads.list',
+        nowMs: now,
+      });
+      summary.quotaStopped = true;
+      return summary;
+    }
+    throw err;
+  }
   const rules = await store.listYouTubeRules(channel.id);
 
   for (const comment of comments) {
@@ -108,6 +148,13 @@ export async function pollYouTubeChannel(options: {
     }
 
     try {
+      await consumeQuotaOrThrow({
+        store,
+        channelId: channel.id,
+        endpoint: 'comments.insert',
+        isBackground: true,
+        nowMs: now,
+      });
       await ytApi.replyToComment(accessToken, comment.commentId, match.replyText);
       await store.addYouTubeLog({
         channelId: channel.id,
@@ -122,6 +169,20 @@ export async function pollYouTubeChannel(options: {
       });
       summary.replied += 1;
     } catch (err) {
+      if (err instanceof YouTubeQuotaExceededError) {
+        summary.quotaStopped = true;
+        break;
+      }
+      if (err instanceof YouTubeApiError && (err.reason === 'quotaExceeded' || err.reason === 'dailyLimitExceeded')) {
+        await markQuotaExhaustedForToday({
+          store,
+          channelId: channel.id,
+          endpoint: 'comments.insert',
+          nowMs: now,
+        });
+        summary.quotaStopped = true;
+        break;
+      }
       summary.errors += 1;
       await store.addYouTubeLog({
         channelId: channel.id,
@@ -135,6 +196,63 @@ export async function pollYouTubeChannel(options: {
         status: 'error',
         errorMessage: err instanceof Error ? err.message : 'Failed to reply to YouTube comment.',
       });
+    }
+  }
+
+  // Piggyback Features #2 (Moderation), #4 (Auto First Comment), and #5 (Daily Growth Snapshot)
+  // Each feature defaults to OFF and skips immediately unless explicitly enabled by the user.
+  if (!summary.quotaStopped) {
+    try {
+      const mod = await runModerationPass({
+        channel,
+        store,
+        ytApi,
+        accessToken,
+        comments,
+        isBackground: true,
+        nowMs: now,
+      });
+      summary.moderatedHeld = mod.held;
+      if (mod.quotaStopped) summary.quotaStopped = true;
+    } catch (err) {
+      summary.errors += 1;
+      console.error(`[youtube] Moderation error for ${channel.title}:`, err instanceof Error ? err.message : err);
+    }
+  }
+
+  if (!summary.quotaStopped) {
+    try {
+      const fc = await runAutoFirstCommentPass({
+        channel,
+        store,
+        ytApi,
+        accessToken,
+        isBackground: true,
+        nowMs: now,
+      });
+      summary.firstCommentsPosted = fc.posted;
+      if (fc.quotaStopped) summary.quotaStopped = true;
+    } catch (err) {
+      summary.errors += 1;
+      console.error(`[youtube] Auto first comment error for ${channel.title}:`, err instanceof Error ? err.message : err);
+    }
+  }
+
+  if (!summary.quotaStopped) {
+    try {
+      const growth = await runGrowthAlertsPass({
+        channel,
+        store,
+        ytApi,
+        accessToken,
+        isBackground: true,
+        nowMs: now,
+      });
+      summary.growthAlertsCreated = growth.alertsCreated;
+      if (growth.quotaStopped) summary.quotaStopped = true;
+    } catch (err) {
+      summary.errors += 1;
+      console.error(`[youtube] Growth snapshot error for ${channel.title}:`, err instanceof Error ? err.message : err);
     }
   }
 

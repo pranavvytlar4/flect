@@ -17,8 +17,18 @@ import type {
   RuleRecord,
   SenderState,
   YouTubeChannelRecord,
+  YouTubeFeatureKey,
+  YouTubeFeatureSettingRecord,
+  YouTubeFirstCommentRecord,
+  YouTubeGrowthAlertRecord,
+  YouTubeLiveBotLogRecord,
+  YouTubeLiveBotSessionRecord,
   YouTubeLogRecord,
+  YouTubeModerationActionRecord,
   YouTubeRuleRecord,
+  YouTubeThumbnailUploadRecord,
+  YouTubeVideoMetricRecord,
+  YouTubeVideoSnapshotRecord,
 } from './types';
 
 export interface UpsertAccountInput {
@@ -179,6 +189,141 @@ export interface AutomationStore {
   listYouTubeLogs(channelId: string, limit?: number): Promise<YouTubeLogRecord[]>;
   deleteYouTubeLog(logId: string, channelId: string): Promise<boolean>;
   clearYouTubeLogs(channelId: string): Promise<number>;
+
+  // YouTube Quota, Cache & Feature Settings
+  getYouTubeQuotaUsage(
+    quotaDatePt: string,
+    channelId: string
+  ): Promise<{ globalUnits: number; channelUnits: number; byEndpoint: Record<string, number> }>;
+  incrementYouTubeQuota(
+    quotaDatePt: string,
+    channelId: string,
+    endpoint: string,
+    units: number
+  ): Promise<void>;
+  getYouTubeCache(cacheKey: string, nowMs?: number): Promise<string | null>;
+  setYouTubeCache(cacheKey: string, channelId: string, payloadJson: string, expiresAt: number): Promise<void>;
+  getYouTubeFeatureSetting<T = Record<string, unknown>>(
+    channelId: string,
+    featureKey: YouTubeFeatureKey
+  ): Promise<YouTubeFeatureSettingRecord<T> | null>;
+  upsertYouTubeFeatureSetting<T = Record<string, unknown>>(
+    channelId: string,
+    featureKey: YouTubeFeatureKey,
+    enabled: boolean,
+    config: T
+  ): Promise<YouTubeFeatureSettingRecord<T>>;
+
+  // Feature #1: Thumbnail Uploads
+  addYouTubeThumbnailUpload(input: {
+    channelId: string;
+    videoId: string;
+    sizeBytes: number;
+    mimeType: string;
+    contentHash: string;
+    status: 'uploaded' | 'error';
+    errorMessage?: string | null;
+  }): Promise<YouTubeThumbnailUploadRecord>;
+  listYouTubeThumbnailUploads(channelId: string, limit?: number): Promise<YouTubeThumbnailUploadRecord[]>;
+
+  // Feature #2: Comment Moderation
+  getYouTubeModerationActionByComment(
+    channelId: string,
+    commentId: string
+  ): Promise<YouTubeModerationActionRecord | null>;
+  addYouTubeModerationAction(input: {
+    channelId: string;
+    commentId: string;
+    videoId?: string | null;
+    authorChannelId?: string | null;
+    authorName: string;
+    commentText: string;
+    matchedRule: string;
+    actionStatus: 'held_for_review' | 'dry_run' | 'undone' | 'error';
+    isDryRun: boolean;
+  }): Promise<YouTubeModerationActionRecord | null>;
+  markYouTubeModerationUndone(actionId: string, channelId: string): Promise<YouTubeModerationActionRecord | null>;
+  listYouTubeModerationActions(channelId: string, limit?: number): Promise<YouTubeModerationActionRecord[]>;
+
+  // Feature #3: Video Metadata Snapshots
+  addYouTubeVideoSnapshot(input: {
+    channelId: string;
+    videoId: string;
+    title: string;
+    description: string;
+    tags: string[];
+    categoryId: string;
+    defaultLanguage?: string | null;
+    defaultAudioLanguage?: string | null;
+    rawSnippet: Record<string, unknown>;
+    source: 'pre_edit' | 'pre_restore';
+  }): Promise<YouTubeVideoSnapshotRecord>;
+  listYouTubeVideoSnapshots(
+    channelId: string,
+    videoId: string,
+    limit?: number
+  ): Promise<YouTubeVideoSnapshotRecord[]>;
+  getYouTubeVideoSnapshotById(
+    snapshotId: string,
+    channelId: string,
+    videoId: string
+  ): Promise<YouTubeVideoSnapshotRecord | null>;
+
+  // Feature #4: Auto First Comment
+  getYouTubeFirstCommentByVideo(channelId: string, videoId: string): Promise<YouTubeFirstCommentRecord | null>;
+  addYouTubeFirstComment(input: {
+    channelId: string;
+    videoId: string;
+    commentId?: string | null;
+    templateText: string;
+    status: 'posted' | 'error';
+    errorMessage?: string | null;
+  }): Promise<YouTubeFirstCommentRecord | null>;
+  listYouTubeFirstComments(channelId: string, limit?: number): Promise<YouTubeFirstCommentRecord[]>;
+
+  // Feature #5: Daily Video Metrics & Growth Alerts
+  upsertYouTubeVideoMetric(input: Omit<YouTubeVideoMetricRecord, 'capturedAt'>): Promise<void>;
+  listYouTubeVideoMetrics(channelId: string, limit?: number): Promise<YouTubeVideoMetricRecord[]>;
+  hasYouTubeMetricsForDate(channelId: string, metricDate: string): Promise<boolean>;
+  addYouTubeGrowthAlert(input: {
+    channelId: string;
+    videoId: string;
+    metricDate: string;
+    metricReason: string;
+    baselineViews: number;
+    actualViews: number;
+  }): Promise<YouTubeGrowthAlertRecord | null>;
+  listYouTubeGrowthAlerts(channelId: string, limit?: number): Promise<YouTubeGrowthAlertRecord[]>;
+  dismissYouTubeGrowthAlert(alertId: string, channelId: string): Promise<YouTubeGrowthAlertRecord | null>;
+
+  // Feature #6: Live Chat Bot
+  createYouTubeLiveBotSession(input: {
+    channelId: string;
+    broadcastId: string;
+    liveChatId: string;
+  }): Promise<YouTubeLiveBotSessionRecord>;
+  getYouTubeLiveBotSessionById(sessionId: string, channelId: string): Promise<YouTubeLiveBotSessionRecord | null>;
+  listYouTubeLiveBotSessions(channelId?: string, status?: string): Promise<YouTubeLiveBotSessionRecord[]>;
+  updateYouTubeLiveBotSession(
+    sessionId: string,
+    input: {
+      status?: 'running' | 'stopped' | 'ended' | 'error';
+      nextPageToken?: string | null;
+      stoppedAt?: number | null;
+      lastError?: string | null;
+    }
+  ): Promise<YouTubeLiveBotSessionRecord | null>;
+  addYouTubeLiveBotLog(input: {
+    channelId: string;
+    liveChatId: string;
+    messageId: string;
+    authorChannelId?: string | null;
+    authorName: string;
+    command?: string | null;
+    replyText?: string | null;
+    status: YouTubeLiveBotLogRecord['status'];
+  }): Promise<YouTubeLiveBotLogRecord | null>;
+  listYouTubeLiveBotLogs(channelId: string, limit?: number): Promise<YouTubeLiveBotLogRecord[]>;
 
   // Analytics
   getAnalytics(options: {
@@ -852,6 +997,158 @@ export class SqliteAutomationStore implements AutomationStore {
         FOREIGN KEY (channel_id) REFERENCES youtube_channels(id) ON DELETE CASCADE
       );
       CREATE INDEX IF NOT EXISTS idx_youtube_logs_channel_created ON youtube_logs(channel_id, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS youtube_quota_usage (
+        quota_date_pt TEXT NOT NULL,
+        channel_id TEXT NOT NULL,
+        endpoint TEXT NOT NULL,
+        units INTEGER NOT NULL DEFAULT 0,
+        calls INTEGER NOT NULL DEFAULT 0,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (quota_date_pt, channel_id, endpoint)
+      );
+      CREATE INDEX IF NOT EXISTS idx_yt_quota_date_channel ON youtube_quota_usage(quota_date_pt, channel_id);
+
+      CREATE TABLE IF NOT EXISTS youtube_api_cache (
+        cache_key TEXT PRIMARY KEY,
+        channel_id TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        expires_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_yt_cache_expires ON youtube_api_cache(expires_at);
+
+      CREATE TABLE IF NOT EXISTS youtube_feature_settings (
+        channel_id TEXT NOT NULL,
+        feature_key TEXT NOT NULL,
+        enabled INTEGER NOT NULL DEFAULT 0,
+        config_json TEXT NOT NULL DEFAULT '{}',
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (channel_id, feature_key),
+        FOREIGN KEY (channel_id) REFERENCES youtube_channels(id) ON DELETE CASCADE
+      );
+
+      CREATE TABLE IF NOT EXISTS youtube_thumbnail_uploads (
+        id TEXT PRIMARY KEY,
+        channel_id TEXT NOT NULL,
+        video_id TEXT NOT NULL,
+        size_bytes INTEGER NOT NULL,
+        mime_type TEXT NOT NULL,
+        content_hash TEXT NOT NULL,
+        status TEXT NOT NULL,
+        error_message TEXT,
+        created_at INTEGER NOT NULL,
+        FOREIGN KEY (channel_id) REFERENCES youtube_channels(id) ON DELETE CASCADE
+      );
+      CREATE INDEX IF NOT EXISTS idx_yt_thumb_channel_created ON youtube_thumbnail_uploads(channel_id, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS youtube_moderation_actions (
+        id TEXT PRIMARY KEY,
+        channel_id TEXT NOT NULL,
+        comment_id TEXT NOT NULL,
+        video_id TEXT,
+        author_channel_id TEXT,
+        author_name TEXT NOT NULL,
+        comment_text TEXT NOT NULL,
+        matched_rule TEXT NOT NULL,
+        action_status TEXT NOT NULL,
+        is_dry_run INTEGER NOT NULL DEFAULT 0,
+        undone_at INTEGER,
+        created_at INTEGER NOT NULL,
+        UNIQUE(channel_id, comment_id),
+        FOREIGN KEY (channel_id) REFERENCES youtube_channels(id) ON DELETE CASCADE
+      );
+      CREATE INDEX IF NOT EXISTS idx_yt_mod_channel_created ON youtube_moderation_actions(channel_id, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS youtube_video_snapshots (
+        id TEXT PRIMARY KEY,
+        channel_id TEXT NOT NULL,
+        video_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        description TEXT NOT NULL,
+        tags_json TEXT NOT NULL DEFAULT '[]',
+        category_id TEXT NOT NULL,
+        default_language TEXT,
+        default_audio_language TEXT,
+        raw_snippet_json TEXT NOT NULL,
+        source TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        FOREIGN KEY (channel_id) REFERENCES youtube_channels(id) ON DELETE CASCADE
+      );
+      CREATE INDEX IF NOT EXISTS idx_yt_snap_channel_video ON youtube_video_snapshots(channel_id, video_id, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS youtube_first_comments (
+        id TEXT PRIMARY KEY,
+        channel_id TEXT NOT NULL,
+        video_id TEXT NOT NULL,
+        comment_id TEXT,
+        template_text TEXT NOT NULL,
+        status TEXT NOT NULL,
+        error_message TEXT,
+        created_at INTEGER NOT NULL,
+        UNIQUE(channel_id, video_id),
+        FOREIGN KEY (channel_id) REFERENCES youtube_channels(id) ON DELETE CASCADE
+      );
+      CREATE INDEX IF NOT EXISTS idx_yt_first_cmt_channel_created ON youtube_first_comments(channel_id, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS youtube_video_metrics_daily (
+        channel_id TEXT NOT NULL,
+        video_id TEXT NOT NULL,
+        metric_date TEXT NOT NULL,
+        published_at TEXT,
+        title TEXT NOT NULL,
+        views INTEGER NOT NULL DEFAULT 0,
+        likes INTEGER NOT NULL DEFAULT 0,
+        comments INTEGER NOT NULL DEFAULT 0,
+        captured_at INTEGER NOT NULL,
+        PRIMARY KEY (channel_id, video_id, metric_date),
+        FOREIGN KEY (channel_id) REFERENCES youtube_channels(id) ON DELETE CASCADE
+      );
+      CREATE INDEX IF NOT EXISTS idx_yt_metrics_channel_date ON youtube_video_metrics_daily(channel_id, metric_date DESC);
+
+      CREATE TABLE IF NOT EXISTS youtube_growth_alerts (
+        id TEXT PRIMARY KEY,
+        channel_id TEXT NOT NULL,
+        video_id TEXT NOT NULL,
+        metric_date TEXT NOT NULL,
+        metric_reason TEXT NOT NULL,
+        baseline_views INTEGER NOT NULL DEFAULT 0,
+        actual_views INTEGER NOT NULL DEFAULT 0,
+        dismissed_at INTEGER,
+        created_at INTEGER NOT NULL,
+        UNIQUE(channel_id, video_id, metric_date),
+        FOREIGN KEY (channel_id) REFERENCES youtube_channels(id) ON DELETE CASCADE
+      );
+      CREATE INDEX IF NOT EXISTS idx_yt_growth_alerts_channel ON youtube_growth_alerts(channel_id, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS youtube_live_bot_sessions (
+        id TEXT PRIMARY KEY,
+        channel_id TEXT NOT NULL,
+        broadcast_id TEXT NOT NULL,
+        live_chat_id TEXT NOT NULL,
+        status TEXT NOT NULL,
+        next_page_token TEXT,
+        started_at INTEGER NOT NULL,
+        stopped_at INTEGER,
+        last_error TEXT,
+        FOREIGN KEY (channel_id) REFERENCES youtube_channels(id) ON DELETE CASCADE
+      );
+      CREATE INDEX IF NOT EXISTS idx_yt_live_sessions_status ON youtube_live_bot_sessions(status, channel_id);
+
+      CREATE TABLE IF NOT EXISTS youtube_live_bot_logs (
+        id TEXT PRIMARY KEY,
+        channel_id TEXT NOT NULL,
+        live_chat_id TEXT NOT NULL,
+        message_id TEXT NOT NULL,
+        author_channel_id TEXT,
+        author_name TEXT NOT NULL,
+        command TEXT,
+        reply_text TEXT,
+        status TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        UNIQUE(channel_id, message_id),
+        FOREIGN KEY (channel_id) REFERENCES youtube_channels(id) ON DELETE CASCADE
+      );
+      CREATE INDEX IF NOT EXISTS idx_yt_live_logs_channel_created ON youtube_live_bot_logs(channel_id, created_at DESC);
     `);
 
     const accCols = this.db.prepare("PRAGMA table_info('accounts')").all() as Array<{ name: string }>;
@@ -1336,6 +1633,659 @@ export class SqliteAutomationStore implements AutomationStore {
     return Number(this.db.prepare('DELETE FROM youtube_logs WHERE channel_id = ?').run(channelId).changes);
   }
 
+  async getYouTubeQuotaUsage(
+    quotaDatePt: string,
+    channelId: string
+  ): Promise<{ globalUnits: number; channelUnits: number; byEndpoint: Record<string, number> }> {
+    const globalRows = this.db
+      .prepare('SELECT endpoint, units FROM youtube_quota_usage WHERE quota_date_pt = ?')
+      .all(quotaDatePt) as Array<{ endpoint: string; units: number }>;
+    const chRows = this.db
+      .prepare('SELECT endpoint, units FROM youtube_quota_usage WHERE quota_date_pt = ? AND channel_id = ?')
+      .all(quotaDatePt, channelId) as Array<{ endpoint: string; units: number }>;
+    let globalUnits = 0;
+    let channelUnits = 0;
+    const byEndpoint: Record<string, number> = {};
+    for (const r of globalRows) globalUnits += Number(r.units);
+    for (const r of chRows) {
+      const u = Number(r.units);
+      channelUnits += u;
+      byEndpoint[r.endpoint] = (byEndpoint[r.endpoint] || 0) + u;
+    }
+    return { globalUnits, channelUnits, byEndpoint };
+  }
+
+  async incrementYouTubeQuota(
+    quotaDatePt: string,
+    channelId: string,
+    endpoint: string,
+    units: number
+  ): Promise<void> {
+    this.db
+      .prepare(
+        `INSERT INTO youtube_quota_usage (quota_date_pt, channel_id, endpoint, units, calls, updated_at)
+         VALUES (?, ?, ?, ?, 1, ?)
+         ON CONFLICT(quota_date_pt, channel_id, endpoint)
+         DO UPDATE SET units = units + excluded.units, calls = calls + 1, updated_at = excluded.updated_at`
+      )
+      .run(quotaDatePt, channelId, endpoint, Math.max(0, Math.floor(units)), Date.now());
+  }
+
+  async getYouTubeCache(cacheKey: string, nowMs = Date.now()): Promise<string | null> {
+    const row = this.db
+      .prepare('SELECT payload_json, expires_at FROM youtube_api_cache WHERE cache_key = ?')
+      .get(cacheKey) as { payload_json: string; expires_at: number } | undefined;
+    if (!row || Number(row.expires_at) <= nowMs) return null;
+    return row.payload_json;
+  }
+
+  async setYouTubeCache(cacheKey: string, channelId: string, payloadJson: string, expiresAt: number): Promise<void> {
+    this.db
+      .prepare(
+        `INSERT INTO youtube_api_cache (cache_key, channel_id, payload_json, expires_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(cache_key)
+         DO UPDATE SET payload_json = excluded.payload_json, expires_at = excluded.expires_at, channel_id = excluded.channel_id`
+      )
+      .run(cacheKey, channelId, payloadJson, expiresAt);
+  }
+
+  async getYouTubeFeatureSetting<T = Record<string, unknown>>(
+    channelId: string,
+    featureKey: YouTubeFeatureKey
+  ): Promise<YouTubeFeatureSettingRecord<T> | null> {
+    const row = this.db
+      .prepare('SELECT * FROM youtube_feature_settings WHERE channel_id = ? AND feature_key = ?')
+      .get(channelId, featureKey) as
+      | { channel_id: string; feature_key: string; enabled: number; config_json: string; updated_at: number }
+      | undefined;
+    if (!row) return null;
+    return {
+      channelId: row.channel_id,
+      featureKey: row.feature_key as YouTubeFeatureKey,
+      enabled: Number(row.enabled) === 1,
+      config: safeParseJson<T>(row.config_json, {} as T),
+      updatedAt: Number(row.updated_at),
+    };
+  }
+
+  async upsertYouTubeFeatureSetting<T = Record<string, unknown>>(
+    channelId: string,
+    featureKey: YouTubeFeatureKey,
+    enabled: boolean,
+    config: T
+  ): Promise<YouTubeFeatureSettingRecord<T>> {
+    const now = Date.now();
+    this.db
+      .prepare(
+        `INSERT INTO youtube_feature_settings (channel_id, feature_key, enabled, config_json, updated_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(channel_id, feature_key)
+         DO UPDATE SET enabled = excluded.enabled, config_json = excluded.config_json, updated_at = excluded.updated_at`
+      )
+      .run(channelId, featureKey, enabled ? 1 : 0, JSON.stringify(config), now);
+    return (await this.getYouTubeFeatureSetting<T>(channelId, featureKey))!;
+  }
+
+  async addYouTubeThumbnailUpload(input: {
+    channelId: string;
+    videoId: string;
+    sizeBytes: number;
+    mimeType: string;
+    contentHash: string;
+    status: 'uploaded' | 'error';
+    errorMessage?: string | null;
+  }): Promise<YouTubeThumbnailUploadRecord> {
+    const id = crypto.randomUUID();
+    const now = Date.now();
+    this.db
+      .prepare(
+        `INSERT INTO youtube_thumbnail_uploads (id, channel_id, video_id, size_bytes, mime_type, content_hash, status, error_message, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(id, input.channelId, input.videoId, input.sizeBytes, input.mimeType, input.contentHash, input.status, input.errorMessage ?? null, now);
+    return {
+      id,
+      channelId: input.channelId,
+      videoId: input.videoId,
+      sizeBytes: input.sizeBytes,
+      mimeType: input.mimeType,
+      contentHash: input.contentHash,
+      status: input.status,
+      errorMessage: input.errorMessage ?? null,
+      createdAt: now,
+    };
+  }
+
+  async listYouTubeThumbnailUploads(channelId: string, limit = 30): Promise<YouTubeThumbnailUploadRecord[]> {
+    const safeLimit = Math.min(Math.max(limit, 1), 100);
+    const rows = this.db
+      .prepare('SELECT * FROM youtube_thumbnail_uploads WHERE channel_id = ? ORDER BY created_at DESC LIMIT ?')
+      .all(channelId, safeLimit) as Array<{
+      id: string; channel_id: string; video_id: string; size_bytes: number; mime_type: string;
+      content_hash: string; status: string; error_message: string | null; created_at: number;
+    }>;
+    return rows.map((r) => ({
+      id: r.id,
+      channelId: r.channel_id,
+      videoId: r.video_id,
+      sizeBytes: Number(r.size_bytes),
+      mimeType: r.mime_type,
+      contentHash: r.content_hash,
+      status: r.status === 'error' ? 'error' : 'uploaded',
+      errorMessage: r.error_message,
+      createdAt: Number(r.created_at),
+    }));
+  }
+
+  async getYouTubeModerationActionByComment(
+    channelId: string,
+    commentId: string
+  ): Promise<YouTubeModerationActionRecord | null> {
+    const r = this.db
+      .prepare('SELECT * FROM youtube_moderation_actions WHERE channel_id = ? AND comment_id = ?')
+      .get(channelId, commentId) as Record<string, unknown> | undefined;
+    if (!r) return null;
+    return {
+      id: String(r.id),
+      channelId: String(r.channel_id),
+      commentId: String(r.comment_id),
+      videoId: r.video_id ? String(r.video_id) : null,
+      authorChannelId: r.author_channel_id ? String(r.author_channel_id) : null,
+      authorName: String(r.author_name),
+      commentText: String(r.comment_text),
+      matchedRule: String(r.matched_rule),
+      actionStatus: String(r.action_status) as YouTubeModerationActionRecord['actionStatus'],
+      isDryRun: Number(r.is_dry_run) === 1,
+      undoneAt: r.undone_at !== null && r.undone_at !== undefined ? Number(r.undone_at) : null,
+      createdAt: Number(r.created_at),
+    };
+  }
+
+  async addYouTubeModerationAction(input: {
+    channelId: string;
+    commentId: string;
+    videoId?: string | null;
+    authorChannelId?: string | null;
+    authorName: string;
+    commentText: string;
+    matchedRule: string;
+    actionStatus: 'held_for_review' | 'dry_run' | 'undone' | 'error';
+    isDryRun: boolean;
+  }): Promise<YouTubeModerationActionRecord | null> {
+    const id = crypto.randomUUID();
+    const now = Date.now();
+    const res = this.db
+      .prepare(
+        `INSERT OR IGNORE INTO youtube_moderation_actions
+         (id, channel_id, comment_id, video_id, author_channel_id, author_name, comment_text, matched_rule, action_status, is_dry_run, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        id,
+        input.channelId,
+        input.commentId,
+        input.videoId ?? null,
+        input.authorChannelId ?? null,
+        input.authorName,
+        input.commentText,
+        input.matchedRule,
+        input.actionStatus,
+        input.isDryRun ? 1 : 0,
+        now
+      );
+    if (Number(res.changes) === 0) return null;
+    return this.getYouTubeModerationActionByComment(input.channelId, input.commentId);
+  }
+
+  async markYouTubeModerationUndone(actionId: string, channelId: string): Promise<YouTubeModerationActionRecord | null> {
+    const now = Date.now();
+    const res = this.db
+      .prepare("UPDATE youtube_moderation_actions SET action_status = 'undone', undone_at = ? WHERE id = ? AND channel_id = ?")
+      .run(now, actionId, channelId);
+    if (Number(res.changes) === 0) return null;
+    const r = this.db
+      .prepare('SELECT * FROM youtube_moderation_actions WHERE id = ? AND channel_id = ?')
+      .get(actionId, channelId) as Record<string, unknown> | undefined;
+    if (!r) return null;
+    return {
+      id: String(r.id),
+      channelId: String(r.channel_id),
+      commentId: String(r.comment_id),
+      videoId: r.video_id ? String(r.video_id) : null,
+      authorChannelId: r.author_channel_id ? String(r.author_channel_id) : null,
+      authorName: String(r.author_name),
+      commentText: String(r.comment_text),
+      matchedRule: String(r.matched_rule),
+      actionStatus: String(r.action_status) as YouTubeModerationActionRecord['actionStatus'],
+      isDryRun: Number(r.is_dry_run) === 1,
+      undoneAt: r.undone_at !== null && r.undone_at !== undefined ? Number(r.undone_at) : null,
+      createdAt: Number(r.created_at),
+    };
+  }
+
+  async listYouTubeModerationActions(channelId: string, limit = 100): Promise<YouTubeModerationActionRecord[]> {
+    const safeLimit = Math.min(Math.max(limit, 1), 200);
+    const rows = this.db
+      .prepare('SELECT * FROM youtube_moderation_actions WHERE channel_id = ? ORDER BY created_at DESC LIMIT ?')
+      .all(channelId, safeLimit) as Array<Record<string, unknown>>;
+    return rows.map((r) => ({
+      id: String(r.id),
+      channelId: String(r.channel_id),
+      commentId: String(r.comment_id),
+      videoId: r.video_id ? String(r.video_id) : null,
+      authorChannelId: r.author_channel_id ? String(r.author_channel_id) : null,
+      authorName: String(r.author_name),
+      commentText: String(r.comment_text),
+      matchedRule: String(r.matched_rule),
+      actionStatus: String(r.action_status) as YouTubeModerationActionRecord['actionStatus'],
+      isDryRun: Number(r.is_dry_run) === 1,
+      undoneAt: r.undone_at !== null && r.undone_at !== undefined ? Number(r.undone_at) : null,
+      createdAt: Number(r.created_at),
+    }));
+  }
+
+  async addYouTubeVideoSnapshot(input: {
+    channelId: string;
+    videoId: string;
+    title: string;
+    description: string;
+    tags: string[];
+    categoryId: string;
+    defaultLanguage?: string | null;
+    defaultAudioLanguage?: string | null;
+    rawSnippet: Record<string, unknown>;
+    source: 'pre_edit' | 'pre_restore';
+  }): Promise<YouTubeVideoSnapshotRecord> {
+    const id = crypto.randomUUID();
+    const now = Date.now();
+    this.db
+      .prepare(
+        `INSERT INTO youtube_video_snapshots
+         (id, channel_id, video_id, title, description, tags_json, category_id, default_language, default_audio_language, raw_snippet_json, source, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        id,
+        input.channelId,
+        input.videoId,
+        input.title,
+        input.description,
+        JSON.stringify(input.tags),
+        input.categoryId,
+        input.defaultLanguage ?? null,
+        input.defaultAudioLanguage ?? null,
+        JSON.stringify(input.rawSnippet),
+        input.source,
+        now
+      );
+    return (await this.getYouTubeVideoSnapshotById(id, input.channelId, input.videoId))!;
+  }
+
+  async listYouTubeVideoSnapshots(
+    channelId: string,
+    videoId: string,
+    limit = 20
+  ): Promise<YouTubeVideoSnapshotRecord[]> {
+    const safeLimit = Math.min(Math.max(limit, 1), 50);
+    const rows = this.db
+      .prepare('SELECT * FROM youtube_video_snapshots WHERE channel_id = ? AND video_id = ? ORDER BY created_at DESC LIMIT ?')
+      .all(channelId, videoId, safeLimit) as Array<Record<string, unknown>>;
+    return rows.map((r) => ({
+      id: String(r.id),
+      channelId: String(r.channel_id),
+      videoId: String(r.video_id),
+      title: String(r.title),
+      description: String(r.description),
+      tags: safeParseJson<string[]>(String(r.tags_json || '[]'), []),
+      categoryId: String(r.category_id),
+      defaultLanguage: r.default_language ? String(r.default_language) : null,
+      defaultAudioLanguage: r.default_audio_language ? String(r.default_audio_language) : null,
+      rawSnippet: safeParseJson<Record<string, unknown>>(String(r.raw_snippet_json || '{}'), {}),
+      source: r.source === 'pre_restore' ? 'pre_restore' : 'pre_edit',
+      createdAt: Number(r.created_at),
+    }));
+  }
+
+  async getYouTubeVideoSnapshotById(
+    snapshotId: string,
+    channelId: string,
+    videoId: string
+  ): Promise<YouTubeVideoSnapshotRecord | null> {
+    const r = this.db
+      .prepare('SELECT * FROM youtube_video_snapshots WHERE id = ? AND channel_id = ? AND video_id = ?')
+      .get(snapshotId, channelId, videoId) as Record<string, unknown> | undefined;
+    if (!r) return null;
+    return {
+      id: String(r.id),
+      channelId: String(r.channel_id),
+      videoId: String(r.video_id),
+      title: String(r.title),
+      description: String(r.description),
+      tags: safeParseJson<string[]>(String(r.tags_json || '[]'), []),
+      categoryId: String(r.category_id),
+      defaultLanguage: r.default_language ? String(r.default_language) : null,
+      defaultAudioLanguage: r.default_audio_language ? String(r.default_audio_language) : null,
+      rawSnippet: safeParseJson<Record<string, unknown>>(String(r.raw_snippet_json || '{}'), {}),
+      source: r.source === 'pre_restore' ? 'pre_restore' : 'pre_edit',
+      createdAt: Number(r.created_at),
+    };
+  }
+
+  async getYouTubeFirstCommentByVideo(channelId: string, videoId: string): Promise<YouTubeFirstCommentRecord | null> {
+    const r = this.db
+      .prepare('SELECT * FROM youtube_first_comments WHERE channel_id = ? AND video_id = ?')
+      .get(channelId, videoId) as Record<string, unknown> | undefined;
+    if (!r) return null;
+    return {
+      id: String(r.id),
+      channelId: String(r.channel_id),
+      videoId: String(r.video_id),
+      commentId: r.comment_id ? String(r.comment_id) : null,
+      templateText: String(r.template_text),
+      status: r.status === 'error' ? 'error' : 'posted',
+      errorMessage: r.error_message ? String(r.error_message) : null,
+      createdAt: Number(r.created_at),
+    };
+  }
+
+  async addYouTubeFirstComment(input: {
+    channelId: string;
+    videoId: string;
+    commentId?: string | null;
+    templateText: string;
+    status: 'posted' | 'error';
+    errorMessage?: string | null;
+  }): Promise<YouTubeFirstCommentRecord | null> {
+    const id = crypto.randomUUID();
+    const now = Date.now();
+    const res = this.db
+      .prepare(
+        `INSERT OR IGNORE INTO youtube_first_comments (id, channel_id, video_id, comment_id, template_text, status, error_message, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(id, input.channelId, input.videoId, input.commentId ?? null, input.templateText, input.status, input.errorMessage ?? null, now);
+    if (Number(res.changes) === 0) return null;
+    return this.getYouTubeFirstCommentByVideo(input.channelId, input.videoId);
+  }
+
+  async listYouTubeFirstComments(channelId: string, limit = 50): Promise<YouTubeFirstCommentRecord[]> {
+    const safeLimit = Math.min(Math.max(limit, 1), 200);
+    const rows = this.db
+      .prepare('SELECT * FROM youtube_first_comments WHERE channel_id = ? ORDER BY created_at DESC LIMIT ?')
+      .all(channelId, safeLimit) as Array<Record<string, unknown>>;
+    return rows.map((r) => ({
+      id: String(r.id),
+      channelId: String(r.channel_id),
+      videoId: String(r.video_id),
+      commentId: r.comment_id ? String(r.comment_id) : null,
+      templateText: String(r.template_text),
+      status: r.status === 'error' ? 'error' : 'posted',
+      errorMessage: r.error_message ? String(r.error_message) : null,
+      createdAt: Number(r.created_at),
+    }));
+  }
+
+  async upsertYouTubeVideoMetric(input: Omit<YouTubeVideoMetricRecord, 'capturedAt'>): Promise<void> {
+    this.db
+      .prepare(
+        `INSERT INTO youtube_video_metrics_daily (channel_id, video_id, metric_date, published_at, title, views, likes, comments, captured_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(channel_id, video_id, metric_date)
+         DO UPDATE SET title = excluded.title, views = excluded.views, likes = excluded.likes, comments = excluded.comments, captured_at = excluded.captured_at`
+      )
+      .run(input.channelId, input.videoId, input.metricDate, input.publishedAt ?? null, input.title, input.views, input.likes, input.comments, Date.now());
+  }
+
+  async listYouTubeVideoMetrics(channelId: string, limit = 200): Promise<YouTubeVideoMetricRecord[]> {
+    const safeLimit = Math.min(Math.max(limit, 1), 500);
+    const rows = this.db
+      .prepare('SELECT * FROM youtube_video_metrics_daily WHERE channel_id = ? ORDER BY metric_date DESC, views DESC LIMIT ?')
+      .all(channelId, safeLimit) as Array<Record<string, unknown>>;
+    return rows.map((r) => ({
+      channelId: String(r.channel_id),
+      videoId: String(r.video_id),
+      metricDate: String(r.metric_date),
+      publishedAt: r.published_at ? String(r.published_at) : null,
+      title: String(r.title),
+      views: Number(r.views),
+      likes: Number(r.likes),
+      comments: Number(r.comments),
+      capturedAt: Number(r.captured_at),
+    }));
+  }
+
+  async hasYouTubeMetricsForDate(channelId: string, metricDate: string): Promise<boolean> {
+    const row = this.db
+      .prepare('SELECT 1 as ok FROM youtube_video_metrics_daily WHERE channel_id = ? AND metric_date = ? LIMIT 1')
+      .get(channelId, metricDate);
+    return Boolean(row);
+  }
+
+  async addYouTubeGrowthAlert(input: {
+    channelId: string;
+    videoId: string;
+    metricDate: string;
+    metricReason: string;
+    baselineViews: number;
+    actualViews: number;
+  }): Promise<YouTubeGrowthAlertRecord | null> {
+    const id = crypto.randomUUID();
+    const now = Date.now();
+    const res = this.db
+      .prepare(
+        `INSERT OR IGNORE INTO youtube_growth_alerts (id, channel_id, video_id, metric_date, metric_reason, baseline_views, actual_views, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(id, input.channelId, input.videoId, input.metricDate, input.metricReason, input.baselineViews, input.actualViews, now);
+    if (Number(res.changes) === 0) return null;
+    return {
+      id,
+      channelId: input.channelId,
+      videoId: input.videoId,
+      metricDate: input.metricDate,
+      metricReason: input.metricReason,
+      baselineViews: input.baselineViews,
+      actualViews: input.actualViews,
+      dismissedAt: null,
+      createdAt: now,
+    };
+  }
+
+  async listYouTubeGrowthAlerts(channelId: string, limit = 100): Promise<YouTubeGrowthAlertRecord[]> {
+    const safeLimit = Math.min(Math.max(limit, 1), 200);
+    const rows = this.db
+      .prepare('SELECT * FROM youtube_growth_alerts WHERE channel_id = ? ORDER BY created_at DESC LIMIT ?')
+      .all(channelId, safeLimit) as Array<Record<string, unknown>>;
+    return rows.map((r) => ({
+      id: String(r.id),
+      channelId: String(r.channel_id),
+      videoId: String(r.video_id),
+      metricDate: String(r.metric_date),
+      metricReason: String(r.metric_reason),
+      baselineViews: Number(r.baseline_views),
+      actualViews: Number(r.actual_views),
+      dismissedAt: r.dismissed_at !== null && r.dismissed_at !== undefined ? Number(r.dismissed_at) : null,
+      createdAt: Number(r.created_at),
+    }));
+  }
+
+  async dismissYouTubeGrowthAlert(alertId: string, channelId: string): Promise<YouTubeGrowthAlertRecord | null> {
+    const now = Date.now();
+    const res = this.db
+      .prepare('UPDATE youtube_growth_alerts SET dismissed_at = ? WHERE id = ? AND channel_id = ?')
+      .run(now, alertId, channelId);
+    if (Number(res.changes) === 0) return null;
+    const r = this.db
+      .prepare('SELECT * FROM youtube_growth_alerts WHERE id = ? AND channel_id = ?')
+      .get(alertId, channelId) as Record<string, unknown> | undefined;
+    if (!r) return null;
+    return {
+      id: String(r.id),
+      channelId: String(r.channel_id),
+      videoId: String(r.video_id),
+      metricDate: String(r.metric_date),
+      metricReason: String(r.metric_reason),
+      baselineViews: Number(r.baseline_views),
+      actualViews: Number(r.actual_views),
+      dismissedAt: Number(r.dismissed_at),
+      createdAt: Number(r.created_at),
+    };
+  }
+
+  async createYouTubeLiveBotSession(input: {
+    channelId: string;
+    broadcastId: string;
+    liveChatId: string;
+  }): Promise<YouTubeLiveBotSessionRecord> {
+    const id = crypto.randomUUID();
+    const now = Date.now();
+    this.db
+      .prepare(
+        `INSERT INTO youtube_live_bot_sessions (id, channel_id, broadcast_id, live_chat_id, status, started_at)
+         VALUES (?, ?, ?, ?, 'running', ?)`
+      )
+      .run(id, input.channelId, input.broadcastId, input.liveChatId, now);
+    return (await this.getYouTubeLiveBotSessionById(id, input.channelId))!;
+  }
+
+  async getYouTubeLiveBotSessionById(sessionId: string, channelId: string): Promise<YouTubeLiveBotSessionRecord | null> {
+    const r = this.db
+      .prepare('SELECT * FROM youtube_live_bot_sessions WHERE id = ? AND channel_id = ?')
+      .get(sessionId, channelId) as Record<string, unknown> | undefined;
+    if (!r) return null;
+    return {
+      id: String(r.id),
+      channelId: String(r.channel_id),
+      broadcastId: String(r.broadcast_id),
+      liveChatId: String(r.live_chat_id),
+      status: String(r.status) as YouTubeLiveBotSessionRecord['status'],
+      nextPageToken: r.next_page_token ? String(r.next_page_token) : null,
+      startedAt: Number(r.started_at),
+      stoppedAt: r.stopped_at !== null && r.stopped_at !== undefined ? Number(r.stopped_at) : null,
+      lastError: r.last_error ? String(r.last_error) : null,
+    };
+  }
+
+  async listYouTubeLiveBotSessions(channelId?: string, status?: string): Promise<YouTubeLiveBotSessionRecord[]> {
+    const clauses: string[] = [];
+    const params: unknown[] = [];
+    if (channelId) {
+      clauses.push('channel_id = ?');
+      params.push(channelId);
+    }
+    if (status) {
+      clauses.push('status = ?');
+      params.push(status);
+    }
+    const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+    const rows = this.db
+      .prepare(`SELECT * FROM youtube_live_bot_sessions ${where} ORDER BY started_at DESC LIMIT 50`)
+      .all(...params) as Array<Record<string, unknown>>;
+    return rows.map((r) => ({
+      id: String(r.id),
+      channelId: String(r.channel_id),
+      broadcastId: String(r.broadcast_id),
+      liveChatId: String(r.live_chat_id),
+      status: String(r.status) as YouTubeLiveBotSessionRecord['status'],
+      nextPageToken: r.next_page_token ? String(r.next_page_token) : null,
+      startedAt: Number(r.started_at),
+      stoppedAt: r.stopped_at !== null && r.stopped_at !== undefined ? Number(r.stopped_at) : null,
+      lastError: r.last_error ? String(r.last_error) : null,
+    }));
+  }
+
+  async updateYouTubeLiveBotSession(
+    sessionId: string,
+    input: {
+      status?: 'running' | 'stopped' | 'ended' | 'error';
+      nextPageToken?: string | null;
+      stoppedAt?: number | null;
+      lastError?: string | null;
+    }
+  ): Promise<YouTubeLiveBotSessionRecord | null> {
+    const existing = this.db
+      .prepare('SELECT * FROM youtube_live_bot_sessions WHERE id = ?')
+      .get(sessionId) as Record<string, unknown> | undefined;
+    if (!existing) return null;
+    this.db
+      .prepare(
+        `UPDATE youtube_live_bot_sessions SET status = ?, next_page_token = ?, stopped_at = ?, last_error = ? WHERE id = ?`
+      )
+      .run(
+        input.status ?? String(existing.status),
+        input.nextPageToken !== undefined ? input.nextPageToken : (existing.next_page_token as string | null),
+        input.stoppedAt !== undefined ? input.stoppedAt : (existing.stopped_at as number | null),
+        input.lastError !== undefined ? input.lastError : (existing.last_error as string | null),
+        sessionId
+      );
+    return this.getYouTubeLiveBotSessionById(sessionId, String(existing.channel_id));
+  }
+
+  async addYouTubeLiveBotLog(input: {
+    channelId: string;
+    liveChatId: string;
+    messageId: string;
+    authorChannelId?: string | null;
+    authorName: string;
+    command?: string | null;
+    replyText?: string | null;
+    status: YouTubeLiveBotLogRecord['status'];
+  }): Promise<YouTubeLiveBotLogRecord | null> {
+    const id = crypto.randomUUID();
+    const now = Date.now();
+    const res = this.db
+      .prepare(
+        `INSERT OR IGNORE INTO youtube_live_bot_logs
+         (id, channel_id, live_chat_id, message_id, author_channel_id, author_name, command, reply_text, status, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        id,
+        input.channelId,
+        input.liveChatId,
+        input.messageId,
+        input.authorChannelId ?? null,
+        input.authorName,
+        input.command ?? null,
+        input.replyText ?? null,
+        input.status,
+        now
+      );
+    if (Number(res.changes) === 0) return null;
+    return {
+      id,
+      channelId: input.channelId,
+      liveChatId: input.liveChatId,
+      messageId: input.messageId,
+      authorChannelId: input.authorChannelId ?? null,
+      authorName: input.authorName,
+      command: input.command ?? null,
+      replyText: input.replyText ?? null,
+      status: input.status,
+      createdAt: now,
+    };
+  }
+
+  async listYouTubeLiveBotLogs(channelId: string, limit = 100): Promise<YouTubeLiveBotLogRecord[]> {
+    const safeLimit = Math.min(Math.max(limit, 1), 200);
+    const rows = this.db
+      .prepare('SELECT * FROM youtube_live_bot_logs WHERE channel_id = ? ORDER BY created_at DESC LIMIT ?')
+      .all(channelId, safeLimit) as Array<Record<string, unknown>>;
+    return rows.map((r) => ({
+      id: String(r.id),
+      channelId: String(r.channel_id),
+      liveChatId: String(r.live_chat_id),
+      messageId: String(r.message_id),
+      authorChannelId: r.author_channel_id ? String(r.author_channel_id) : null,
+      authorName: String(r.author_name),
+      command: r.command ? String(r.command) : null,
+      replyText: r.reply_text ? String(r.reply_text) : null,
+      status: String(r.status) as YouTubeLiveBotLogRecord['status'],
+      createdAt: Number(r.created_at),
+    }));
+  }
+
   async getAnalytics(options: {
     accountIds: string[] | null;
     youtubeChannelIds: string[] | null;
@@ -1568,6 +2518,161 @@ export class PostgresAutomationStore implements AutomationStore {
       alter table public.youtube_channels enable row level security;
       alter table public.youtube_rules enable row level security;
       alter table public.youtube_logs enable row level security;
+
+      create table if not exists public.youtube_quota_usage (
+        quota_date_pt text not null,
+        channel_id text not null,
+        endpoint text not null,
+        units integer not null default 0,
+        calls integer not null default 0,
+        updated_at bigint not null,
+        primary key (quota_date_pt, channel_id, endpoint)
+      );
+      create index if not exists idx_yt_quota_date_channel on public.youtube_quota_usage (quota_date_pt, channel_id);
+
+      create table if not exists public.youtube_api_cache (
+        cache_key text primary key,
+        channel_id text not null,
+        payload_json text not null,
+        expires_at bigint not null
+      );
+      create index if not exists idx_yt_cache_expires on public.youtube_api_cache (expires_at);
+
+      create table if not exists public.youtube_feature_settings (
+        channel_id text not null references public.youtube_channels(id) on delete cascade,
+        feature_key text not null,
+        enabled integer not null default 0,
+        config_json text not null default '{}',
+        updated_at bigint not null,
+        primary key (channel_id, feature_key)
+      );
+
+      create table if not exists public.youtube_thumbnail_uploads (
+        id text primary key,
+        channel_id text not null references public.youtube_channels(id) on delete cascade,
+        video_id text not null,
+        size_bytes integer not null,
+        mime_type text not null,
+        content_hash text not null,
+        status text not null,
+        error_message text,
+        created_at bigint not null
+      );
+      create index if not exists idx_yt_thumb_channel_created on public.youtube_thumbnail_uploads (channel_id, created_at desc);
+
+      create table if not exists public.youtube_moderation_actions (
+        id text primary key,
+        channel_id text not null references public.youtube_channels(id) on delete cascade,
+        comment_id text not null,
+        video_id text,
+        author_channel_id text,
+        author_name text not null,
+        comment_text text not null,
+        matched_rule text not null,
+        action_status text not null,
+        is_dry_run integer not null default 0,
+        undone_at bigint,
+        created_at bigint not null,
+        unique (channel_id, comment_id)
+      );
+      create index if not exists idx_yt_mod_channel_created on public.youtube_moderation_actions (channel_id, created_at desc);
+
+      create table if not exists public.youtube_video_snapshots (
+        id text primary key,
+        channel_id text not null references public.youtube_channels(id) on delete cascade,
+        video_id text not null,
+        title text not null,
+        description text not null,
+        tags_json text not null default '[]',
+        category_id text not null,
+        default_language text,
+        default_audio_language text,
+        raw_snippet_json text not null,
+        source text not null,
+        created_at bigint not null
+      );
+      create index if not exists idx_yt_snap_channel_video on public.youtube_video_snapshots (channel_id, video_id, created_at desc);
+
+      create table if not exists public.youtube_first_comments (
+        id text primary key,
+        channel_id text not null references public.youtube_channels(id) on delete cascade,
+        video_id text not null,
+        comment_id text,
+        template_text text not null,
+        status text not null,
+        error_message text,
+        created_at bigint not null,
+        unique (channel_id, video_id)
+      );
+      create index if not exists idx_yt_first_cmt_channel_created on public.youtube_first_comments (channel_id, created_at desc);
+
+      create table if not exists public.youtube_video_metrics_daily (
+        channel_id text not null references public.youtube_channels(id) on delete cascade,
+        video_id text not null,
+        metric_date text not null,
+        published_at text,
+        title text not null,
+        views integer not null default 0,
+        likes integer not null default 0,
+        comments integer not null default 0,
+        captured_at bigint not null,
+        primary key (channel_id, video_id, metric_date)
+      );
+      create index if not exists idx_yt_metrics_channel_date on public.youtube_video_metrics_daily (channel_id, metric_date desc);
+
+      create table if not exists public.youtube_growth_alerts (
+        id text primary key,
+        channel_id text not null references public.youtube_channels(id) on delete cascade,
+        video_id text not null,
+        metric_date text not null,
+        metric_reason text not null,
+        baseline_views integer not null default 0,
+        actual_views integer not null default 0,
+        dismissed_at bigint,
+        created_at bigint not null,
+        unique (channel_id, video_id, metric_date)
+      );
+      create index if not exists idx_yt_growth_alerts_channel on public.youtube_growth_alerts (channel_id, created_at desc);
+
+      create table if not exists public.youtube_live_bot_sessions (
+        id text primary key,
+        channel_id text not null references public.youtube_channels(id) on delete cascade,
+        broadcast_id text not null,
+        live_chat_id text not null,
+        status text not null,
+        next_page_token text,
+        started_at bigint not null,
+        stopped_at bigint,
+        last_error text
+      );
+      create index if not exists idx_yt_live_sessions_status on public.youtube_live_bot_sessions (status, channel_id);
+
+      create table if not exists public.youtube_live_bot_logs (
+        id text primary key,
+        channel_id text not null references public.youtube_channels(id) on delete cascade,
+        live_chat_id text not null,
+        message_id text not null,
+        author_channel_id text,
+        author_name text not null,
+        command text,
+        reply_text text,
+        status text not null,
+        created_at bigint not null,
+        unique (channel_id, message_id)
+      );
+      create index if not exists idx_yt_live_logs_channel_created on public.youtube_live_bot_logs (channel_id, created_at desc);
+
+      alter table public.youtube_quota_usage enable row level security;
+      alter table public.youtube_api_cache enable row level security;
+      alter table public.youtube_feature_settings enable row level security;
+      alter table public.youtube_thumbnail_uploads enable row level security;
+      alter table public.youtube_moderation_actions enable row level security;
+      alter table public.youtube_video_snapshots enable row level security;
+      alter table public.youtube_first_comments enable row level security;
+      alter table public.youtube_video_metrics_daily enable row level security;
+      alter table public.youtube_growth_alerts enable row level security;
+      alter table public.youtube_live_bot_sessions enable row level security;
+      alter table public.youtube_live_bot_logs enable row level security;
     `);
   }
 
@@ -1930,6 +3035,701 @@ export class PostgresAutomationStore implements AutomationStore {
     return res.rowCount ?? 0;
   }
 
+  async getYouTubeQuotaUsage(
+    quotaDatePt: string,
+    channelId: string
+  ): Promise<{ globalUnits: number; channelUnits: number; byEndpoint: Record<string, number> }> {
+    const gRes = await this.pool.query<{ endpoint: string; units: string | number }>(
+      'select endpoint, units from public.youtube_quota_usage where quota_date_pt = $1',
+      [quotaDatePt]
+    );
+    const cRes = await this.pool.query<{ endpoint: string; units: string | number }>(
+      'select endpoint, units from public.youtube_quota_usage where quota_date_pt = $1 and channel_id = $2',
+      [quotaDatePt, channelId]
+    );
+    let globalUnits = 0;
+    let channelUnits = 0;
+    const byEndpoint: Record<string, number> = {};
+    for (const r of gRes.rows) globalUnits += Number(r.units);
+    for (const r of cRes.rows) {
+      const u = Number(r.units);
+      channelUnits += u;
+      byEndpoint[r.endpoint] = (byEndpoint[r.endpoint] || 0) + u;
+    }
+    return { globalUnits, channelUnits, byEndpoint };
+  }
+
+  async incrementYouTubeQuota(
+    quotaDatePt: string,
+    channelId: string,
+    endpoint: string,
+    units: number
+  ): Promise<void> {
+    await this.pool.query(
+      `insert into public.youtube_quota_usage (quota_date_pt, channel_id, endpoint, units, calls, updated_at)
+       values ($1, $2, $3, $4, 1, $5)
+       on conflict (quota_date_pt, channel_id, endpoint)
+       do update set units = public.youtube_quota_usage.units + excluded.units,
+                     calls = public.youtube_quota_usage.calls + 1,
+                     updated_at = excluded.updated_at`,
+      [quotaDatePt, channelId, endpoint, Math.max(0, Math.floor(units)), Date.now()]
+    );
+  }
+
+  async getYouTubeCache(cacheKey: string, nowMs = Date.now()): Promise<string | null> {
+    const res = await this.pool.query<{ payload_json: string; expires_at: string | number }>(
+      'select payload_json, expires_at from public.youtube_api_cache where cache_key = $1',
+      [cacheKey]
+    );
+    const row = res.rows[0];
+    if (!row || Number(row.expires_at) <= nowMs) return null;
+    return row.payload_json;
+  }
+
+  async setYouTubeCache(cacheKey: string, channelId: string, payloadJson: string, expiresAt: number): Promise<void> {
+    await this.pool.query(
+      `insert into public.youtube_api_cache (cache_key, channel_id, payload_json, expires_at)
+       values ($1, $2, $3, $4)
+       on conflict (cache_key)
+       do update set payload_json = excluded.payload_json, expires_at = excluded.expires_at, channel_id = excluded.channel_id`,
+      [cacheKey, channelId, payloadJson, expiresAt]
+    );
+  }
+
+  async getYouTubeFeatureSetting<T = Record<string, unknown>>(
+    channelId: string,
+    featureKey: YouTubeFeatureKey
+  ): Promise<YouTubeFeatureSettingRecord<T> | null> {
+    const res = await this.pool.query<{
+      channel_id: string; feature_key: string; enabled: number; config_json: string; updated_at: string | number;
+    }>(
+      'select * from public.youtube_feature_settings where channel_id = $1 and feature_key = $2',
+      [channelId, featureKey]
+    );
+    const row = res.rows[0];
+    if (!row) return null;
+    return {
+      channelId: row.channel_id,
+      featureKey: row.feature_key as YouTubeFeatureKey,
+      enabled: Number(row.enabled) === 1,
+      config: safeParseJson<T>(row.config_json, {} as T),
+      updatedAt: Number(row.updated_at),
+    };
+  }
+
+  async upsertYouTubeFeatureSetting<T = Record<string, unknown>>(
+    channelId: string,
+    featureKey: YouTubeFeatureKey,
+    enabled: boolean,
+    config: T
+  ): Promise<YouTubeFeatureSettingRecord<T>> {
+    const now = Date.now();
+    await this.pool.query(
+      `insert into public.youtube_feature_settings (channel_id, feature_key, enabled, config_json, updated_at)
+       values ($1, $2, $3, $4, $5)
+       on conflict (channel_id, feature_key)
+       do update set enabled = excluded.enabled, config_json = excluded.config_json, updated_at = excluded.updated_at`,
+      [channelId, featureKey, enabled ? 1 : 0, JSON.stringify(config), now]
+    );
+    return (await this.getYouTubeFeatureSetting<T>(channelId, featureKey))!;
+  }
+
+  async addYouTubeThumbnailUpload(input: {
+    channelId: string;
+    videoId: string;
+    sizeBytes: number;
+    mimeType: string;
+    contentHash: string;
+    status: 'uploaded' | 'error';
+    errorMessage?: string | null;
+  }): Promise<YouTubeThumbnailUploadRecord> {
+    const id = crypto.randomUUID();
+    const now = Date.now();
+    await this.pool.query(
+      `insert into public.youtube_thumbnail_uploads (id, channel_id, video_id, size_bytes, mime_type, content_hash, status, error_message, created_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [id, input.channelId, input.videoId, input.sizeBytes, input.mimeType, input.contentHash, input.status, input.errorMessage ?? null, now]
+    );
+    return {
+      id,
+      channelId: input.channelId,
+      videoId: input.videoId,
+      sizeBytes: input.sizeBytes,
+      mimeType: input.mimeType,
+      contentHash: input.contentHash,
+      status: input.status,
+      errorMessage: input.errorMessage ?? null,
+      createdAt: now,
+    };
+  }
+
+  async listYouTubeThumbnailUploads(channelId: string, limit = 30): Promise<YouTubeThumbnailUploadRecord[]> {
+    const safeLimit = Math.min(Math.max(limit, 1), 100);
+    const res = await this.pool.query<Record<string, unknown>>(
+      'select * from public.youtube_thumbnail_uploads where channel_id = $1 order by created_at desc limit $2',
+      [channelId, safeLimit]
+    );
+    return res.rows.map((r) => ({
+      id: String(r.id),
+      channelId: String(r.channel_id),
+      videoId: String(r.video_id),
+      sizeBytes: Number(r.size_bytes),
+      mimeType: String(r.mime_type),
+      contentHash: String(r.content_hash),
+      status: r.status === 'error' ? 'error' : 'uploaded',
+      errorMessage: r.error_message ? String(r.error_message) : null,
+      createdAt: Number(r.created_at),
+    }));
+  }
+
+  async getYouTubeModerationActionByComment(
+    channelId: string,
+    commentId: string
+  ): Promise<YouTubeModerationActionRecord | null> {
+    const res = await this.pool.query<Record<string, unknown>>(
+      'select * from public.youtube_moderation_actions where channel_id = $1 and comment_id = $2',
+      [channelId, commentId]
+    );
+    const r = res.rows[0];
+    if (!r) return null;
+    return {
+      id: String(r.id),
+      channelId: String(r.channel_id),
+      commentId: String(r.comment_id),
+      videoId: r.video_id ? String(r.video_id) : null,
+      authorChannelId: r.author_channel_id ? String(r.author_channel_id) : null,
+      authorName: String(r.author_name),
+      commentText: String(r.comment_text),
+      matchedRule: String(r.matched_rule),
+      actionStatus: String(r.action_status) as YouTubeModerationActionRecord['actionStatus'],
+      isDryRun: Number(r.is_dry_run) === 1,
+      undoneAt: r.undone_at !== null && r.undone_at !== undefined ? Number(r.undone_at) : null,
+      createdAt: Number(r.created_at),
+    };
+  }
+
+  async addYouTubeModerationAction(input: {
+    channelId: string;
+    commentId: string;
+    videoId?: string | null;
+    authorChannelId?: string | null;
+    authorName: string;
+    commentText: string;
+    matchedRule: string;
+    actionStatus: 'held_for_review' | 'dry_run' | 'undone' | 'error';
+    isDryRun: boolean;
+  }): Promise<YouTubeModerationActionRecord | null> {
+    const id = crypto.randomUUID();
+    const res = await this.pool.query(
+      `insert into public.youtube_moderation_actions
+       (id, channel_id, comment_id, video_id, author_channel_id, author_name, comment_text, matched_rule, action_status, is_dry_run, created_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+       on conflict (channel_id, comment_id) do nothing`,
+      [
+        id,
+        input.channelId,
+        input.commentId,
+        input.videoId ?? null,
+        input.authorChannelId ?? null,
+        input.authorName,
+        input.commentText,
+        input.matchedRule,
+        input.actionStatus,
+        input.isDryRun ? 1 : 0,
+        Date.now(),
+      ]
+    );
+    if ((res.rowCount ?? 0) === 0) return null;
+    return this.getYouTubeModerationActionByComment(input.channelId, input.commentId);
+  }
+
+  async markYouTubeModerationUndone(actionId: string, channelId: string): Promise<YouTubeModerationActionRecord | null> {
+    const res = await this.pool.query<Record<string, unknown>>(
+      "update public.youtube_moderation_actions set action_status = 'undone', undone_at = $1 where id = $2 and channel_id = $3 returning *",
+      [Date.now(), actionId, channelId]
+    );
+    const r = res.rows[0];
+    if (!r) return null;
+    return {
+      id: String(r.id),
+      channelId: String(r.channel_id),
+      commentId: String(r.comment_id),
+      videoId: r.video_id ? String(r.video_id) : null,
+      authorChannelId: r.author_channel_id ? String(r.author_channel_id) : null,
+      authorName: String(r.author_name),
+      commentText: String(r.comment_text),
+      matchedRule: String(r.matched_rule),
+      actionStatus: String(r.action_status) as YouTubeModerationActionRecord['actionStatus'],
+      isDryRun: Number(r.is_dry_run) === 1,
+      undoneAt: r.undone_at !== null && r.undone_at !== undefined ? Number(r.undone_at) : null,
+      createdAt: Number(r.created_at),
+    };
+  }
+
+  async listYouTubeModerationActions(channelId: string, limit = 100): Promise<YouTubeModerationActionRecord[]> {
+    const safeLimit = Math.min(Math.max(limit, 1), 200);
+    const res = await this.pool.query<Record<string, unknown>>(
+      'select * from public.youtube_moderation_actions where channel_id = $1 order by created_at desc limit $2',
+      [channelId, safeLimit]
+    );
+    return res.rows.map((r) => ({
+      id: String(r.id),
+      channelId: String(r.channel_id),
+      commentId: String(r.comment_id),
+      videoId: r.video_id ? String(r.video_id) : null,
+      authorChannelId: r.author_channel_id ? String(r.author_channel_id) : null,
+      authorName: String(r.author_name),
+      commentText: String(r.comment_text),
+      matchedRule: String(r.matched_rule),
+      actionStatus: String(r.action_status) as YouTubeModerationActionRecord['actionStatus'],
+      isDryRun: Number(r.is_dry_run) === 1,
+      undoneAt: r.undone_at !== null && r.undone_at !== undefined ? Number(r.undone_at) : null,
+      createdAt: Number(r.created_at),
+    }));
+  }
+
+  async addYouTubeVideoSnapshot(input: {
+    channelId: string;
+    videoId: string;
+    title: string;
+    description: string;
+    tags: string[];
+    categoryId: string;
+    defaultLanguage?: string | null;
+    defaultAudioLanguage?: string | null;
+    rawSnippet: Record<string, unknown>;
+    source: 'pre_edit' | 'pre_restore';
+  }): Promise<YouTubeVideoSnapshotRecord> {
+    const id = crypto.randomUUID();
+    const res = await this.pool.query<Record<string, unknown>>(
+      `insert into public.youtube_video_snapshots
+       (id, channel_id, video_id, title, description, tags_json, category_id, default_language, default_audio_language, raw_snippet_json, source, created_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) returning *`,
+      [
+        id,
+        input.channelId,
+        input.videoId,
+        input.title,
+        input.description,
+        JSON.stringify(input.tags),
+        input.categoryId,
+        input.defaultLanguage ?? null,
+        input.defaultAudioLanguage ?? null,
+        JSON.stringify(input.rawSnippet),
+        input.source,
+        Date.now(),
+      ]
+    );
+    const r = res.rows[0];
+    return {
+      id: String(r.id),
+      channelId: String(r.channel_id),
+      videoId: String(r.video_id),
+      title: String(r.title),
+      description: String(r.description),
+      tags: safeParseJson<string[]>(String(r.tags_json || '[]'), []),
+      categoryId: String(r.category_id),
+      defaultLanguage: r.default_language ? String(r.default_language) : null,
+      defaultAudioLanguage: r.default_audio_language ? String(r.default_audio_language) : null,
+      rawSnippet: safeParseJson<Record<string, unknown>>(String(r.raw_snippet_json || '{}'), {}),
+      source: r.source === 'pre_restore' ? 'pre_restore' : 'pre_edit',
+      createdAt: Number(r.created_at),
+    };
+  }
+
+  async listYouTubeVideoSnapshots(
+    channelId: string,
+    videoId: string,
+    limit = 20
+  ): Promise<YouTubeVideoSnapshotRecord[]> {
+    const safeLimit = Math.min(Math.max(limit, 1), 50);
+    const res = await this.pool.query<Record<string, unknown>>(
+      'select * from public.youtube_video_snapshots where channel_id = $1 and video_id = $2 order by created_at desc limit $3',
+      [channelId, videoId, safeLimit]
+    );
+    return res.rows.map((r) => ({
+      id: String(r.id),
+      channelId: String(r.channel_id),
+      videoId: String(r.video_id),
+      title: String(r.title),
+      description: String(r.description),
+      tags: safeParseJson<string[]>(String(r.tags_json || '[]'), []),
+      categoryId: String(r.category_id),
+      defaultLanguage: r.default_language ? String(r.default_language) : null,
+      defaultAudioLanguage: r.default_audio_language ? String(r.default_audio_language) : null,
+      rawSnippet: safeParseJson<Record<string, unknown>>(String(r.raw_snippet_json || '{}'), {}),
+      source: r.source === 'pre_restore' ? 'pre_restore' : 'pre_edit',
+      createdAt: Number(r.created_at),
+    }));
+  }
+
+  async getYouTubeVideoSnapshotById(
+    snapshotId: string,
+    channelId: string,
+    videoId: string
+  ): Promise<YouTubeVideoSnapshotRecord | null> {
+    const res = await this.pool.query<Record<string, unknown>>(
+      'select * from public.youtube_video_snapshots where id = $1 and channel_id = $2 and video_id = $3',
+      [snapshotId, channelId, videoId]
+    );
+    const r = res.rows[0];
+    if (!r) return null;
+    return {
+      id: String(r.id),
+      channelId: String(r.channel_id),
+      videoId: String(r.video_id),
+      title: String(r.title),
+      description: String(r.description),
+      tags: safeParseJson<string[]>(String(r.tags_json || '[]'), []),
+      categoryId: String(r.category_id),
+      defaultLanguage: r.default_language ? String(r.default_language) : null,
+      defaultAudioLanguage: r.default_audio_language ? String(r.default_audio_language) : null,
+      rawSnippet: safeParseJson<Record<string, unknown>>(String(r.raw_snippet_json || '{}'), {}),
+      source: r.source === 'pre_restore' ? 'pre_restore' : 'pre_edit',
+      createdAt: Number(r.created_at),
+    };
+  }
+
+  async getYouTubeFirstCommentByVideo(channelId: string, videoId: string): Promise<YouTubeFirstCommentRecord | null> {
+    const res = await this.pool.query<Record<string, unknown>>(
+      'select * from public.youtube_first_comments where channel_id = $1 and video_id = $2',
+      [channelId, videoId]
+    );
+    const r = res.rows[0];
+    if (!r) return null;
+    return {
+      id: String(r.id),
+      channelId: String(r.channel_id),
+      videoId: String(r.video_id),
+      commentId: r.comment_id ? String(r.comment_id) : null,
+      templateText: String(r.template_text),
+      status: r.status === 'error' ? 'error' : 'posted',
+      errorMessage: r.error_message ? String(r.error_message) : null,
+      createdAt: Number(r.created_at),
+    };
+  }
+
+  async addYouTubeFirstComment(input: {
+    channelId: string;
+    videoId: string;
+    commentId?: string | null;
+    templateText: string;
+    status: 'posted' | 'error';
+    errorMessage?: string | null;
+  }): Promise<YouTubeFirstCommentRecord | null> {
+    const id = crypto.randomUUID();
+    const res = await this.pool.query(
+      `insert into public.youtube_first_comments (id, channel_id, video_id, comment_id, template_text, status, error_message, created_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8)
+       on conflict (channel_id, video_id) do nothing`,
+      [id, input.channelId, input.videoId, input.commentId ?? null, input.templateText, input.status, input.errorMessage ?? null, Date.now()]
+    );
+    if ((res.rowCount ?? 0) === 0) return null;
+    return this.getYouTubeFirstCommentByVideo(input.channelId, input.videoId);
+  }
+
+  async listYouTubeFirstComments(channelId: string, limit = 50): Promise<YouTubeFirstCommentRecord[]> {
+    const safeLimit = Math.min(Math.max(limit, 1), 200);
+    const res = await this.pool.query<Record<string, unknown>>(
+      'select * from public.youtube_first_comments where channel_id = $1 order by created_at desc limit $2',
+      [channelId, safeLimit]
+    );
+    return res.rows.map((r) => ({
+      id: String(r.id),
+      channelId: String(r.channel_id),
+      videoId: String(r.video_id),
+      commentId: r.comment_id ? String(r.comment_id) : null,
+      templateText: String(r.template_text),
+      status: r.status === 'error' ? 'error' : 'posted',
+      errorMessage: r.error_message ? String(r.error_message) : null,
+      createdAt: Number(r.created_at),
+    }));
+  }
+
+  async upsertYouTubeVideoMetric(input: Omit<YouTubeVideoMetricRecord, 'capturedAt'>): Promise<void> {
+    await this.pool.query(
+      `insert into public.youtube_video_metrics_daily (channel_id, video_id, metric_date, published_at, title, views, likes, comments, captured_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       on conflict (channel_id, video_id, metric_date)
+       do update set title = excluded.title, views = excluded.views, likes = excluded.likes, comments = excluded.comments, captured_at = excluded.captured_at`,
+      [input.channelId, input.videoId, input.metricDate, input.publishedAt ?? null, input.title, input.views, input.likes, input.comments, Date.now()]
+    );
+  }
+
+  async listYouTubeVideoMetrics(channelId: string, limit = 200): Promise<YouTubeVideoMetricRecord[]> {
+    const safeLimit = Math.min(Math.max(limit, 1), 500);
+    const res = await this.pool.query<Record<string, unknown>>(
+      'select * from public.youtube_video_metrics_daily where channel_id = $1 order by metric_date desc, views desc limit $2',
+      [channelId, safeLimit]
+    );
+    return res.rows.map((r) => ({
+      channelId: String(r.channel_id),
+      videoId: String(r.video_id),
+      metricDate: String(r.metric_date),
+      publishedAt: r.published_at ? String(r.published_at) : null,
+      title: String(r.title),
+      views: Number(r.views),
+      likes: Number(r.likes),
+      comments: Number(r.comments),
+      capturedAt: Number(r.captured_at),
+    }));
+  }
+
+  async hasYouTubeMetricsForDate(channelId: string, metricDate: string): Promise<boolean> {
+    const res = await this.pool.query(
+      'select 1 from public.youtube_video_metrics_daily where channel_id = $1 and metric_date = $2 limit 1',
+      [channelId, metricDate]
+    );
+    return (res.rowCount ?? 0) > 0;
+  }
+
+  async addYouTubeGrowthAlert(input: {
+    channelId: string;
+    videoId: string;
+    metricDate: string;
+    metricReason: string;
+    baselineViews: number;
+    actualViews: number;
+  }): Promise<YouTubeGrowthAlertRecord | null> {
+    const id = crypto.randomUUID();
+    const res = await this.pool.query<Record<string, unknown>>(
+      `insert into public.youtube_growth_alerts (id, channel_id, video_id, metric_date, metric_reason, baseline_views, actual_views, created_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8)
+       on conflict (channel_id, video_id, metric_date) do nothing returning *`,
+      [id, input.channelId, input.videoId, input.metricDate, input.metricReason, input.baselineViews, input.actualViews, Date.now()]
+    );
+    const r = res.rows[0];
+    if (!r) return null;
+    return {
+      id: String(r.id),
+      channelId: String(r.channel_id),
+      videoId: String(r.video_id),
+      metricDate: String(r.metric_date),
+      metricReason: String(r.metric_reason),
+      baselineViews: Number(r.baseline_views),
+      actualViews: Number(r.actual_views),
+      dismissedAt: null,
+      createdAt: Number(r.created_at),
+    };
+  }
+
+  async listYouTubeGrowthAlerts(channelId: string, limit = 100): Promise<YouTubeGrowthAlertRecord[]> {
+    const safeLimit = Math.min(Math.max(limit, 1), 200);
+    const res = await this.pool.query<Record<string, unknown>>(
+      'select * from public.youtube_growth_alerts where channel_id = $1 order by created_at desc limit $2',
+      [channelId, safeLimit]
+    );
+    return res.rows.map((r) => ({
+      id: String(r.id),
+      channelId: String(r.channel_id),
+      videoId: String(r.video_id),
+      metricDate: String(r.metric_date),
+      metricReason: String(r.metric_reason),
+      baselineViews: Number(r.baseline_views),
+      actualViews: Number(r.actual_views),
+      dismissedAt: r.dismissed_at !== null && r.dismissed_at !== undefined ? Number(r.dismissed_at) : null,
+      createdAt: Number(r.created_at),
+    }));
+  }
+
+  async dismissYouTubeGrowthAlert(alertId: string, channelId: string): Promise<YouTubeGrowthAlertRecord | null> {
+    const res = await this.pool.query<Record<string, unknown>>(
+      'update public.youtube_growth_alerts set dismissed_at = $1 where id = $2 and channel_id = $3 returning *',
+      [Date.now(), alertId, channelId]
+    );
+    const r = res.rows[0];
+    if (!r) return null;
+    return {
+      id: String(r.id),
+      channelId: String(r.channel_id),
+      videoId: String(r.video_id),
+      metricDate: String(r.metric_date),
+      metricReason: String(r.metric_reason),
+      baselineViews: Number(r.baseline_views),
+      actualViews: Number(r.actual_views),
+      dismissedAt: Number(r.dismissed_at),
+      createdAt: Number(r.created_at),
+    };
+  }
+
+  async createYouTubeLiveBotSession(input: {
+    channelId: string;
+    broadcastId: string;
+    liveChatId: string;
+  }): Promise<YouTubeLiveBotSessionRecord> {
+    const id = crypto.randomUUID();
+    const res = await this.pool.query<Record<string, unknown>>(
+      `insert into public.youtube_live_bot_sessions (id, channel_id, broadcast_id, live_chat_id, status, started_at)
+       values ($1, $2, $3, $4, 'running', $5) returning *`,
+      [id, input.channelId, input.broadcastId, input.liveChatId, Date.now()]
+    );
+    const r = res.rows[0];
+    return {
+      id: String(r.id),
+      channelId: String(r.channel_id),
+      broadcastId: String(r.broadcast_id),
+      liveChatId: String(r.live_chat_id),
+      status: String(r.status) as YouTubeLiveBotSessionRecord['status'],
+      nextPageToken: r.next_page_token ? String(r.next_page_token) : null,
+      startedAt: Number(r.started_at),
+      stoppedAt: null,
+      lastError: null,
+    };
+  }
+
+  async getYouTubeLiveBotSessionById(sessionId: string, channelId: string): Promise<YouTubeLiveBotSessionRecord | null> {
+    const res = await this.pool.query<Record<string, unknown>>(
+      'select * from public.youtube_live_bot_sessions where id = $1 and channel_id = $2',
+      [sessionId, channelId]
+    );
+    const r = res.rows[0];
+    if (!r) return null;
+    return {
+      id: String(r.id),
+      channelId: String(r.channel_id),
+      broadcastId: String(r.broadcast_id),
+      liveChatId: String(r.live_chat_id),
+      status: String(r.status) as YouTubeLiveBotSessionRecord['status'],
+      nextPageToken: r.next_page_token ? String(r.next_page_token) : null,
+      startedAt: Number(r.started_at),
+      stoppedAt: r.stopped_at !== null && r.stopped_at !== undefined ? Number(r.stopped_at) : null,
+      lastError: r.last_error ? String(r.last_error) : null,
+    };
+  }
+
+  async listYouTubeLiveBotSessions(channelId?: string, status?: string): Promise<YouTubeLiveBotSessionRecord[]> {
+    const clauses: string[] = [];
+    const params: unknown[] = [];
+    if (channelId) {
+      params.push(channelId);
+      clauses.push(`channel_id = $${params.length}`);
+    }
+    if (status) {
+      params.push(status);
+      clauses.push(`status = $${params.length}`);
+    }
+    const where = clauses.length > 0 ? `where ${clauses.join(' and ')}` : '';
+    const res = await this.pool.query<Record<string, unknown>>(
+      `select * from public.youtube_live_bot_sessions ${where} order by started_at desc limit 50`,
+      params
+    );
+    return res.rows.map((r) => ({
+      id: String(r.id),
+      channelId: String(r.channel_id),
+      broadcastId: String(r.broadcast_id),
+      liveChatId: String(r.live_chat_id),
+      status: String(r.status) as YouTubeLiveBotSessionRecord['status'],
+      nextPageToken: r.next_page_token ? String(r.next_page_token) : null,
+      startedAt: Number(r.started_at),
+      stoppedAt: r.stopped_at !== null && r.stopped_at !== undefined ? Number(r.stopped_at) : null,
+      lastError: r.last_error ? String(r.last_error) : null,
+    }));
+  }
+
+  async updateYouTubeLiveBotSession(
+    sessionId: string,
+    input: {
+      status?: 'running' | 'stopped' | 'ended' | 'error';
+      nextPageToken?: string | null;
+      stoppedAt?: number | null;
+      lastError?: string | null;
+    }
+  ): Promise<YouTubeLiveBotSessionRecord | null> {
+    const cur = await this.pool.query<Record<string, unknown>>(
+      'select * from public.youtube_live_bot_sessions where id = $1',
+      [sessionId]
+    );
+    const existing = cur.rows[0];
+    if (!existing) return null;
+    const res = await this.pool.query<Record<string, unknown>>(
+      `update public.youtube_live_bot_sessions set status = $1, next_page_token = $2, stopped_at = $3, last_error = $4 where id = $5 returning *`,
+      [
+        input.status ?? String(existing.status),
+        input.nextPageToken !== undefined ? input.nextPageToken : (existing.next_page_token as string | null),
+        input.stoppedAt !== undefined ? input.stoppedAt : (existing.stopped_at as number | null),
+        input.lastError !== undefined ? input.lastError : (existing.last_error as string | null),
+        sessionId,
+      ]
+    );
+    const r = res.rows[0];
+    return {
+      id: String(r.id),
+      channelId: String(r.channel_id),
+      broadcastId: String(r.broadcast_id),
+      liveChatId: String(r.live_chat_id),
+      status: String(r.status) as YouTubeLiveBotSessionRecord['status'],
+      nextPageToken: r.next_page_token ? String(r.next_page_token) : null,
+      startedAt: Number(r.started_at),
+      stoppedAt: r.stopped_at !== null && r.stopped_at !== undefined ? Number(r.stopped_at) : null,
+      lastError: r.last_error ? String(r.last_error) : null,
+    };
+  }
+
+  async addYouTubeLiveBotLog(input: {
+    channelId: string;
+    liveChatId: string;
+    messageId: string;
+    authorChannelId?: string | null;
+    authorName: string;
+    command?: string | null;
+    replyText?: string | null;
+    status: YouTubeLiveBotLogRecord['status'];
+  }): Promise<YouTubeLiveBotLogRecord | null> {
+    const id = crypto.randomUUID();
+    const res = await this.pool.query<Record<string, unknown>>(
+      `insert into public.youtube_live_bot_logs
+       (id, channel_id, live_chat_id, message_id, author_channel_id, author_name, command, reply_text, status, created_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       on conflict (channel_id, message_id) do nothing returning *`,
+      [
+        id,
+        input.channelId,
+        input.liveChatId,
+        input.messageId,
+        input.authorChannelId ?? null,
+        input.authorName,
+        input.command ?? null,
+        input.replyText ?? null,
+        input.status,
+        Date.now(),
+      ]
+    );
+    const r = res.rows[0];
+    if (!r) return null;
+    return {
+      id: String(r.id),
+      channelId: String(r.channel_id),
+      liveChatId: String(r.live_chat_id),
+      messageId: String(r.message_id),
+      authorChannelId: r.author_channel_id ? String(r.author_channel_id) : null,
+      authorName: String(r.author_name),
+      command: r.command ? String(r.command) : null,
+      replyText: r.reply_text ? String(r.reply_text) : null,
+      status: String(r.status) as YouTubeLiveBotLogRecord['status'],
+      createdAt: Number(r.created_at),
+    };
+  }
+
+  async listYouTubeLiveBotLogs(channelId: string, limit = 100): Promise<YouTubeLiveBotLogRecord[]> {
+    const safeLimit = Math.min(Math.max(limit, 1), 200);
+    const res = await this.pool.query<Record<string, unknown>>(
+      'select * from public.youtube_live_bot_logs where channel_id = $1 order by created_at desc limit $2',
+      [channelId, safeLimit]
+    );
+    return res.rows.map((r) => ({
+      id: String(r.id),
+      channelId: String(r.channel_id),
+      liveChatId: String(r.live_chat_id),
+      messageId: String(r.message_id),
+      authorChannelId: r.author_channel_id ? String(r.author_channel_id) : null,
+      authorName: String(r.author_name),
+      command: r.command ? String(r.command) : null,
+      replyText: r.reply_text ? String(r.reply_text) : null,
+      status: String(r.status) as YouTubeLiveBotLogRecord['status'],
+      createdAt: Number(r.created_at),
+    }));
+  }
+
   async getAnalytics(options: {
     accountIds: string[] | null;
     youtubeChannelIds: string[] | null;
@@ -2058,6 +3858,36 @@ export class MissingDatabaseUrlErrorStore implements AutomationStore {
   async listYouTubeLogs(): Promise<YouTubeLogRecord[]> { this.fail(); }
   async deleteYouTubeLog(): Promise<boolean> { this.fail(); }
   async clearYouTubeLogs(): Promise<number> { this.fail(); }
+  async getYouTubeQuotaUsage(): Promise<{ globalUnits: number; channelUnits: number; byEndpoint: Record<string, number> }> { this.fail(); }
+  async incrementYouTubeQuota(): Promise<void> { this.fail(); }
+  async getYouTubeCache(): Promise<string | null> { this.fail(); }
+  async setYouTubeCache(): Promise<void> { this.fail(); }
+  async getYouTubeFeatureSetting<T = Record<string, unknown>>(): Promise<YouTubeFeatureSettingRecord<T> | null> { this.fail(); }
+  async upsertYouTubeFeatureSetting<T = Record<string, unknown>>(): Promise<YouTubeFeatureSettingRecord<T>> { this.fail(); }
+  async addYouTubeThumbnailUpload(): Promise<YouTubeThumbnailUploadRecord> { this.fail(); }
+  async listYouTubeThumbnailUploads(): Promise<YouTubeThumbnailUploadRecord[]> { this.fail(); }
+  async getYouTubeModerationActionByComment(): Promise<YouTubeModerationActionRecord | null> { this.fail(); }
+  async addYouTubeModerationAction(): Promise<YouTubeModerationActionRecord | null> { this.fail(); }
+  async markYouTubeModerationUndone(): Promise<YouTubeModerationActionRecord | null> { this.fail(); }
+  async listYouTubeModerationActions(): Promise<YouTubeModerationActionRecord[]> { this.fail(); }
+  async addYouTubeVideoSnapshot(): Promise<YouTubeVideoSnapshotRecord> { this.fail(); }
+  async listYouTubeVideoSnapshots(): Promise<YouTubeVideoSnapshotRecord[]> { this.fail(); }
+  async getYouTubeVideoSnapshotById(): Promise<YouTubeVideoSnapshotRecord | null> { this.fail(); }
+  async getYouTubeFirstCommentByVideo(): Promise<YouTubeFirstCommentRecord | null> { this.fail(); }
+  async addYouTubeFirstComment(): Promise<YouTubeFirstCommentRecord | null> { this.fail(); }
+  async listYouTubeFirstComments(): Promise<YouTubeFirstCommentRecord[]> { this.fail(); }
+  async upsertYouTubeVideoMetric(): Promise<void> { this.fail(); }
+  async listYouTubeVideoMetrics(): Promise<YouTubeVideoMetricRecord[]> { this.fail(); }
+  async hasYouTubeMetricsForDate(): Promise<boolean> { this.fail(); }
+  async addYouTubeGrowthAlert(): Promise<YouTubeGrowthAlertRecord | null> { this.fail(); }
+  async listYouTubeGrowthAlerts(): Promise<YouTubeGrowthAlertRecord[]> { this.fail(); }
+  async dismissYouTubeGrowthAlert(): Promise<YouTubeGrowthAlertRecord | null> { this.fail(); }
+  async createYouTubeLiveBotSession(): Promise<YouTubeLiveBotSessionRecord> { this.fail(); }
+  async getYouTubeLiveBotSessionById(): Promise<YouTubeLiveBotSessionRecord | null> { this.fail(); }
+  async listYouTubeLiveBotSessions(): Promise<YouTubeLiveBotSessionRecord[]> { this.fail(); }
+  async updateYouTubeLiveBotSession(): Promise<YouTubeLiveBotSessionRecord | null> { this.fail(); }
+  async addYouTubeLiveBotLog(): Promise<YouTubeLiveBotLogRecord | null> { this.fail(); }
+  async listYouTubeLiveBotLogs(): Promise<YouTubeLiveBotLogRecord[]> { this.fail(); }
   async getAnalytics(): Promise<AnalyticsSummary> { this.fail(); }
 }
 

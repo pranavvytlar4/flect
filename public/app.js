@@ -12,6 +12,12 @@ const VIEW_TITLES = {
   youtube: 'YouTube',
   ytcontent: 'My Content',
   ytlogs: 'YouTube Logs',
+  ytthumb: 'Set Thumbnail',
+  ytmod: 'Comment Moderation',
+  ytopt: 'Title & Tags AI',
+  ytfirst: 'Auto First Comment',
+  ytgrowth: 'Growth Alerts',
+  ytlive: 'Live Chat Bot',
   thumbnails: 'Thumbnail Studio',
   settings: 'Settings',
 };
@@ -138,6 +144,7 @@ function toast(message, kind = 'good') {
     setTimeout(() => el.remove(), 220);
   }, 3400);
 }
+window.toast = toast;
 
 async function api(path, options = {}) {
   const headers = {
@@ -514,10 +521,30 @@ function switchView(view) {
   if (view === 'ytcontent' && state.authenticated) {
     void loadYtContentGallery(false);
   }
+  if (['ytthumb', 'ytmod', 'ytopt', 'ytfirst', 'ytgrowth', 'ytlive'].includes(view) && state.authenticated) {
+    void (async () => {
+      try {
+        const mod = await import('/yt-tools.js?v=1');
+        if (typeof mod.initYouTubeToolView === 'function') {
+          const chId = state.ytChannels?.[0]?.id || '';
+          const cachedVids = chId && state.ytVideosCache?.[chId] ? state.ytVideosCache[chId] : [];
+          await mod.initYouTubeToolView(view, {
+            ytChannels: state.ytChannels || [],
+            ytVideos: cachedVids,
+            prefillDataUrl: view === 'ytthumb' ? (window.__flectPendingThumbDataUrl || '') : '',
+          });
+          if (view === 'ytthumb') window.__flectPendingThumbDataUrl = '';
+        }
+      } catch (err) {
+        console.error('Failed to load YouTube tools:', err);
+        toast('Could not load YouTube tool.', 'bad');
+      }
+    })();
+  }
   if (view === 'thumbnails') {
     void (async () => {
       try {
-        const mod = await import('/thumbnail-gen.js?v=13');
+        const mod = await import('/thumbnail-gen.js?v=14');
         if (typeof mod.initThumbnailGenerator === 'function') {
           await mod.initThumbnailGenerator({
             platform: state.platform,
@@ -1067,6 +1094,8 @@ async function loadDashboard(silent = false) {
       void loadYtContentGallery(false);
     } else if (state.activeView === 'ytlogs') {
       void loadYtLogsView();
+    } else if (['ytthumb', 'ytmod', 'ytopt', 'ytfirst', 'ytgrowth', 'ytlive'].includes(state.activeView)) {
+      switchView(state.activeView);
     }
 
     renderAccountsSidebar();
@@ -2182,7 +2211,7 @@ async function loadYouTube(prefetched = null) {
               (l) => `<div class="log-card">
                 <div class="row" style="justify-content:space-between;">
                   <div class="row" style="gap:8px;">
-                    <span class="badge ${l.status === 'replied' ? 'good' : l.status === 'error' ? 'bad' : 'warn'}">${esc(statusMeta(l.status).label)}</span>
+                    <span class="badge ${['replied', 'posted', 'updated', 'uploaded', 'undone'].includes(l.status) ? 'good' : l.status === 'error' ? 'bad' : 'warn'}">${esc(statusMeta(l.status).label)}</span>
                     <span class="muted">${esc(l.authorName)}</span>
                     ${
                       l.videoId
@@ -2808,6 +2837,14 @@ document.getElementById('sbYtContentToggle')?.addEventListener('click', (e) => {
   btn.setAttribute('aria-expanded', String(next));
   sub?.classList.toggle('hidden', !next);
 });
+document.getElementById('sbYtToolsToggle')?.addEventListener('click', (e) => {
+  const btn = e.currentTarget;
+  const sub = document.getElementById('sbYtToolsSub');
+  const next = btn.getAttribute('aria-expanded') !== 'true';
+  btn.setAttribute('aria-expanded', String(next));
+  sub?.classList.toggle('hidden', !next);
+});
+window.switchView = switchView;
 document.querySelectorAll('[data-jump-templates]').forEach((btn) => {
   btn.addEventListener('click', () => {
     switchView('rules');
@@ -4359,7 +4396,7 @@ function renderYtLogsView() {
           <div class="yt-log-body">
             <div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap;">
               <div class="row" style="gap:8px;">
-                <span class="badge ${l.status === 'replied' ? 'good' : l.status === 'error' ? 'bad' : 'warn'}">${esc(statusMeta(l.status).label)}</span>
+                <span class="badge ${['replied', 'posted', 'updated', 'uploaded', 'undone'].includes(l.status) ? 'good' : l.status === 'error' ? 'bad' : 'warn'}">${esc(statusMeta(l.status).label)}</span>
                 <span class="muted">${esc(l.authorName)}</span>
               </div>
               <div class="row" style="gap:8px;">

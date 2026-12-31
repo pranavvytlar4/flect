@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=64" />
+  <link rel="stylesheet" href="/styles.css?v=65" />
 </head>
 <body>
   <div class="bg-canvas" aria-hidden="true">
@@ -234,6 +234,22 @@
           <span>Logs</span>
           <span class="nav-count" id="navYtLogsCount">0</span>
         </button>
+
+        <div class="cf-sb-group" data-only="yt">
+          <button type="button" class="cf-sb-link" id="sbYtToolsToggle" aria-expanded="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+            <span>YT Tools</span>
+            <svg class="cf-sb-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div class="cf-sb-sub" id="sbYtToolsSub">
+            <button type="button" class="cf-sb-sublink" data-view="ytthumb">Set Thumbnail</button>
+            <button type="button" class="cf-sb-sublink" data-view="ytmod">Moderation</button>
+            <button type="button" class="cf-sb-sublink" data-view="ytopt">Title &amp; Tags AI</button>
+            <button type="button" class="cf-sb-sublink" data-view="ytfirst">First Comment</button>
+            <button type="button" class="cf-sb-sublink" data-view="ytgrowth">Growth Alerts</button>
+            <button type="button" class="cf-sb-sublink" data-view="ytlive">Live Chat Bot</button>
+          </div>
+        </div>
 
         <button type="button" class="cf-sb-link" data-view="thumbnails">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="3"/><path d="M3 16l5-5 4 4 3-3 6 6"/><circle cx="8.5" cy="8.5" r="1.5"/></svg>
@@ -1178,6 +1194,14 @@
           </div>
         </section>
 
+        <!-- VIEW: YOUTUBE TOOLS (Features 1-6) -->
+        <section id="view-ytthumb" class="view-panel hidden stack" style="gap:16px;"><div id="ytThumbRoot" class="stack" style="gap:16px;"><div class="empty-state">Loading thumbnail uploader&hellip;</div></div></section>
+        <section id="view-ytmod" class="view-panel hidden stack" style="gap:16px;"><div id="ytModRoot" class="stack" style="gap:16px;"><div class="empty-state">Loading comment moderation&hellip;</div></div></section>
+        <section id="view-ytopt" class="view-panel hidden stack" style="gap:16px;"><div id="ytOptRoot" class="stack" style="gap:16px;"><div class="empty-state">Loading optimizer&hellip;</div></div></section>
+        <section id="view-ytfirst" class="view-panel hidden stack" style="gap:16px;"><div id="ytFirstRoot" class="stack" style="gap:16px;"><div class="empty-state">Loading auto first comment&hellip;</div></div></section>
+        <section id="view-ytgrowth" class="view-panel hidden stack" style="gap:16px;"><div id="ytGrowthRoot" class="stack" style="gap:16px;"><div class="empty-state">Loading growth alerts&hellip;</div></div></section>
+        <section id="view-ytlive" class="view-panel hidden stack" style="gap:16px;"><div id="ytLiveRoot" class="stack" style="gap:16px;"><div class="empty-state">Loading live chat bot&hellip;</div></div></section>
+
         <!-- VIEW: SETTINGS & API -->
         <section id="view-settings" class="view-panel hidden stack" style="gap:16px;">
           <article class="bento-card stack" style="gap:18px;">
@@ -1370,6 +1394,7 @@
                 </div>
                 <div class="row" style="gap:6px;flex-wrap:wrap;">
                   <button type="button" id="tgRegenBtn" class="btn-ghost btn-sm">Regenerate</button>
+                  <button type="button" id="tgSendToYtBtn" class="btn-ghost btn-sm">Set on YouTube</button>
                   <button type="button" id="tgExportJpgBtn" class="btn-primary btn-sm">Download JPEG</button>
                 </div>
               </div>
@@ -1635,7 +1660,7 @@
 
   <script src="/bg-canvas.js?v=18"></script>
   <script src="/custom-select.js?v=1"></script>
-  <script src="/app.js?v=83"></script>
+  <script src="/app.js?v=84"></script>
   <script src="/no-copy.js?v=1"></script>
 </body>
 </html>

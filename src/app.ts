@@ -70,14 +70,20 @@ export function createApp(options: {
   app.set('trust proxy', 1);
 
   app.use(express.urlencoded({ extended: false }));
-  app.use(
-    express.json({
-      limit: '1mb',
-      verify: (req, _res, buf) => {
-        (req as RawBodyRequest).rawBody = buf;
-      },
-    })
-  );
+  const globalJsonParser = express.json({
+    limit: '1mb',
+    verify: (req, _res, buf) => {
+      (req as RawBodyRequest).rawBody = buf;
+    },
+  });
+  app.use((req: Request, res: Response, next: express.NextFunction) => {
+    // Route-specific parser handles up to 2 MB binary / 3 MB data-URL thumbnail uploads
+    if (req.method === 'POST' && /^\/api\/youtube\/channels\/[^/]+\/videos\/[^/]+\/thumbnail$/.test(req.path)) {
+      next();
+      return;
+    }
+    globalJsonParser(req, res, next);
+  });
 
   app.get('/health', (_req: Request, res: Response) => {
     res.json({ status: 'ok', timestamp: Date.now() });
@@ -596,7 +602,7 @@ export function createApp(options: {
     }
   });
 
-  app.use('/api/youtube', createYouTubeApiRouter({ config, store, ytApi, encryptionKey }));
+  app.use('/api/youtube', createYouTubeApiRouter({ config, store, ytApi, encryptionKey, imageProvider }));
   app.use('/api', createApiRouter({ config, store, igApi, encryptionKey }));
 
   const publicDir = path.resolve(__dirname, '..', 'public');
