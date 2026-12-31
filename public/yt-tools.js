@@ -18,6 +18,10 @@ const state = {
   quota: null,
   selectedThumbFileDataUrl: '',
   selectedThumbFileMeta: '',
+  thumbVideoId: '',
+  thumbFilter: 'all',
+  optVideoId: '',
+  optFilter: 'all',
   optCurrentMeta: null,
   optSuggestions: null,
   activeView: '',
@@ -73,19 +77,60 @@ function renderQuotaBanner(quota) {
   });
 }
 
-function videoOptionsHtml(selectedId = '') {
-  if (!state.videos.length) {
-    return `<option value="">No videos found — refresh or connect YouTube</option>`;
-  }
-  return state.videos
-    .map((v) => {
-      const sel = v.id === selectedId ? ' selected' : '';
-      const tag = v.type === 'short' ? '[Short]' : v.type === 'live' ? '[Live]' : '[Video]';
-      const rawTitle = String(v.title || v.id);
-      const shortTitle = rawTitle.length > 52 ? `${rawTitle.slice(0, 51)}…` : rawTitle;
-      return `<option value="${esc(v.id)}" title="${esc(rawTitle)}"${sel}>${esc(tag)} ${esc(shortTitle)}</option>`;
-    })
-    .join('');
+function videoThumbUrl(vOrId) {
+  if (typeof vOrId === 'string') return `https://i.ytimg.com/vi/${encodeURIComponent(vOrId)}/mqdefault.jpg`;
+  return vOrId?.thumbnailUrl || (vOrId?.id ? `https://i.ytimg.com/vi/${encodeURIComponent(vOrId.id)}/mqdefault.jpg` : '');
+}
+
+function renderVideoPickerHtml(selectedId, filter, prefix) {
+  const tabs = [
+    ['all', 'All'],
+    ['video', 'Videos'],
+    ['short', 'Shorts'],
+    ['live', 'Lives'],
+  ];
+  const filtered = state.videos.filter((v) => filter === 'all' || v.type === filter);
+  return `
+    <div class="yt-picker-wrap">
+      <div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;">
+        <div class="tabs tg-mini-tabs" data-ytp-tabs="${esc(prefix)}">
+          ${tabs.map(([k, label]) => `<button type="button" class="tab-btn ${filter === k ? 'active' : ''}" data-ytp-filter="${k}">${label}</button>`).join('')}
+        </div>
+        <div class="row" style="gap:8px;align-items:center;">
+          <span class="muted" style="font-size:0.74rem;">${filtered.length} shown</span>
+          <button type="button" class="btn-ghost btn-sm" data-ytp-refresh="${esc(prefix)}">Refresh</button>
+        </div>
+      </div>
+      ${filtered.length === 0
+        ? `<div class="empty-state" style="padding:18px;">No ${filter === 'all' ? 'videos' : `${filter}s`} found.</div>`
+        : `<div class="yt-picker-grid" data-ytp-grid="${esc(prefix)}">
+            ${filtered.map((v) => {
+              const isSel = v.id === selectedId;
+              const badge = v.type === 'short' ? 'SHORT' : v.type === 'live' ? 'LIVE' : 'VIDEO';
+              return `
+                <button type="button" class="yt-picker-card ${isSel ? 'is-selected' : ''}" data-ytp-pick="${esc(v.id)}" data-ytp-prefix="${esc(prefix)}" title="${esc(v.title)}">
+                  <div class="yt-picker-thumb">
+                    <img src="${esc(videoThumbUrl(v))}" alt="${esc(v.title)}" loading="lazy" />
+                    <span class="yt-picker-badge">${badge}</span>
+                    ${isSel ? `<span class="yt-picker-check">&#10003;</span>` : ''}
+                  </div>
+                  <div class="yt-picker-title">${esc(v.title)}</div>
+                </button>
+              `;
+            }).join('')}
+          </div>`}
+    </div>
+  `;
+}
+
+function bindVideoPicker(root, prefix, { onFilter, onPick, onRefresh }) {
+  root.querySelectorAll(`[data-ytp-tabs="${prefix}"] [data-ytp-filter]`).forEach((btn) => {
+    btn.addEventListener('click', () => onFilter(btn.dataset.ytpFilter || 'all'));
+  });
+  root.querySelectorAll(`[data-ytp-pick][data-ytp-prefix="${prefix}"]`).forEach((btn) => {
+    btn.addEventListener('click', () => onPick(btn.dataset.ytpPick || ''));
+  });
+  root.querySelector(`[data-ytp-refresh="${prefix}"]`)?.addEventListener('click', () => onRefresh());
 }
 
 async function ensureChannelVideos(force = false) {
@@ -126,7 +171,9 @@ async function loadThumbView(prefillDataUrl = '', prefillVideoId = '') {
   const hist = await apiJson(`/api/youtube/channels/${encodeURIComponent(state.channelId)}/thumbnails/history`);
   renderQuotaBanner(hist.quota);
 
-  const selectedId = prefillVideoId || state.videos[0]?.id || '';
+  const selectedId = prefillVideoId || state.thumbVideoId || state.videos[0]?.id || '';
+  state.thumbVideoId = selectedId;
+  const selectedVideo = state.videos.find((v) => v.id === selectedId) || null;
   if (prefillDataUrl) {
     state.selectedThumbFileDataUrl = prefillDataUrl;
     state.selectedThumbFileMeta = 'Loaded from Thumbnail Studio (1280×720 JPEG)';
@@ -134,16 +181,20 @@ async function loadThumbView(prefillDataUrl = '', prefillVideoId = '') {
 
   root.innerHTML = `
     <div class="yt-quota-banner bento-card"></div>
+    <article class="bento-card stack" style="gap:10px;">
+      <div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap;">
+        <h3 style="margin:0;">1. Pick a Video</h3>
+        ${selectedVideo ? `<span class="badge accent">Selected: ${esc(selectedVideo.title.slice(0, 42))}${selectedVideo.title.length > 42 ? '…' : ''}</span>` : ''}
+      </div>
+      ${renderVideoPickerHtml(selectedId, state.thumbFilter, 'thumb')}
+    </article>
+
     <div class="yt-tool-grid">
       <article class="bento-card stack" style="gap:14px;">
         <div>
-          <h3 style="margin:0 0 4px;">Upload Thumbnail to YouTube</h3>
-          <div class="muted" style="font-size:0.8rem;">Choose a video, check the preview, then confirm upload. Requires <strong>1280&times;720</strong> JPEG or PNG strictly <strong>under 2 MB</strong> (50 quota units).</div>
+          <h3 style="margin:0 0 4px;">2. Upload Thumbnail to YouTube</h3>
+          <div class="muted" style="font-size:0.8rem;">Preview the image, confirm, then upload. Requires <strong>1280&times;720</strong> JPEG or PNG strictly <strong>under 2 MB</strong> (50 quota units).</div>
         </div>
-        <label class="field">
-          <span class="field-label">YouTube Video</span>
-          <select id="ytThumbVideoSelect" class="input">${videoOptionsHtml(selectedId)}</select>
-        </label>
         <label class="field">
           <span class="field-label">Thumbnail Image (1280&times;720, &lt; 2 MB)</span>
           <input id="ytThumbFileInput" class="input" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" />
@@ -156,8 +207,7 @@ async function loadThumbView(prefillDataUrl = '', prefillVideoId = '') {
           <input id="ytThumbConfirm" type="checkbox" />
           <span>I checked the preview and want to replace this video&rsquo;s YouTube thumbnail.</span>
         </label>
-        <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px;">
-          <button type="button" id="ytThumbRefreshVidsBtn" class="btn-ghost btn-sm">Refresh Videos</button>
+        <div class="row" style="justify-content:flex-end;flex-wrap:wrap;gap:8px;">
           <button type="button" id="ytThumbUploadBtn" class="btn-primary">Upload to YouTube</button>
         </div>
         <div id="ytThumbErr" class="yt-inline-err hidden"></div>
@@ -169,16 +219,21 @@ async function loadThumbView(prefillDataUrl = '', prefillVideoId = '') {
           ${(hist.uploads || []).length === 0
             ? `<div class="empty-state">No thumbnails uploaded from FLECT yet.</div>`
             : (hist.uploads || []).map((u) => `
-              <div class="yt-log-item">
-                <div class="row" style="justify-content:space-between;gap:8px;">
-                  <span class="badge ${u.status === 'uploaded' ? 'good' : 'bad'}">${esc(u.status)}</span>
-                  <span class="muted" style="font-size:0.72rem;">${formatWhen(u.createdAt)}</span>
+              <div class="yt-log-item yt-log-with-thumb">
+                <a class="yt-mini-thumb" href="https://www.youtube.com/watch?v=${encodeURIComponent(u.videoId)}" target="_blank" rel="noopener">
+                  <img src="${esc(videoThumbUrl(u.videoId))}" alt="Video thumbnail" loading="lazy" />
+                </a>
+                <div style="min-width:0;flex:1;">
+                  <div class="row" style="justify-content:space-between;gap:8px;">
+                    <span class="badge ${u.status === 'uploaded' ? 'good' : 'bad'}">${esc(u.status)}</span>
+                    <span class="muted" style="font-size:0.72rem;">${formatWhen(u.createdAt)}</span>
+                  </div>
+                  <div style="font-size:0.8rem;margin-top:4px;">
+                    <a href="https://www.youtube.com/watch?v=${encodeURIComponent(u.videoId)}" target="_blank" rel="noopener">${esc(u.videoId)}</a>
+                    &middot; ${(u.sizeBytes / 1024).toFixed(0)} KB &middot; ${esc(u.mimeType)}
+                  </div>
+                  ${u.errorMessage ? `<div class="muted" style="font-size:0.74rem;color:var(--bad);margin-top:2px;">${esc(u.errorMessage)}</div>` : ''}
                 </div>
-                <div style="font-size:0.8rem;margin-top:4px;">
-                  <a href="https://www.youtube.com/watch?v=${encodeURIComponent(u.videoId)}" target="_blank" rel="noopener">${esc(u.videoId)}</a>
-                  &middot; ${(u.sizeBytes / 1024).toFixed(0)} KB &middot; ${esc(u.mimeType)}
-                </div>
-                ${u.errorMessage ? `<div class="muted" style="font-size:0.74rem;color:var(--bad);margin-top:2px;">${esc(u.errorMessage)}</div>` : ''}
               </div>
             `).join('')}
         </div>
@@ -187,9 +242,10 @@ async function loadThumbView(prefillDataUrl = '', prefillVideoId = '') {
   `;
   renderQuotaBanner(hist.quota);
 
-  el('ytThumbRefreshVidsBtn')?.addEventListener('click', async () => {
-    await ensureChannelVideos(true);
-    void loadThumbView(state.selectedThumbFileDataUrl, el('ytThumbVideoSelect')?.value || '');
+  bindVideoPicker(root, 'thumb', {
+    onFilter: (f) => { state.thumbFilter = f; void loadThumbView(state.selectedThumbFileDataUrl, state.thumbVideoId); },
+    onPick: (vid) => { state.thumbVideoId = vid; void loadThumbView(state.selectedThumbFileDataUrl, vid); },
+    onRefresh: async () => { await ensureChannelVideos(true); void loadThumbView(state.selectedThumbFileDataUrl, state.thumbVideoId); },
   });
 
   el('ytThumbFileInput')?.addEventListener('change', (e) => {
@@ -232,7 +288,7 @@ async function loadThumbView(prefillDataUrl = '', prefillVideoId = '') {
   el('ytThumbUploadBtn')?.addEventListener('click', async () => {
     const errBox = el('ytThumbErr');
     errBox?.classList.add('hidden');
-    const videoId = el('ytThumbVideoSelect')?.value || '';
+    const videoId = state.thumbVideoId || '';
     if (!videoId) { if (errBox) { errBox.textContent = 'Select a YouTube video first.'; errBox.classList.remove('hidden'); } return; }
     if (!state.selectedThumbFileDataUrl) { if (errBox) { errBox.textContent = 'Choose a valid 1280×720 image under 2 MB first.'; errBox.classList.remove('hidden'); } return; }
     if (!el('ytThumbConfirm')?.checked) { if (errBox) { errBox.textContent = 'Tick the confirmation checkbox before uploading.'; errBox.classList.remove('hidden'); } return; }
@@ -382,7 +438,8 @@ async function loadOptimizerView(videoIdOverride = '') {
   const root = el('ytOptRoot');
   if (!root) return;
   await ensureChannelVideos(false);
-  const selectedId = videoIdOverride || state.videos[0]?.id || '';
+  const selectedId = videoIdOverride || state.optVideoId || state.videos[0]?.id || '';
+  state.optVideoId = selectedId;
 
   let metaData = null;
   if (selectedId) {
@@ -400,11 +457,12 @@ async function loadOptimizerView(videoIdOverride = '') {
   root.innerHTML = `
     <div class="yt-quota-banner bento-card"></div>
     <article class="bento-card stack" style="gap:12px;">
-      <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:10px;align-items:flex-end;">
-        <label class="field" style="flex:1;min-width:240px;">
-          <span class="field-label">Select Video</span>
-          <select id="ytOptVideoSelect" class="input">${videoOptionsHtml(selectedId)}</select>
-        </label>
+      <div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap;">
+        <h3 style="margin:0;">1. Pick a Video</h3>
+        ${v ? `<span class="badge accent">${esc(v.title.slice(0, 48))}${v.title.length > 48 ? '…' : ''}</span>` : ''}
+      </div>
+      ${renderVideoPickerHtml(selectedId, state.optFilter, 'opt')}
+      <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center;padding-top:4px;border-top:1px solid var(--border);">
         <input id="ytOptNotes" class="input" style="flex:1;min-width:220px;" placeholder="Optional focus (e.g. GTA RP police chase, Hindi/English)" />
         <button type="button" id="ytOptGenerateBtn" class="btn-primary">Suggest 5 Titles &amp; Tags</button>
       </div>
@@ -461,13 +519,14 @@ async function loadOptimizerView(videoIdOverride = '') {
   `;
   if (metaData?.quota) renderQuotaBanner(metaData.quota);
 
-  el('ytOptVideoSelect')?.addEventListener('change', (e) => {
-    state.optSuggestions = null;
-    void loadOptimizerView(e.target.value);
+  bindVideoPicker(root, 'opt', {
+    onFilter: (f) => { state.optFilter = f; void loadOptimizerView(state.optVideoId); },
+    onPick: (vid) => { state.optVideoId = vid; state.optSuggestions = null; void loadOptimizerView(vid); },
+    onRefresh: async () => { await ensureChannelVideos(true); void loadOptimizerView(state.optVideoId); },
   });
 
   el('ytOptGenerateBtn')?.addEventListener('click', async () => {
-    const vid = el('ytOptVideoSelect')?.value || selectedId;
+    const vid = state.optVideoId || selectedId;
     if (!vid) return;
     const btn = el('ytOptGenerateBtn');
     btn.disabled = true; btn.textContent = 'Generating…';
@@ -496,7 +555,7 @@ async function loadOptimizerView(videoIdOverride = '') {
   });
 
   el('ytOptSaveBtn')?.addEventListener('click', async () => {
-    const vid = el('ytOptVideoSelect')?.value || selectedId;
+    const vid = state.optVideoId || selectedId;
     if (!vid) return;
     if (!el('ytOptConfirm')?.checked) { notify('Tick the confirmation checkbox first.', 'bad'); return; }
     const btn = el('ytOptSaveBtn');
@@ -519,7 +578,7 @@ async function loadOptimizerView(videoIdOverride = '') {
 
   root.querySelectorAll('[data-yt-restore-snap]').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const vid = el('ytOptVideoSelect')?.value || selectedId;
+      const vid = state.optVideoId || selectedId;
       try {
         await apiJson(`/api/youtube/channels/${encodeURIComponent(state.channelId)}/videos/${encodeURIComponent(vid)}/restore/${encodeURIComponent(btn.dataset.ytRestoreSnap)}`, { method: 'POST' });
         state.optSuggestions = null;
@@ -570,13 +629,18 @@ async function loadFirstCommentView() {
           ${(data.history || []).length === 0
             ? `<div class="empty-state">No first comments posted yet.</div>`
             : (data.history || []).map((h) => `
-              <div class="yt-log-item">
-                <div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap;">
-                  <span class="badge ${h.status === 'posted' ? 'good' : 'bad'}">${esc(h.status)}</span>
-                  <a class="btn-ghost btn-sm" style="text-decoration:none;" href="https://studio.youtube.com/video/${encodeURIComponent(h.videoId)}/comments" target="_blank" rel="noopener">Pin in Studio &rarr;</a>
+              <div class="yt-log-item yt-log-with-thumb">
+                <a class="yt-mini-thumb" href="https://www.youtube.com/watch?v=${encodeURIComponent(h.videoId)}" target="_blank" rel="noopener">
+                  <img src="${esc(videoThumbUrl(h.videoId))}" alt="Video thumbnail" loading="lazy" />
+                </a>
+                <div style="min-width:0;flex:1;">
+                  <div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                    <span class="badge ${h.status === 'posted' ? 'good' : 'bad'}">${esc(h.status)}</span>
+                    <a class="btn-ghost btn-sm" style="text-decoration:none;" href="https://studio.youtube.com/video/${encodeURIComponent(h.videoId)}/comments" target="_blank" rel="noopener">Pin in Studio &rarr;</a>
+                  </div>
+                  <div style="font-size:0.8rem;margin-top:4px;">${esc(h.templateText)}</div>
+                  <div class="muted" style="font-size:0.72rem;margin-top:2px;">Video: ${esc(h.videoId)} &middot; ${formatWhen(h.createdAt)}</div>
                 </div>
-                <div style="font-size:0.8rem;margin-top:4px;">${esc(h.templateText)}</div>
-                <div class="muted" style="font-size:0.72rem;margin-top:2px;">Video: ${esc(h.videoId)} &middot; ${formatWhen(h.createdAt)}</div>
               </div>
             `).join('')}
         </div>
@@ -647,15 +711,20 @@ async function loadGrowthView() {
           ${openAlerts.length === 0
             ? `<div class="empty-state">No underperforming alerts right now.</div>`
             : openAlerts.map((a) => `
-              <div class="yt-log-item">
-                <div class="row" style="justify-content:space-between;gap:8px;">
-                  <span class="badge warn">Below Baseline</span>
-                  <button type="button" class="btn-ghost btn-sm" data-yt-dismiss-alert="${esc(a.id)}">Dismiss</button>
-                </div>
-                <div style="font-size:0.82rem;margin-top:4px;">${esc(a.metricReason)}</div>
-                <div class="row" style="gap:10px;margin-top:6px;font-size:0.74rem;">
-                  <a href="https://www.youtube.com/watch?v=${encodeURIComponent(a.videoId)}" target="_blank" rel="noopener">Watch video</a>
-                  <span class="muted">${esc(a.metricDate)}</span>
+              <div class="yt-log-item yt-log-with-thumb">
+                <a class="yt-mini-thumb" href="https://www.youtube.com/watch?v=${encodeURIComponent(a.videoId)}" target="_blank" rel="noopener">
+                  <img src="${esc(videoThumbUrl(a.videoId))}" alt="Video thumbnail" loading="lazy" />
+                </a>
+                <div style="min-width:0;flex:1;">
+                  <div class="row" style="justify-content:space-between;gap:8px;">
+                    <span class="badge warn">Below Baseline</span>
+                    <button type="button" class="btn-ghost btn-sm" data-yt-dismiss-alert="${esc(a.id)}">Dismiss</button>
+                  </div>
+                  <div style="font-size:0.82rem;margin-top:4px;">${esc(a.metricReason)}</div>
+                  <div class="row" style="gap:10px;margin-top:6px;font-size:0.74rem;">
+                    <a href="https://www.youtube.com/watch?v=${encodeURIComponent(a.videoId)}" target="_blank" rel="noopener">Watch video</a>
+                    <span class="muted">${esc(a.metricDate)}</span>
+                  </div>
                 </div>
               </div>
             `).join('')}
@@ -668,13 +737,18 @@ async function loadGrowthView() {
           ${(data.metrics || []).length === 0
             ? `<div class="empty-state">Click &ldquo;Take Snapshot Now&rdquo; to store today&rsquo;s views, likes &amp; comments (~2 quota units).</div>`
             : (data.metrics || []).slice(0, 30).map((m) => `
-              <div class="yt-log-item">
-                <div class="row" style="justify-content:space-between;gap:8px;">
-                  <strong style="font-size:0.8rem;">${esc(m.title)}</strong>
-                  <span class="muted" style="font-size:0.72rem;">${esc(m.metricDate)}</span>
-                </div>
-                <div class="muted" style="font-size:0.76rem;margin-top:2px;">
-                  ${m.views.toLocaleString()} views &middot; ${m.likes.toLocaleString()} likes &middot; ${m.comments.toLocaleString()} comments
+              <div class="yt-log-item yt-log-with-thumb">
+                <a class="yt-mini-thumb" href="https://www.youtube.com/watch?v=${encodeURIComponent(m.videoId)}" target="_blank" rel="noopener">
+                  <img src="${esc(videoThumbUrl(m.videoId))}" alt="Video thumbnail" loading="lazy" />
+                </a>
+                <div style="min-width:0;flex:1;">
+                  <div class="row" style="justify-content:space-between;gap:8px;">
+                    <strong style="font-size:0.8rem;">${esc(m.title)}</strong>
+                    <span class="muted" style="font-size:0.72rem;">${esc(m.metricDate)}</span>
+                  </div>
+                  <div class="muted" style="font-size:0.76rem;margin-top:2px;">
+                    ${m.views.toLocaleString()} views &middot; ${m.likes.toLocaleString()} likes &middot; ${m.comments.toLocaleString()} comments
+                  </div>
                 </div>
               </div>
             `).join('')}
