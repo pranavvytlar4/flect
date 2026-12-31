@@ -7364,6 +7364,30 @@ textarea,
   object-fit: cover;
   display: block;
 }
+.yt-check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  flex-wrap: nowrap;
+  cursor: pointer;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: var(--text-soft);
+  width: 100%;
+  min-width: 0;
+}
+.yt-check-row input[type="checkbox"] {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  accent-color: var(--accent);
+}
+.yt-check-row span {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
+}
 .yt-tool-note {
   padding: 11px 14px;
   border-radius: 12px;

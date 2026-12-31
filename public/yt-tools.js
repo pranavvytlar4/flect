@@ -147,6 +147,19 @@ function parseLinesOrCsv(raw) {
     .filter(Boolean);
 }
 
+function bindToggleLabel(inputId) {
+  const inp = el(inputId);
+  if (!inp) return;
+  const label = inp.closest('.switch')?.querySelector('.yt-switch-state');
+  const sync = () => {
+    if (!label) return;
+    label.textContent = inp.checked ? 'ON' : 'OFF';
+    label.style.color = inp.checked ? 'var(--good)' : 'var(--muted)';
+  };
+  sync();
+  inp.addEventListener('change', sync);
+}
+
 function formatWhen(ts) {
   if (!ts) return '—';
   try {
@@ -203,7 +216,7 @@ async function loadThumbView(prefillDataUrl = '', prefillVideoId = '') {
         <div id="ytThumbPreviewWrap" class="yt-thumb-preview ${state.selectedThumbFileDataUrl ? '' : 'hidden'}">
           <img id="ytThumbPreviewImg" src="${esc(state.selectedThumbFileDataUrl)}" alt="Thumbnail preview" />
         </div>
-        <label class="row" style="gap:8px;font-size:0.82rem;cursor:pointer;">
+        <label class="yt-check-row">
           <input id="ytThumbConfirm" type="checkbox" />
           <span>I checked the preview and want to replace this video&rsquo;s YouTube thumbnail.</span>
         </label>
@@ -334,18 +347,18 @@ async function loadModerationView() {
         <div class="row" style="justify-content:space-between;align-items:center;">
           <h3 style="margin:0;">Moderation Rules</h3>
           <label class="switch">
-            <span style="font-size:0.78rem;font-weight:700;">${data.enabled ? 'ON' : 'OFF'}</span>
+            <span class="yt-switch-state" style="font-size:0.78rem;font-weight:700;">${data.enabled ? 'ON' : 'OFF'}</span>
             <input id="ytModEnabled" type="checkbox" ${data.enabled ? 'checked' : ''} />
             <span class="switch-track"><span class="switch-thumb"></span></span>
           </label>
         </div>
-        <label class="row" style="gap:8px;font-size:0.84rem;cursor:pointer;">
+        <label class="yt-check-row">
           <input id="ytModDryRun" type="checkbox" ${cfg.dryRun !== false ? 'checked' : ''} />
           <span><strong>Dry-Run Mode</strong> (log matches without changing YouTube comments — 0 write units)</span>
         </label>
         <div class="row" style="gap:16px;flex-wrap:wrap;font-size:0.84rem;">
-          <label class="row" style="gap:6px;cursor:pointer;"><input id="ytModScam" type="checkbox" ${cfg.scamLinksEnabled !== false ? 'checked' : ''} /><span>Scam links</span></label>
-          <label class="row" style="gap:6px;cursor:pointer;"><input id="ytModPromo" type="checkbox" ${cfg.selfPromoEnabled !== false ? 'checked' : ''} /><span>Self-promo</span></label>
+          <label class="yt-check-row" style="width:auto;"><input id="ytModScam" type="checkbox" ${cfg.scamLinksEnabled !== false ? 'checked' : ''} /><span>Scam links</span></label>
+          <label class="yt-check-row" style="width:auto;"><input id="ytModPromo" type="checkbox" ${cfg.selfPromoEnabled !== false ? 'checked' : ''} /><span>Self-promo</span></label>
         </div>
         <label class="field">
           <span class="field-label">Repeat spam threshold (same comment count)</span>
@@ -390,6 +403,7 @@ async function loadModerationView() {
     </div>
   `;
   renderQuotaBanner(data.quota);
+  bindToggleLabel('ytModEnabled');
 
   el('ytModSaveBtn')?.addEventListener('click', async () => {
     try {
@@ -491,7 +505,7 @@ async function loadOptimizerView(videoIdOverride = '') {
           <span class="field-label">Tags (comma separated)</span>
           <textarea id="ytOptTags" class="input" rows="2">${esc((sug?.tags ?? v?.tags ?? []).join(', '))}</textarea>
         </label>
-        <label class="row" style="gap:8px;font-size:0.82rem;cursor:pointer;">
+        <label class="yt-check-row">
           <input id="ytOptConfirm" type="checkbox" />
           <span>I reviewed these changes and want to update YouTube (51 quota units).</span>
         </label>
@@ -607,7 +621,7 @@ async function loadFirstCommentView() {
         <div class="row" style="justify-content:space-between;align-items:center;">
           <h3 style="margin:0;">First Comment Template</h3>
           <label class="switch">
-            <span style="font-size:0.78rem;font-weight:700;">${data.enabled ? 'ON' : 'OFF'}</span>
+            <span class="yt-switch-state" style="font-size:0.78rem;font-weight:700;">${data.enabled ? 'ON' : 'OFF'}</span>
             <input id="ytFirstEnabled" type="checkbox" ${data.enabled ? 'checked' : ''} />
             <span class="switch-track"><span class="switch-thumb"></span></span>
           </label>
@@ -648,6 +662,7 @@ async function loadFirstCommentView() {
     </div>
   `;
   renderQuotaBanner(data.quota);
+  bindToggleLabel('ytFirstEnabled');
 
   el('ytFirstSaveBtn')?.addEventListener('click', async () => {
     try {
@@ -688,7 +703,7 @@ async function loadGrowthView() {
         <div class="row" style="gap:14px;align-items:center;">
           <h3 style="margin:0;">Daily Growth Alerts</h3>
           <label class="switch">
-            <span style="font-size:0.78rem;font-weight:700;">${data.enabled ? 'ON' : 'OFF'}</span>
+            <span class="yt-switch-state" style="font-size:0.78rem;font-weight:700;">${data.enabled ? 'ON' : 'OFF'}</span>
             <input id="ytGrowthEnabled" type="checkbox" ${data.enabled ? 'checked' : ''} />
             <span class="switch-track"><span class="switch-thumb"></span></span>
           </label>
@@ -757,6 +772,7 @@ async function loadGrowthView() {
     </div>
   `;
   renderQuotaBanner(data.quota);
+  bindToggleLabel('ytGrowthEnabled');
 
   el('ytGrowthSaveBtn')?.addEventListener('click', async () => {
     try {
@@ -806,14 +822,14 @@ async function loadLiveBotView() {
   root.innerHTML = `
     <div class="yt-quota-banner bento-card"></div>
     <div class="yt-tool-note">
-      <strong>Persistent worker required for full streams:</strong> Serverless functions cannot stay open for hours. Run <code>.\worker\start-local.ps1</code> ($0/mo while streaming) or deploy <code>worker/Dockerfile</code> to Oracle Always Free ($0/mo), Fly.io (~$2.20/mo), Railway ($5/mo min), or Render ($7/mo).
+      <strong>Persistent worker required for full streams:</strong> Serverless functions cannot stay open for hours. Run <code>.\\worker\\start-local.ps1</code> ($0/mo while streaming) or deploy <code>worker/Dockerfile</code> to Oracle Always Free ($0/mo), Fly.io (~$2.20/mo), Railway ($5/mo min), or Render ($7/mo).
     </div>
     <div class="yt-tool-grid">
       <article class="bento-card stack" style="gap:12px;">
         <div class="row" style="justify-content:space-between;align-items:center;">
           <h3 style="margin:0;">Bot Commands &amp; Cooldowns</h3>
           <label class="switch">
-            <span style="font-size:0.78rem;font-weight:700;">${data.enabled ? 'ON' : 'OFF'}</span>
+            <span class="yt-switch-state" style="font-size:0.78rem;font-weight:700;">${data.enabled ? 'ON' : 'OFF'}</span>
             <input id="ytLiveEnabled" type="checkbox" ${data.enabled ? 'checked' : ''} />
             <span class="switch-track"><span class="switch-thumb"></span></span>
           </label>
@@ -826,7 +842,7 @@ async function loadLiveBotView() {
           <label class="field"><span class="field-label">Per-user cooldown (s)</span><input id="ytLiveUserCd" class="input" type="number" min="5" max="600" value="${Number(cfg.userCooldownSec || 30)}" /></label>
           <label class="field"><span class="field-label">Global cooldown (s)</span><input id="ytLiveGlobalCd" class="input" type="number" min="2" max="120" value="${Number(cfg.globalCooldownSec || 5)}" /></label>
         </div>
-        <label class="row" style="gap:8px;font-size:0.82rem;cursor:pointer;">
+        <label class="yt-check-row">
           <input id="ytLiveSpamMod" type="checkbox" ${cfg.spamModEnabled ? 'checked' : ''} />
           <span>Delete scam/banned messages in live chat (uses liveChatMessages.delete, 50 units each)</span>
         </label>
@@ -863,6 +879,7 @@ async function loadLiveBotView() {
     </div>
   `;
   renderQuotaBanner(data.quota);
+  bindToggleLabel('ytLiveEnabled');
 
   el('ytLiveSaveBtn')?.addEventListener('click', async () => {
     try {
