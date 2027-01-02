@@ -8,6 +8,8 @@
  *   - OBS Overlays (Sub Goal bar, Live Viewer Counter, Super Chat ticker)
  */
 
+import { renderAlertBoxTab, renderThemesTab, renderWidgetsTab } from './yt-alertbox.js?v=1';
+
 const state = {
   channelId: '',
   ytChannelId: '',
@@ -19,6 +21,7 @@ const state = {
   events: null,
   bot: null,
   overlays: null,
+  studioConfig: null,
   quota: null,
 };
 
@@ -116,11 +119,13 @@ function shellHtml(innerHtml, isLive = false, refreshLabel = 'Refresh') {
   const q = state.quota;
   const qPct = q ? Math.min(100, Math.round((q.globalUsed / Math.max(1, q.dailyLimit)) * 100)) : 0;
   const tabs = [
-    ['stats', 'Stats'],
+    ['stats', 'Dashboard'],
+    ['alertbox', 'Alert Box'],
+    ['widgets', 'Widgets'],
+    ['themes', 'Themes'],
     ['events', 'Events'],
     ['control', 'Live Control'],
     ['bot', 'Chat Bot'],
-    ['overlays', 'OBS Overlays'],
   ];
 
   return `
@@ -261,21 +266,21 @@ async function renderStatsTab(force = false) {
       <article class="bento-card stack" style="gap:12px;">
         <h3 style="margin:0;font-size:1rem;">Quick Actions</h3>
         <div class="ls-quick-grid">
-          <button type="button" class="ls-quick-card" data-ls-jump="events">
-            <strong>Recent Events</strong>
-            <span>See Super Chats &amp; latest chat</span>
+          <button type="button" class="ls-quick-card" data-ls-jump="alertbox">
+            <strong>Alert Box</strong>
+            <span>Subs, Members &amp; Super Chats</span>
           </button>
-          <button type="button" class="ls-quick-card" data-ls-jump="control">
-            <strong>Live Control</strong>
-            <span>Edit title, chat &amp; moderation</span>
+          <button type="button" class="ls-quick-card" data-ls-jump="widgets">
+            <strong>All Widgets (15)</strong>
+            <span>Chat, Goals, Wheel, Boss &amp; more</span>
+          </button>
+          <button type="button" class="ls-quick-card" data-ls-jump="themes">
+            <strong>Themes</strong>
+            <span>1-click stream overlay looks</span>
           </button>
           <button type="button" class="ls-quick-card" data-ls-jump="bot">
             <strong>Chat Bot</strong>
             <span>!discord, !specs, !ip, !rank</span>
-          </button>
-          <button type="button" class="ls-quick-card" data-ls-jump="overlays">
-            <strong>OBS Overlays</strong>
-            <span>Goal bar &amp; viewer counter</span>
           </button>
         </div>
         <div class="ls-studio-note">
@@ -761,6 +766,13 @@ async function renderOverlaysTab(force = false) {
   });
 }
 
+async function ensureStudioConfig(force = false) {
+  if (!force && state.studioConfig) return state.studioConfig;
+  const data = await apiJson(`/api/youtube/channels/${encodeURIComponent(state.channelId)}/live-studio/config`);
+  state.studioConfig = data;
+  return data;
+}
+
 async function renderCurrentTab(force = false) {
   try {
     if (!state.channelId) {
@@ -771,7 +783,30 @@ async function renderCurrentTab(force = false) {
       return;
     }
     if (state.tab === 'stats') await renderStatsTab(force);
-    else if (state.tab === 'events') await renderEventsTab(force);
+    else if (state.tab === 'alertbox') {
+      const root = el('ytLiveRoot');
+      const studioData = await ensureStudioConfig(force);
+      renderAlertBoxTab({
+        root, shellHtml, bindShellNav, apiJson, notify, channelId: state.channelId, studioData,
+        onRefresh: () => renderCurrentTab(true),
+        onOpenThemes: () => { state.tab = 'themes'; void renderCurrentTab(false); },
+      });
+    } else if (state.tab === 'widgets') {
+      const root = el('ytLiveRoot');
+      const studioData = await ensureStudioConfig(force);
+      renderWidgetsTab({
+        root, shellHtml, bindShellNav, apiJson, notify, channelId: state.channelId, studioData,
+        onRefresh: () => renderCurrentTab(true),
+        onOpenAlertBox: () => { state.tab = 'alertbox'; void renderCurrentTab(false); },
+      });
+    } else if (state.tab === 'themes') {
+      const root = el('ytLiveRoot');
+      const studioData = await ensureStudioConfig(force);
+      renderThemesTab({
+        root, shellHtml, bindShellNav, apiJson, notify, channelId: state.channelId, studioData,
+        onRefresh: () => renderCurrentTab(true),
+      });
+    } else if (state.tab === 'events') await renderEventsTab(force);
     else if (state.tab === 'control') await renderControlTab(force);
     else if (state.tab === 'bot') await renderBotTab(force);
     else if (state.tab === 'overlays') await renderOverlaysTab(force);
@@ -787,6 +822,7 @@ export async function initYouTubeToolView(_view, ctx = {}) {
     state.events = null;
     state.bot = null;
     state.overlays = null;
+    state.studioConfig = null;
   }
   state.channelId = ch?.id || '';
   state.ytChannelId = ch?.channelId || '';

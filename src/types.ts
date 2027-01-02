@@ -301,7 +301,10 @@ export type YouTubeFeatureKey =
   | 'comment_moderation'
   | 'auto_first_comment'
   | 'growth_alerts'
-  | 'live_chat_bot';
+  | 'live_chat_bot'
+  | 'alert_box'
+  | 'live_widgets'
+  | 'live_overlay_theme';
 
 export interface YouTubeQuotaSummary {
   quotaDatePt: string;

@@ -16,6 +16,14 @@ import {
 } from './services/thumbnailAgent';
 import type { AppConfig } from './config';
 import { parseCookies, parseEncryptionKey, timingSafeStringEqual, verifySessionToken } from './crypto';
+import {
+  VALID_WIDGET_IDS,
+  mergeWidgetsConfig,
+  normalizeAlertBoxConfig,
+  type AlertBoxConfig,
+  type LiveWidgetId,
+  type LiveWidgetsConfig,
+} from './services/liveWidgets';
 import { consumeQuotaOrThrow, withYouTubeCache } from './services/youtubeQuota';
 import { getValidAccountToken } from './services/tokenRefresher';
 import { getValidYouTubeToken } from './services/youtubePoller';
@@ -604,22 +612,27 @@ export function createApp(options: {
     }
   });
 
-  // Signed read-only OBS Browser Source overlay data endpoint (zero login cookies, zero write access)
+  // Signed read-only OBS Browser Source overlay data endpoint (supports all 15 widgets, zero login cookies, zero write access)
   app.get('/api/public/yt-overlay', async (req: Request, res: Response) => {
     const channelId = typeof req.query.channel === 'string' ? req.query.channel.trim() : '';
     const widget = typeof req.query.widget === 'string' ? req.query.widget.trim() : 'viewers';
     const sig = typeof req.query.sig === 'string' ? req.query.sig.trim() : '';
     const goalRaw = Number(req.query.goal ?? 1000);
     const goal = Number.isFinite(goalRaw) ? Math.min(Math.max(Math.floor(goalRaw), 10), 100_000_000) : 1000;
-    if (!channelId || !['subgoal', 'viewers', 'superchats'].includes(widget) || !sig) {
+    const isValidWidget = widget === 'superchats' || VALID_WIDGET_IDS.has(widget as LiveWidgetId);
+    if (!channelId || !isValidWidget || !sig) {
       res.status(400).json({ error: 'Invalid overlay parameters.' });
       return;
     }
-    const expected = crypto
+    const expectedNew = crypto
+      .createHmac('sha256', config.oauthStateSecret)
+      .update(`yt-overlay:${channelId}:${widget}`)
+      .digest('hex');
+    const expectedLegacy = crypto
       .createHmac('sha256', config.oauthStateSecret)
       .update(`yt-overlay:${channelId}:${widget}:${goal}`)
       .digest('hex');
-    if (!timingSafeStringEqual(sig, expected)) {
+    if (!timingSafeStringEqual(sig, expectedNew) && !timingSafeStringEqual(sig, expectedLegacy)) {
       res.status(403).json({ error: 'Invalid overlay signature.' });
       return;
     }
@@ -629,6 +642,26 @@ export function createApp(options: {
         res.status(404).json({ error: 'Channel not found.' });
         return;
       }
+
+      // Config-only / interactive widgets consume ZERO YouTube API quota
+      if (widget === 'alertbox') {
+        const abRow = await store.getYouTubeFeatureSetting<AlertBoxConfig>(ch.id, 'alert_box');
+        const alertBox = normalizeAlertBoxConfig(abRow?.config);
+        res.setHeader('Cache-Control', 'no-store');
+        res.json({ widget, title: ch.title, alertBox });
+        return;
+      }
+
+      const wRow = await store.getYouTubeFeatureSetting<LiveWidgetsConfig>(ch.id, 'live_widgets');
+      const allWidgets = mergeWidgetsConfig(wRow?.config);
+      const widgetConfig = allWidgets[widget] || {};
+
+      if (['chathighlight', 'scgoal', 'membergoal', 'poll', 'jar', 'wheel', 'boss', 'credits', 'banner'].includes(widget)) {
+        res.setHeader('Cache-Control', 'no-store');
+        res.json({ widget, title: ch.title, config: widgetConfig });
+        return;
+      }
+
       const accessToken = await getValidYouTubeToken({ channel: ch, store, ytApi, encryptionKey, now: Date.now() });
       const data = await withYouTubeCache({
         store,
@@ -641,10 +674,32 @@ export function createApp(options: {
             const st = await ytApi.getChannelStats(accessToken, ch.channelId);
             return { title: st?.title || ch.title, subscriberCount: st?.subscriberCount ?? 0, hidden: Boolean(st?.hiddenSubscriberCount) };
           }
-          if (widget === 'superchats') {
+          if (widget === 'superchats' || widget === 'ticker') {
             await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'superChatEvents.list', isBackground: true });
-            const items = await ytApi.listSuperChatEvents(accessToken, 6);
+            const items = await ytApi.listSuperChatEvents(accessToken, 8);
             return { title: ch.title, superChats: items.map((s) => ({ name: s.supporterName, amount: s.displayString, text: s.commentText, createdAt: s.createdAt })) };
+          }
+          if (widget === 'eventlist') {
+            await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'superChatEvents.list', isBackground: true });
+            const sc = await ytApi.listSuperChatEvents(accessToken, 6);
+            await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'commentThreads.list', isBackground: true });
+            const cm = await ytApi.listRecentComments(accessToken, ch.channelId, 6).catch(() => []);
+            const events = [
+              ...sc.map((s) => ({ kind: 'superchat', name: s.supporterName, badge: s.displayString || 'Super Chat', text: s.commentText, ts: Date.parse(s.createdAt) || 0 })),
+              ...cm.map((c) => ({ kind: 'comment', name: c.authorName, badge: 'Comment', text: c.text, ts: c.publishedAtMs || 0 })),
+            ].sort((a, b) => b.ts - a.ts);
+            return { title: ch.title, events };
+          }
+          if (widget === 'chatbox') {
+            await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'liveBroadcasts.list', isBackground: true });
+            const active = await ytApi.listActiveBroadcasts(accessToken).catch(() => []);
+            let messages: Array<{ name: string; text: string; ts: number }> = [];
+            if (active[0]?.liveChatId) {
+              await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'liveChatMessages.list', isBackground: true });
+              const chat = await ytApi.listLiveChatMessages(accessToken, active[0].liveChatId).catch(() => ({ items: [] }));
+              messages = chat.items.slice(-20).map((m) => ({ name: m.authorName, text: m.text, ts: m.publishedAtMs }));
+            }
+            return { title: ch.title, isLive: Boolean(active[0]), messages };
           }
           await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'liveBroadcasts.list', isBackground: true });
           const active = await ytApi.listActiveBroadcasts(accessToken).catch(() => []);
@@ -659,8 +714,9 @@ export function createApp(options: {
           return { title: ch.title, isLive: Boolean(active[0]), streamTitle, concurrentViewers: viewers };
         },
       });
-      res.setHeader('Cache-Control', 'public, max-age=30');
-      res.json({ widget, goal, ...data.data });
+      res.setHeader('Cache-Control', widget === 'subgoal' || widget === 'viewers' ? 'public, max-age=20' : 'no-store');
+      const resolvedGoal = req.query.goal !== undefined && !wRow ? goal : Number(widgetConfig.target ?? goal);
+      res.json({ widget, goal: resolvedGoal, config: widgetConfig, ...data.data });
     } catch {
       res.status(503).json({ error: 'Overlay temporarily unavailable.' });
     }

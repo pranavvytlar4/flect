@@ -3,38 +3,72 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>FLECT YouTube Live Overlay</title>
+  <title>FLECT Live Overlay</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@600;800&family=Montserrat:wght@700;900&family=Plus+Jakarta+Sans:wght@600;800&family=Poppins:wght@600;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body { background: transparent; font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif; color: #fff; overflow: hidden; }
-    .wrap { padding: 10px; }
+    html, body { background: transparent; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; color: #fff; overflow: hidden; }
+    .wrap { padding: 12px; width: 100%; height: 100%; }
+
+    /* Shared Animations */
+    @keyframes anim-bounce { 0% { opacity: 0; transform: scale(0.6) translateY(-20px); } 55% { opacity: 1; transform: scale(1.06) translateY(4px); } 100% { opacity: 1; transform: scale(1) translateY(0); } }
+    @keyframes anim-slide { 0% { opacity: 0; transform: translateX(-48px); } 100% { opacity: 1; transform: translateX(0); } }
+    @keyframes anim-pop { 0% { opacity: 0; transform: scale(0.75); } 100% { opacity: 1; transform: scale(1); } }
+    @keyframes anim-fade { 0% { opacity: 0; } 100% { opacity: 1; } }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+    @keyframes marquee { 0% { transform: translateX(100%); } 100% { transform: translateX(-100%); } }
+    @keyframes rollUp { 0% { transform: translateY(110%); } 100% { transform: translateY(-120%); } }
+
+    .alert-card {
+      max-width: 520px; margin: 8px auto; text-align: center;
+      padding: 20px 26px; border-radius: 18px;
+      background: rgba(14, 14, 18, 0.88);
+      border: 2px solid var(--hl, #ff6a00);
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+    }
+    .alert-card.layout-side { display: flex; align-items: center; gap: 18px; text-align: left; }
+    .alert-icon {
+      width: 68px; height: 68px; margin: 0 auto 12px; border-radius: 18px;
+      display: grid; place-items: center; font-size: 32px; flex-shrink: 0;
+      background: rgba(255, 106, 0, 0.18); border: 2px solid var(--hl, #ff6a00);
+    }
+    .alert-card.layout-side .alert-icon { margin: 0; }
+    .alert-title { font-weight: 900; line-height: 1.2; text-shadow: 0 2px 10px rgba(0,0,0,0.65); }
+    .alert-msg { margin-top: 8px; font-size: 16px; opacity: 0.92; font-weight: 600; }
+
     .pill {
       display: inline-flex; align-items: center; gap: 10px;
-      background: rgba(14, 14, 18, 0.86); border: 1px solid rgba(255, 106, 0, 0.55);
-      border-radius: 999px; padding: 10px 18px; backdrop-filter: blur(8px);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      background: rgba(14, 14, 18, 0.88); border: 1.5px solid var(--hl, #ff6a00);
+      border-radius: 999px; padding: 9px 18px; box-shadow: 0 8px 24px rgba(0,0,0,0.35);
     }
     .dot { width: 10px; height: 10px; border-radius: 999px; background: #6b7280; }
-    .dot.live { background: #ef4444; box-shadow: 0 0 12px #ef4444; animation: pulse 1.4s infinite; }
-    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
-    .num { font-size: 1.3rem; font-weight: 800; color: #ff8c2e; }
-    .lbl { font-size: 0.9rem; font-weight: 600; color: #e5e7eb; }
-    .goal {
-      max-width: 440px; background: rgba(14, 14, 18, 0.86);
-      border: 1px solid rgba(255, 106, 0, 0.45); border-radius: 16px; padding: 12px 16px;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    .dot.live { background: #ef4444; box-shadow: 0 0 12px #ef4444; animation: pulse 1.3s infinite; }
+
+    .goal-box {
+      max-width: 460px; border-radius: 14px; padding: 12px 16px;
+      border: 1.5px solid var(--hl, #ff6a00); box-shadow: 0 8px 24px rgba(0,0,0,0.35);
     }
-    .goal-top { display: flex; justify-content: space-between; font-size: 0.86rem; font-weight: 700; margin-bottom: 8px; }
-    .bar { height: 16px; background: rgba(255,255,255,0.12); border-radius: 999px; overflow: hidden; }
-    .fill { height: 100%; background: linear-gradient(90deg, #ff6a00, #ff9d42); border-radius: 999px; transition: width 0.5s ease; }
-    .sc-list { display: flex; flex-direction: column; gap: 8px; max-width: 380px; }
-    .sc-item {
-      background: rgba(14, 14, 18, 0.88); border-left: 4px solid #ff6a00;
-      border-radius: 10px; padding: 9px 12px; box-shadow: 0 6px 18px rgba(0,0,0,0.3);
+    .goal-top { display: flex; justify-content: space-between; font-size: 14px; font-weight: 800; margin-bottom: 8px; gap: 12px; }
+    .bar-track { width: 100%; background: rgba(255,255,255,0.14); border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width 0.5s ease; }
+
+    .list { display: flex; flex-direction: column; gap: 8px; max-width: 420px; }
+    .row-card {
+      padding: 9px 13px; border-radius: 11px; border-left: 4px solid var(--hl, #ff6a00);
+      box-shadow: 0 6px 18px rgba(0,0,0,0.3); font-size: 14px;
     }
-    .sc-head { display: flex; justify-content: space-between; font-size: 0.84rem; font-weight: 700; }
-    .sc-amt { color: #ff8c2e; }
-    .sc-msg { font-size: 0.78rem; color: #e5e7eb; margin-top: 3px; }
+    .ticker-wrap {
+      width: 100%; overflow: hidden; white-space: nowrap;
+      padding: 10px 14px; border-radius: 999px; border: 1.5px solid var(--hl, #ff6a00);
+    }
+    .ticker-track { display: inline-block; padding-left: 100%; animation: marquee linear infinite; font-weight: 700; font-size: 15px; }
+    .credits-stage { position: relative; height: 260px; overflow: hidden; text-align: center; }
+    .credits-roll { animation: rollUp 14s linear forwards; display: flex; flex-direction: column; gap: 14px; }
+    .jar-svg { display: block; margin: 0 auto; }
+    .wheel-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+    .wheel-pointer { width: 0; height: 0; border-left: 10px solid transparent; border-right: 10px solid transparent; border-top: 18px solid #fff; margin-bottom: -14px; z-index: 2; }
   </style>
 </head>
 <body>
@@ -43,32 +77,250 @@
     const qs = new URLSearchParams(location.search);
     const channel = qs.get('channel') || '';
     const widget = qs.get('widget') || 'viewers';
-    const goal = Number(qs.get('goal') || '1000');
+    const goalParam = Number(qs.get('goal') || '1000');
     const sig = qs.get('sig') || '';
-    const esc = (v) => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const previewMode = qs.get('preview') === '1';
+
+    const esc = (v) => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    const iconFor = { subscribers: '🔔', members: '⭐', superchats: '💬', superstickers: '🎉', tips: '💎', custom: '⚡' };
+
+    let lastSeenAlertId = null;
+    let lastWheelNonce = -1;
+    let lastCreditsNonce = -1;
+    let bannerIdx = 0;
+    let lastBannerSwap = 0;
+    let alertTimer = null;
+
+    function maskProfanity(text, ab) {
+      if (!text || ab?.profanityFilter !== 'mask') return text;
+      const list = Array.isArray(ab.badWords) ? ab.badWords : [];
+      let out = text;
+      for (const w of list) {
+        if (!w) continue;
+        const escRe = String(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        out = out.replace(new RegExp(`\\b${escRe}\\b`, 'gi'), '***');
+      }
+      return out;
+    }
+
+    function playChime(vol = 65) {
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        const ctx = new Ctx();
+        const g = ctx.createGain();
+        g.gain.value = Math.min(1, Math.max(0, vol / 100)) * 0.25;
+        g.connect(ctx.destination);
+        [523.25, 659.25, 783.99].forEach((freq, i) => {
+          const o = ctx.createOscillator();
+          o.type = 'triangle';
+          o.frequency.value = freq;
+          o.connect(g);
+          o.start(ctx.currentTime + i * 0.08);
+          o.stop(ctx.currentTime + i * 0.08 + 0.22);
+        });
+      } catch {}
+    }
+
+    function speakText(text, vol = 70) {
+      try {
+        if (!window.speechSynthesis || !text) return;
+        const u = new SpeechSynthesisUtterance(text);
+        u.volume = Math.min(1, Math.max(0, vol / 100));
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.speak(u);
+      } catch {}
+    }
+
+    function renderAlert(ab, ev) {
+      const out = document.getElementById('out');
+      const cfg = ab.events?.[ev.eventKey] || ab.events?.subscribers;
+      if (!cfg || !cfg.enabled) return;
+      const name = maskProfanity(ev.name || 'Viewer', ab);
+      const msg = maskProfanity(ev.message || '', ab);
+      const rawTpl = String(cfg.messageTemplate || '{name} just subscribed!');
+      const formatted = esc(rawTpl)
+        .replace(/\{name\}/gi, `<span style="color:${esc(cfg.highlightColor || '#ff6a00')}">${esc(name)}</span>`)
+        .replace(/\{amount\}/gi, `<span style="color:${esc(cfg.highlightColor || '#ff6a00')}">${esc(ev.amount || '')}</span>`);
+
+      clearTimeout(alertTimer);
+      out.innerHTML = `
+        <div class="alert-card ${cfg.layout === 'side' ? 'layout-side' : ''}"
+             style="--hl:${esc(cfg.highlightColor || '#ff6a00')};font-family:'${esc(cfg.font || 'Plus Jakarta Sans')}',sans-serif;animation:anim-${esc(cfg.animation || 'bounce')} 0.5s ease both;">
+          <div class="alert-icon">${iconFor[ev.eventKey] || '🔔'}</div>
+          <div>
+            <div class="alert-title" style="font-size:${Number(cfg.fontSize || 28)}px;color:${esc(cfg.textColor || '#fff')};">${formatted}</div>
+            ${msg ? `<div class="alert-msg" style="color:${esc(cfg.textColor || '#fff')};">${esc(msg)}</div>` : ''}
+          </div>
+        </div>
+      `;
+      if (cfg.soundEnabled && !previewMode) playChime(cfg.soundVolume ?? 65);
+      if (cfg.soundEnabled && previewMode) playChime(cfg.soundVolume ?? 40);
+      if (cfg.ttsEnabled && msg) speakText(`${name} says ${msg}`, cfg.ttsVolume ?? 70);
+
+      alertTimer = setTimeout(() => {
+        if (!previewMode) out.innerHTML = '';
+      }, Math.max(2, Number(cfg.durationSec || 6)) * 1000);
+    }
+
+    function drawWheel(slices, accent, angle = 0) {
+      const c = document.getElementById('wheelCanvas');
+      if (!c) return;
+      const ctx = c.getContext('2d');
+      const r = c.width / 2;
+      const colors = [accent || '#ff6a00', '#1f2937', '#f59e0b', '#0f172a', '#ef4444', '#334155', '#06b6d4', '#1e293b'];
+      ctx.clearRect(0, 0, c.width, c.height);
+      const n = Math.max(1, slices.length);
+      const arc = (Math.PI * 2) / n;
+      for (let i = 0; i < n; i++) {
+        const start = angle + i * arc;
+        ctx.beginPath();
+        ctx.moveTo(r, r);
+        ctx.arc(r, r, r - 6, start, start + arc);
+        ctx.closePath();
+        ctx.fillStyle = colors[i % colors.length];
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.save();
+        ctx.translate(r, r);
+        ctx.rotate(start + arc / 2);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#fff';
+        ctx.font = '700 13px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(String(slices[i] || '').slice(0, 14), r - 18, 5);
+        ctx.restore();
+      }
+      ctx.beginPath();
+      ctx.arc(r, r, 16, 0, Math.PI * 2);
+      ctx.fillStyle = '#fff';
+      ctx.fill();
+    }
+
+    function renderGoal(title, current, target, cfg, prefix = '') {
+      const pct = Math.min(100, Math.round((Number(current || 0) / Math.max(1, Number(target || 1))) * 100));
+      return `
+        <div class="goal-box" style="--hl:${esc(cfg.barColor || '#ff6a00')};background:${esc(cfg.bgColor || 'rgba(14,14,18,0.88)')};color:${esc(cfg.textColor || '#fff')};">
+          <div class="goal-top"><span>${esc(title)}</span><span>${esc(prefix)}${Number(current || 0).toLocaleString()} / ${esc(prefix)}${Number(target || 0).toLocaleString()} (${pct}%)</span></div>
+          <div class="bar-track" style="height:${Math.min(48, Math.max(10, Number(cfg.thickness || 20)))}px;"><div class="bar-fill" style="width:${pct}%;background:${esc(cfg.barColor || '#ff6a00')};"></div></div>
+        </div>
+      `;
+    }
 
     async function load() {
       try {
-        const res = await fetch(`/api/public/yt-overlay?channel=${encodeURIComponent(channel)}&widget=${encodeURIComponent(widget)}&goal=${encodeURIComponent(goal)}&sig=${encodeURIComponent(sig)}`);
+        const res = await fetch(`/api/public/yt-overlay?channel=${encodeURIComponent(channel)}&widget=${encodeURIComponent(widget)}&goal=${encodeURIComponent(goalParam)}&sig=${encodeURIComponent(sig)}`);
         if (!res.ok) return;
         const d = await res.json();
+        const cfg = d.config || {};
         const out = document.getElementById('out');
+
+        if (widget === 'alertbox') {
+          const ev = d.alertBox?.lastTestEvent;
+          if (ev && ev.id !== lastSeenAlertId) {
+            if (lastSeenAlertId === null && !previewMode && Date.now() - Number(ev.createdAt || 0) > 15000) {
+              lastSeenAlertId = ev.id;
+            } else {
+              lastSeenAlertId = ev.id;
+              renderAlert(d.alertBox, ev);
+            }
+          } else if (previewMode && !ev) {
+            out.innerHTML = `<div class="alert-card" style="--hl:#ff6a00;"><div class="alert-icon">🔔</div><div class="alert-title" style="font-size:24px;">Click a Test Alert button!</div><div class="alert-msg">Your alert preview will animate here.</div></div>`;
+          }
+          return;
+        }
+
         if (widget === 'subgoal') {
-          const subs = Number(d.subscriberCount || 0);
-          const pct = Math.min(100, Math.round((subs / Math.max(1, d.goal || goal)) * 100));
-          out.innerHTML = `<div class="goal"><div class="goal-top"><span>Subscriber Goal</span><span>${d.hidden ? 'Hidden' : `${subs.toLocaleString()} / ${(d.goal || goal).toLocaleString()} (${pct}%)`}</span></div><div class="bar"><div class="fill" style="width:${pct}%"></div></div></div>`;
-        } else if (widget === 'superchats') {
+          const target = Number(cfg.target || d.goal || goalParam);
+          out.innerHTML = d.hidden
+            ? renderGoal(cfg.title || 'Subscriber Goal', 0, target, cfg)
+            : renderGoal(cfg.title || 'Subscriber Goal', Number(d.subscriberCount || 0) + Number(cfg.start || 0), target, cfg);
+        } else if (widget === 'scgoal') {
+          out.innerHTML = renderGoal(cfg.title || 'Super Chat Goal', cfg.current || 0, cfg.target || 5000, cfg, cfg.currency || '₹');
+        } else if (widget === 'membergoal') {
+          out.innerHTML = renderGoal(cfg.title || 'Member Goal', cfg.current || 0, cfg.target || 50, cfg);
+        } else if (widget === 'viewers') {
+          out.innerHTML = `<div class="pill" style="--hl:${esc(cfg.accentColor || '#ff6a00')};background:${esc(cfg.bgColor || 'rgba(14,14,18,0.88)')};color:${esc(cfg.textColor || '#fff')};font-size:${Number(cfg.fontSize || 18)}px;"><span class="dot ${d.isLive ? 'live' : ''}"></span><strong>${d.isLive ? 'LIVE' : 'OFFLINE'}</strong><span style="color:${esc(cfg.accentColor || '#ff6a00')};font-weight:900;">${d.isLive ? Number(d.concurrentViewers || 0).toLocaleString() : '—'}</span><span>${d.isLive ? esc(cfg.label || 'watching') : esc(d.title || '')}</span></div>`;
+        } else if (widget === 'chatbox') {
+          const msgs = (d.messages || []).filter((m) => !cfg.hideCommands || !String(m.text || '').startsWith('!'));
+          out.innerHTML = `<div class="list">${(msgs.length ? msgs.slice(-8) : [{ name: 'FLECT Chat', text: 'Chat messages appear here when you are live.' }]).map((m) => `<div class="row-card" style="--hl:${esc(cfg.accentColor || '#ff6a00')};background:${esc(cfg.bgColor || 'rgba(14,14,18,0.75)')};color:${esc(cfg.textColor || '#fff')};font-size:${Number(cfg.fontSize || 15)}px;"><strong>${esc(m.name)}:</strong> ${esc(m.text)}</div>`).join('')}</div>`;
+        } else if (widget === 'eventlist') {
+          const evs = (d.events || []).slice(0, Number(cfg.maxEvents || 5));
+          out.innerHTML = `<div class="list">${(evs.length ? evs : [{ name: 'Ready', badge: 'Event List', text: 'New Super Chats & comments appear here.' }]).map((e) => `<div class="row-card" style="--hl:${esc(cfg.accentColor || '#ff6a00')};background:${esc(cfg.bgColor || 'rgba(14,14,18,0.86)')};color:${esc(cfg.textColor || '#fff')};"><div style="display:flex;justify-content:space-between;font-weight:800;"><span>${esc(e.name)}</span><span style="color:${esc(cfg.accentColor || '#ff6a00')}">${esc(e.badge)}</span></div>${e.text ? `<div style="font-size:12px;opacity:0.86;margin-top:2px;">${esc(e.text)}</div>` : ''}</div>`).join('')}</div>`;
+        } else if (widget === 'chathighlight') {
+          out.innerHTML = cfg.visible === false ? '' : `<div class="row-card" style="max-width:440px;--hl:${esc(cfg.accentColor || '#ff6a00')};background:${esc(cfg.bgColor || 'rgba(14,14,18,0.9)')};color:${esc(cfg.textColor || '#fff')};padding:14px 18px;"><div style="font-weight:900;color:${esc(cfg.accentColor || '#ff6a00')};font-size:14px;margin-bottom:4px;">${esc(cfg.author || 'Viewer')}</div><div style="font-size:18px;font-weight:700;">${esc(cfg.message || '')}</div></div>`;
+        } else if (widget === 'poll') {
+          const opts = Array.isArray(cfg.options) ? cfg.options : [];
+          const total = Math.max(1, opts.reduce((a, b) => a + Number(b.votes || 0), 0));
+          out.innerHTML = `<div class="goal-box" style="--hl:${esc(cfg.barColor || '#ff6a00')};background:${esc(cfg.bgColor || 'rgba(14,14,18,0.9)')};color:${esc(cfg.textColor || '#fff')};"><div style="font-weight:900;font-size:16px;margin-bottom:10px;">${esc(cfg.title || 'Live Poll')}</div>${opts.map((o) => {
+            const p = Math.round((Number(o.votes || 0) / total) * 100);
+            return `<div style="margin-bottom:8px;"><div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin-bottom:3px;"><span>${esc(o.label)}</span><span>${p}% (${Number(o.votes || 0)})</span></div><div class="bar-track" style="height:12px;"><div class="bar-fill" style="width:${p}%;background:${esc(cfg.barColor || '#ff6a00')};"></div></div></div>`;
+          }).join('')}</div>`;
+        } else if (widget === 'jar') {
+          const count = Math.min(Number(cfg.maxCount || 30), Math.max(0, Number(cfg.count || 0)));
+          const max = Math.max(1, Number(cfg.maxCount || 30));
+          const dots = Array.from({ length: count }, (_, i) => {
+            const col = i % 5;
+            const row = Math.floor(i / 5);
+            return `<circle cx="${52 + col * 24}" cy="${168 - row * 21}" r="10" fill="${esc(cfg.accentColor || '#ff6a00')}" opacity="0.92"/>`;
+          }).join('');
+          out.innerHTML = `<div style="text-align:center;"><svg class="jar-svg" width="200" height="190" viewBox="0 0 200 190"><rect x="58" y="6" width="84" height="16" rx="6" fill="rgba(255,255,255,0.22)" stroke="#fff" stroke-width="2"/><path d="M40 28 H160 Q176 28 176 48 V164 Q176 184 156 184 H44 Q24 184 24 164 V48 Q24 28 40 28 Z" fill="rgba(14,14,18,0.55)" stroke="${esc(cfg.accentColor || '#ff6a00')}" stroke-width="3"/>${dots}</svg><div style="font-size:13px;font-weight:800;margin-top:4px;text-shadow:0 2px 6px rgba(0,0,0,0.8);">${esc(cfg.title || 'Supporter Jar')} (${count}/${max})</div></div>`;
+        } else if (widget === 'wheel') {
+          const slices = Array.isArray(cfg.slices) && cfg.slices.length ? cfg.slices : ['Option 1', 'Option 2'];
+          if (!document.getElementById('wheelCanvas')) {
+            out.innerHTML = `<div class="wheel-wrap"><div style="font-weight:900;font-size:15px;text-shadow:0 2px 8px rgba(0,0,0,0.8);">${esc(cfg.title || 'Challenge Wheel')}</div><div class="wheel-pointer"></div><canvas id="wheelCanvas" width="250" height="250"></canvas></div>`;
+            drawWheel(slices, cfg.accentColor || '#ff6a00', 0);
+          }
+          const nonce = Number(cfg.spinNonce || 0);
+          if (nonce !== lastWheelNonce) {
+            lastWheelNonce = nonce;
+            const target = Number(cfg.targetIndex || 0) % slices.length;
+            const endAngle = Math.PI * 10 + (Math.PI * 2 * (slices.length - target)) / slices.length - Math.PI / 2;
+            const startTs = performance.now();
+            const dur = 3600;
+            const step = (ts) => {
+              const t = Math.min(1, (ts - startTs) / dur);
+              const ease = 1 - Math.pow(1 - t, 3);
+              drawWheel(slices, cfg.accentColor || '#ff6a00', endAngle * ease);
+              if (t < 1) requestAnimationFrame(step);
+            };
+            requestAnimationFrame(step);
+          }
+        } else if (widget === 'boss') {
+          const cur = Math.max(0, Number(cfg.currentHp ?? 740));
+          const max = Math.max(1, Number(cfg.maxHp ?? 1000));
+          const pct = Math.round((cur / max) * 100);
+          out.innerHTML = `<div class="goal-box" style="--hl:${esc(cfg.accentColor || '#ff6a00')};background:${esc(cfg.bgColor || 'rgba(14,14,18,0.9)')};color:${esc(cfg.textColor || '#fff')};"><div class="goal-top"><span>⚔️ ${esc(cfg.bossName || 'Stream Boss')}</span><span>${cur.toLocaleString()} / ${max.toLocaleString()} HP</span></div><div class="bar-track" style="height:24px;"><div class="bar-fill" style="width:${pct}%;background:${esc(cfg.barColor || '#ef4444')};"></div></div><div style="font-size:12px;opacity:0.8;margin-top:5px;">Last hit by: <strong>${esc(cfg.lastAttacker || 'Community')}</strong></div></div>`;
+        } else if (widget === 'ticker' || widget === 'superchats') {
           const list = d.superChats || [];
-          out.innerHTML = list.length
-            ? `<div class="sc-list">${list.slice(0, 4).map((s) => `<div class="sc-item"><div class="sc-head"><span>${esc(s.name)}</span><span class="sc-amt">${esc(s.amount)}</span></div>${s.text ? `<div class="sc-msg">${esc(s.text)}</div>` : ''}</div>`).join('')}</div>`
-            : `<div class="pill"><span class="lbl">No Super Chats yet</span></div>`;
-        } else {
-          out.innerHTML = `<div class="pill"><span class="dot ${d.isLive ? 'live' : ''}"></span><span class="lbl">${d.isLive ? 'LIVE' : 'OFFLINE'}</span><span class="num">${d.isLive ? Number(d.concurrentViewers || 0).toLocaleString() : '—'}</span><span class="lbl">${d.isLive ? 'watching' : esc(d.title || '')}</span></div>`;
+          const text = list.length
+            ? list.map((s) => `${esc(s.name)} — ${esc(s.amount)}${s.text ? `: ${esc(s.text)}` : ''}`).join('   ✦   ')
+            : `${esc(cfg.prefix || 'Recent Supporters')}   ✦   Send a Super Chat to appear here!`;
+          out.innerHTML = `<div class="ticker-wrap" style="--hl:${esc(cfg.accentColor || '#ff6a00')};background:${esc(cfg.bgColor || 'rgba(14,14,18,0.88)')};color:${esc(cfg.textColor || '#fff')};"><div class="ticker-track" style="animation-duration:${Math.max(8, Number(cfg.speedSec || 20))}s;">${text}</div></div>`;
+        } else if (widget === 'credits') {
+          const nonce = Number(cfg.rollNonce || 0);
+          if (nonce !== lastCreditsNonce || previewMode) {
+            lastCreditsNonce = nonce;
+            const list = Array.isArray(cfg.supporters) ? cfg.supporters : [];
+            out.innerHTML = `<div class="credits-stage"><div class="credits-roll" style="color:${esc(cfg.textColor || '#fff')};"><div style="font-size:24px;font-weight:900;color:${esc(cfg.accentColor || '#ff6a00')};">${esc(cfg.title || 'Thanks For Watching!')}</div><div style="font-size:14px;opacity:0.85;">${esc(cfg.subtitle || '')}</div>${list.map((s) => `<div style="font-size:18px;font-weight:700;">${esc(s)}</div>`).join('')}</div></div>`;
+          }
+        } else if (widget === 'banner') {
+          const items = Array.isArray(cfg.items) && cfg.items.length ? cfg.items : ['Welcome to the stream!'];
+          const now = Date.now();
+          if (now - lastBannerSwap > Math.max(3, Number(cfg.showSec || 8)) * 1000) {
+            bannerIdx = (bannerIdx + 1) % items.length;
+            lastBannerSwap = now;
+          }
+          out.innerHTML = `<div class="pill" style="--hl:${esc(cfg.accentColor || '#ff6a00')};background:${esc(cfg.bgColor || 'rgba(14,14,18,0.88)')};color:${esc(cfg.textColor || '#fff')};font-weight:800;font-size:15px;"><span>⚡</span><span>${esc(items[bannerIdx])}</span></div>`;
         }
       } catch {}
     }
+
     load();
-    setInterval(load, 45000);
+    const fastWidgets = new Set(['alertbox', 'chathighlight', 'scgoal', 'membergoal', 'poll', 'jar', 'wheel', 'boss', 'credits', 'banner']);
+    setInterval(load, fastWidgets.has(widget) ? 3000 : 45000);
   </script>
 </body>
 </html>

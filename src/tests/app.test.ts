@@ -2294,6 +2294,42 @@ describe('YouTube Live Studio (Streamlabs-style stats, events, control & OBS ove
       const okJson = await okRes.json() as { subscriberCount: number; goal: number };
       assert.equal(okJson.subscriberCount, 2500);
       assert.equal(okJson.goal, 5000);
+
+      // Alert Box config, Test Alert trigger, 15 Widgets & 6 Original Themes
+      const cfg = await (await fetch(`${base}/config`, { headers: hdr })).json() as {
+        themes: Array<{ id: string }>;
+        catalog: Array<{ id: string }>;
+        overlayUrls: Record<string, string>;
+      };
+      assert.equal(cfg.themes.length, 6);
+      assert.equal(cfg.catalog.length, 15);
+      assert.ok(cfg.overlayUrls.alertbox);
+      assert.ok(cfg.overlayUrls.wheel);
+
+      const testAlert = await (await fetch(`${base}/alert-box/test`, {
+        method: 'POST', headers: hdr, body: JSON.stringify({ eventKey: 'superchats', name: 'Hero', amount: '₹500' }),
+      })).json() as { triggered: boolean; testEvent: { eventKey: string } };
+      assert.equal(testAlert.triggered, true);
+      assert.equal(testAlert.testEvent.eventKey, 'superchats');
+
+      const abOverlayUrl = new URL(cfg.overlayUrls.alertbox);
+      const abPub = await (await fetch(`${root}/api/public/yt-overlay${abOverlayUrl.search}`)).json() as {
+        alertBox: { lastTestEvent: { name: string; amount: string } };
+      };
+      assert.equal(abPub.alertBox.lastTestEvent.name, 'Hero');
+      assert.equal(abPub.alertBox.lastTestEvent.amount, '₹500');
+
+      const themeRes = await (await fetch(`${base}/theme`, {
+        method: 'POST', headers: hdr, body: JSON.stringify({ themeId: 'neon-cyber' }),
+      })).json() as { applied: boolean; theme: { id: string } };
+      assert.equal(themeRes.applied, true);
+      assert.equal(themeRes.theme.id, 'neon-cyber');
+
+      const bossSave = await (await fetch(`${base}/widgets/boss`, {
+        method: 'PUT', headers: hdr, body: JSON.stringify({ bossName: 'Robo Rex', currentHp: 500, maxHp: 1000 }),
+      })).json() as { config: { bossName: string; currentHp: number } };
+      assert.equal(bossSave.config.bossName, 'Robo Rex');
+      assert.equal(bossSave.config.currentHp, 500);
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
       await store.close();

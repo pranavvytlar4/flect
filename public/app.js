@@ -519,7 +519,7 @@ function switchView(view) {
   if (view === 'ytlive' && state.authenticated) {
     void (async () => {
       try {
-        const mod = await import('/yt-tools.js?v=8');
+        const mod = await import('/yt-tools.js?v=9');
         if (typeof mod.initYouTubeToolView === 'function') {
           await mod.initYouTubeToolView('ytlive', {
             ytChannels: state.ytChannels || [],

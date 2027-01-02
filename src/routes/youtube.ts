@@ -41,6 +41,20 @@ import {
   markQuotaExhaustedForToday,
   withYouTubeCache,
 } from '../services/youtubeQuota';
+import {
+  THEME_PRESETS,
+  VALID_WIDGET_IDS,
+  WIDGET_CATALOG,
+  applyThemeToConfigs,
+  getDefaultAlertBoxConfig,
+  getDefaultWidgetsConfig,
+  mergeWidgetsConfig,
+  normalizeAlertBoxConfig,
+  type AlertBoxConfig,
+  type AlertEventKey,
+  type LiveWidgetId,
+  type LiveWidgetsConfig,
+} from '../services/liveWidgets';
 import type {
   RuleMatchType,
   YouTubeFirstCommentConfig,
@@ -1523,24 +1537,142 @@ export function createYouTubeApiRouter(deps: {
     const goalRaw = Number(req.query.goal ?? 1000);
     const goal = Number.isFinite(goalRaw) ? Math.min(Math.max(Math.floor(goalRaw), 10), 100_000_000) : 1000;
     const base = `${config.publicBaseUrl}/overlay-yt.html`;
-    const mk = (widget: 'subgoal' | 'viewers' | 'superchats') => {
-      const sig = signOverlay(req.params.id, widget, goal);
-      const qs = new URLSearchParams({
-        channel: req.params.id,
-        widget,
-        goal: String(goal),
-        sig,
-      });
+    const mk = (widget: string, withGoal = false) => {
+      const sig = withGoal
+        ? signOverlay(req.params.id, widget, goal)
+        : crypto.createHmac('sha256', config.oauthStateSecret).update(`yt-overlay:${req.params.id}:${widget}`).digest('hex');
+      const qs = new URLSearchParams({ channel: req.params.id, widget, ...(withGoal ? { goal: String(goal) } : {}), sig });
       return `${base}?${qs.toString()}`;
     };
+    const urls: Record<string, string> = {};
+    for (const w of WIDGET_CATALOG) {
+      urls[w.id] = mk(w.id, w.id === 'subgoal');
+    }
+    urls.superchats = mk('superchats', false);
+    res.json({ goal, urls });
+  }));
+
+  // ---------- Full Streamlabs-style Alert Box, 15 Widgets & 6 Original Themes ----------
+  router.get('/channels/:id/live-studio/config', asyncHandler(async (req, res) => {
+    const ch = await store.getYouTubeChannelById(req.params.id);
+    if (!ch) {
+      res.status(404).json({ error: 'YouTube channel not found.' });
+      return;
+    }
+    const [abRow, wRow] = await Promise.all([
+      store.getYouTubeFeatureSetting<AlertBoxConfig>(ch.id, 'alert_box'),
+      store.getYouTubeFeatureSetting<LiveWidgetsConfig>(ch.id, 'live_widgets'),
+    ]);
+    const alertBox = normalizeAlertBoxConfig(abRow?.config ?? getDefaultAlertBoxConfig());
+    const widgets = mergeWidgetsConfig(wRow?.config ?? getDefaultWidgetsConfig());
+    const base = `${config.publicBaseUrl}/overlay-yt.html`;
+    const overlayUrls: Record<string, string> = {};
+    for (const w of WIDGET_CATALOG) {
+      const sig = crypto.createHmac('sha256', config.oauthStateSecret).update(`yt-overlay:${ch.id}:${w.id}`).digest('hex');
+      overlayUrls[w.id] = `${base}?channel=${encodeURIComponent(ch.id)}&widget=${encodeURIComponent(w.id)}&sig=${sig}`;
+    }
     res.json({
-      goal,
-      urls: {
-        subgoal: mk('subgoal'),
-        viewers: mk('viewers'),
-        superchats: mk('superchats'),
-      },
+      alertBox,
+      widgets,
+      themes: THEME_PRESETS,
+      catalog: WIDGET_CATALOG,
+      overlayUrls,
     });
+  }));
+
+  router.put('/channels/:id/live-studio/alert-box', asyncHandler(async (req, res) => {
+    const ch = await store.getYouTubeChannelById(req.params.id);
+    if (!ch) {
+      res.status(404).json({ error: 'YouTube channel not found.' });
+      return;
+    }
+    const existing = await store.getYouTubeFeatureSetting<AlertBoxConfig>(ch.id, 'alert_box');
+    const prev = normalizeAlertBoxConfig(existing?.config);
+    const body = (req.body ?? {}) as Partial<AlertBoxConfig>;
+    const normalized = normalizeAlertBoxConfig({
+      ...prev,
+      ...body,
+      events: {
+        ...prev.events,
+        ...(body.events ?? {}),
+      },
+      lastTestEvent: prev.lastTestEvent,
+    });
+    const saved = await store.upsertYouTubeFeatureSetting(ch.id, 'alert_box', true, normalized);
+    res.json({ alertBox: saved.config });
+  }));
+
+  router.post('/channels/:id/live-studio/alert-box/test', asyncHandler(async (req, res) => {
+    const ch = await store.getYouTubeChannelById(req.params.id);
+    if (!ch) {
+      res.status(404).json({ error: 'YouTube channel not found.' });
+      return;
+    }
+    const validEvents = new Set<AlertEventKey>(['subscribers', 'members', 'superchats', 'superstickers', 'tips', 'custom']);
+    const eventKey = validEvents.has(req.body?.eventKey) ? (req.body.eventKey as AlertEventKey) : 'subscribers';
+    const existing = await store.getYouTubeFeatureSetting<AlertBoxConfig>(ch.id, 'alert_box');
+    const prev = normalizeAlertBoxConfig(existing?.config);
+    const defaultAmounts: Record<AlertEventKey, string> = {
+      subscribers: '',
+      members: 'Tier 1',
+      superchats: '₹500',
+      superstickers: '₹100',
+      tips: '₹250',
+      custom: 'Live Reward',
+    };
+    const testEvent = {
+      id: `test_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      eventKey,
+      name: typeof req.body?.name === 'string' && req.body.name.trim() ? req.body.name.trim().slice(0, 48) : 'PranavFan',
+      amount: typeof req.body?.amount === 'string' && req.body.amount.trim() ? req.body.amount.trim().slice(0, 32) : defaultAmounts[eventKey],
+      message: typeof req.body?.message === 'string' ? req.body.message.trim().slice(0, 180) : 'Awesome stream! Keep going!',
+      createdAt: Date.now(),
+    };
+    const next = { ...prev, lastTestEvent: testEvent };
+    await store.upsertYouTubeFeatureSetting(ch.id, 'alert_box', true, next);
+    res.json({ triggered: true, testEvent, alertBox: next });
+  }));
+
+  router.put('/channels/:id/live-studio/widgets/:widgetId', asyncHandler(async (req, res) => {
+    const ch = await store.getYouTubeChannelById(req.params.id);
+    if (!ch) {
+      res.status(404).json({ error: 'YouTube channel not found.' });
+      return;
+    }
+    const widgetId = req.params.widgetId as LiveWidgetId;
+    if (!VALID_WIDGET_IDS.has(widgetId) || widgetId === 'alertbox') {
+      res.status(400).json({ error: 'Invalid widget ID.' });
+      return;
+    }
+    const existing = await store.getYouTubeFeatureSetting<LiveWidgetsConfig>(ch.id, 'live_widgets');
+    const all = mergeWidgetsConfig(existing?.config);
+    const incoming = (req.body ?? {}) as Record<string, unknown>;
+    all[widgetId] = { ...all[widgetId], ...incoming };
+    const saved = await store.upsertYouTubeFeatureSetting(ch.id, 'live_widgets', true, all);
+    res.json({ widgetId, config: saved.config[widgetId], widgets: saved.config });
+  }));
+
+  router.post('/channels/:id/live-studio/theme', asyncHandler(async (req, res) => {
+    const ch = await store.getYouTubeChannelById(req.params.id);
+    if (!ch) {
+      res.status(404).json({ error: 'YouTube channel not found.' });
+      return;
+    }
+    const themeId = typeof req.body?.themeId === 'string' ? req.body.themeId.trim() : 'flect-orange';
+    const [abRow, wRow] = await Promise.all([
+      store.getYouTubeFeatureSetting<AlertBoxConfig>(ch.id, 'alert_box'),
+      store.getYouTubeFeatureSetting<LiveWidgetsConfig>(ch.id, 'live_widgets'),
+    ]);
+    const applied = applyThemeToConfigs(
+      themeId,
+      normalizeAlertBoxConfig(abRow?.config),
+      mergeWidgetsConfig(wRow?.config)
+    );
+    await Promise.all([
+      store.upsertYouTubeFeatureSetting(ch.id, 'alert_box', true, applied.alertBox),
+      store.upsertYouTubeFeatureSetting(ch.id, 'live_widgets', true, applied.widgets),
+    ]);
+    res.json({ applied: true, theme: applied.theme, alertBox: applied.alertBox, widgets: applied.widgets });
   }));
 
   return router;
