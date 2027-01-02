@@ -25,6 +25,34 @@ const state = {
   quota: null,
 };
 
+function lsCacheKey(chId) { return `flect_ls_cache_v1:${chId}`; }
+function loadLocalCache(chId) {
+  if (!chId) return;
+  try {
+    const raw = localStorage.getItem(lsCacheKey(chId));
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (parsed.stats && !state.stats) state.stats = parsed.stats;
+    if (parsed.events && !state.events) state.events = parsed.events;
+    if (parsed.bot && !state.bot) state.bot = parsed.bot;
+    if (parsed.studioConfig && !state.studioConfig) state.studioConfig = parsed.studioConfig;
+    if (parsed.quota && !state.quota) state.quota = parsed.quota;
+  } catch {}
+}
+function saveLocalCache() {
+  if (!state.channelId) return;
+  try {
+    localStorage.setItem(lsCacheKey(state.channelId), JSON.stringify({
+      stats: state.stats,
+      events: state.events,
+      bot: state.bot,
+      studioConfig: state.studioConfig,
+      quota: state.quota,
+      savedAt: Date.now(),
+    }));
+  } catch {}
+}
+
 const el = (id) => document.getElementById(id);
 const esc = (v) =>
   String(v ?? '')
@@ -170,12 +198,18 @@ function bindShellNav(onRefresh) {
 async function renderStatsTab(force = false) {
   const root = el('ytLiveRoot');
   if (!root) return;
-  if (force || !state.stats) {
+  if (!state.stats) {
     root.innerHTML = shellHtml(`<div class="bento-card"><div class="empty-state">Loading your YouTube stats&hellip;</div></div>`);
     bindShellNav(() => renderStatsTab(true));
     const data = await apiJson(`/api/youtube/channels/${encodeURIComponent(state.channelId)}/live-studio/stats${force ? '?refresh=1' : ''}`);
     state.stats = data;
     state.quota = data.quota || state.quota;
+    saveLocalCache();
+  } else if (force) {
+    const data = await apiJson(`/api/youtube/channels/${encodeURIComponent(state.channelId)}/live-studio/stats?refresh=1`);
+    state.stats = data;
+    state.quota = data.quota || state.quota;
+    saveLocalCache();
   }
 
   const cs = state.stats?.channelStats;
@@ -342,12 +376,15 @@ async function renderStatsTab(force = false) {
 async function renderEventsTab(force = false) {
   const root = el('ytLiveRoot');
   if (!root) return;
-  if (force || !state.events) {
-    root.innerHTML = shellHtml(`<div class="bento-card"><div class="empty-state">Loading recent events&hellip;</div></div>`, Boolean(state.stats?.activeBroadcast));
-    bindShellNav(() => renderEventsTab(true));
+  if (!state.events || force) {
+    if (!state.events) {
+      root.innerHTML = shellHtml(`<div class="bento-card"><div class="empty-state">Loading recent events&hellip;</div></div>`, Boolean(state.stats?.activeBroadcast));
+      bindShellNav(() => renderEventsTab(true));
+    }
     const data = await apiJson(`/api/youtube/channels/${encodeURIComponent(state.channelId)}/live-studio/events${force ? '?refresh=1' : ''}`);
     state.events = data;
     state.quota = data.quota || state.quota;
+    saveLocalCache();
   }
 
   const sc = (state.events?.superChats || []).map((s) => ({
@@ -770,6 +807,7 @@ async function ensureStudioConfig(force = false) {
   if (!force && state.studioConfig) return state.studioConfig;
   const data = await apiJson(`/api/youtube/channels/${encodeURIComponent(state.channelId)}/live-studio/config`);
   state.studioConfig = data;
+  saveLocalCache();
   return data;
 }
 
@@ -827,6 +865,7 @@ export async function initYouTubeToolView(_view, ctx = {}) {
   state.channelId = ch?.id || '';
   state.ytChannelId = ch?.channelId || '';
   state.channelTitle = ch?.title || '';
+  loadLocalCache(state.channelId);
   await renderCurrentTab(false);
 }
 

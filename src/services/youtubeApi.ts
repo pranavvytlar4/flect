@@ -508,6 +508,25 @@ export class YouTubeApiClient {
     return out;
   }
 
+  async listLiveReplays(
+    accessToken: string,
+    channelId: string,
+    maxResults = 20
+  ): Promise<YouTubeVideoItem[]> {
+    // Only fetches UULV (Live streams) = 1 API call instead of 3
+    if (channelId.startsWith('UC') && channelId.length > 2) {
+      try {
+        return await this.fetchPlaylistVideos(accessToken, `UULV${channelId.slice(2)}`, 'live', maxResults);
+      } catch (err) {
+        if (err instanceof YouTubeApiError && (err.status === 404 || err.status === 400)) {
+          return [];
+        }
+        throw err;
+      }
+    }
+    return [];
+  }
+
   async listCategorizedVideos(
     accessToken: string,
     channelId: string,

@@ -1637,20 +1637,19 @@ export class SqliteAutomationStore implements AutomationStore {
     quotaDatePt: string,
     channelId: string
   ): Promise<{ globalUnits: number; channelUnits: number; byEndpoint: Record<string, number> }> {
-    const globalRows = this.db
-      .prepare('SELECT endpoint, units FROM youtube_quota_usage WHERE quota_date_pt = ?')
-      .all(quotaDatePt) as Array<{ endpoint: string; units: number }>;
-    const chRows = this.db
-      .prepare('SELECT endpoint, units FROM youtube_quota_usage WHERE quota_date_pt = ? AND channel_id = ?')
-      .all(quotaDatePt, channelId) as Array<{ endpoint: string; units: number }>;
+    const rows = this.db
+      .prepare('SELECT channel_id, endpoint, units FROM youtube_quota_usage WHERE quota_date_pt = ?')
+      .all(quotaDatePt) as Array<{ channel_id: string; endpoint: string; units: number }>;
     let globalUnits = 0;
     let channelUnits = 0;
     const byEndpoint: Record<string, number> = {};
-    for (const r of globalRows) globalUnits += Number(r.units);
-    for (const r of chRows) {
+    for (const r of rows) {
       const u = Number(r.units);
-      channelUnits += u;
-      byEndpoint[r.endpoint] = (byEndpoint[r.endpoint] || 0) + u;
+      globalUnits += u;
+      if (r.channel_id === channelId) {
+        channelUnits += u;
+        byEndpoint[r.endpoint] = (byEndpoint[r.endpoint] || 0) + u;
+      }
     }
     return { globalUnits, channelUnits, byEndpoint };
   }
@@ -3039,22 +3038,20 @@ export class PostgresAutomationStore implements AutomationStore {
     quotaDatePt: string,
     channelId: string
   ): Promise<{ globalUnits: number; channelUnits: number; byEndpoint: Record<string, number> }> {
-    const gRes = await this.pool.query<{ endpoint: string; units: string | number }>(
-      'select endpoint, units from public.youtube_quota_usage where quota_date_pt = $1',
+    const res = await this.pool.query<{ channel_id: string; endpoint: string; units: string | number }>(
+      'select channel_id, endpoint, units from public.youtube_quota_usage where quota_date_pt = $1',
       [quotaDatePt]
-    );
-    const cRes = await this.pool.query<{ endpoint: string; units: string | number }>(
-      'select endpoint, units from public.youtube_quota_usage where quota_date_pt = $1 and channel_id = $2',
-      [quotaDatePt, channelId]
     );
     let globalUnits = 0;
     let channelUnits = 0;
     const byEndpoint: Record<string, number> = {};
-    for (const r of gRes.rows) globalUnits += Number(r.units);
-    for (const r of cRes.rows) {
+    for (const r of res.rows) {
       const u = Number(r.units);
-      channelUnits += u;
-      byEndpoint[r.endpoint] = (byEndpoint[r.endpoint] || 0) + u;
+      globalUnits += u;
+      if (r.channel_id === channelId) {
+        channelUnits += u;
+        byEndpoint[r.endpoint] = (byEndpoint[r.endpoint] || 0) + u;
+      }
     }
     return { globalUnits, channelUnits, byEndpoint };
   }

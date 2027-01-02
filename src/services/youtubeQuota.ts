@@ -114,13 +114,22 @@ export async function consumeQuotaOrThrow(options: {
   }
 
   await options.store.incrementYouTubeQuota(quotaDatePt, options.channelId, options.endpoint, units);
-  return getQuotaSummary({
-    store: options.store,
-    channelId: options.channelId,
+  const nextGlobal = current.globalUnits + units;
+  const nextChannel = current.channelUnits + units;
+  const remaining = Math.max(0, dailyLimit - nextGlobal);
+  return {
+    quotaDatePt,
     dailyLimit,
     reserve,
-    nowMs: options.nowMs,
-  });
+    globalUsed: nextGlobal,
+    channelUsed: nextChannel,
+    remaining,
+    backgroundAllowed: remaining > reserve,
+    byEndpoint: {
+      ...current.byEndpoint,
+      [options.endpoint]: (current.byEndpoint[options.endpoint] || 0) + units,
+    },
+  };
 }
 
 export async function markQuotaExhaustedForToday(options: {

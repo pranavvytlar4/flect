@@ -1275,67 +1275,53 @@ export function createYouTubeApiRouter(deps: {
         ttlMs: 3 * 60 * 1000,
         forceRefresh: force,
         loader: async () => {
-          await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'channels.list' });
-          const channelStats = await ytApi.getChannelStats(accessToken, ch.channelId);
-
-          await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'liveBroadcasts.list' });
-          const activeBroadcasts = await ytApi.listActiveBroadcasts(accessToken).catch(() => []);
+          // Run independent YouTube API calls in parallel (channels + active broadcasts + UULV live replays)
+          const [channelStats, activeBroadcasts, liveReplays] = await Promise.all([
+            ytApi.getChannelStats(accessToken, ch.channelId),
+            ytApi.listActiveBroadcasts(accessToken).catch(() => []),
+            ytApi.listLiveReplays(accessToken, ch.channelId, 20).catch(() => []),
+          ]);
           const active = activeBroadcasts[0] ?? null;
 
-          let liveDetails: {
-            concurrentViewers: number | null;
-            likes: number;
-            comments: number;
-            views: number;
-            actualStartTime: string | null;
-          } | null = null;
-
-          if (active?.broadcastId) {
-            await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'videos.list' });
-            const [d] = await ytApi.getVideoDetails(accessToken, [active.broadcastId]).catch(() => []);
-            if (d) {
-              liveDetails = {
-                concurrentViewers: d.concurrentViewers ?? null,
-                likes: d.likes,
-                comments: d.comments,
-                views: d.views,
-                actualStartTime: d.actualStartTime ?? active.actualStartTime ?? null,
-              };
-            }
+          // Batch live video details + past live replays into ONE single videos.list call (1 unit total!)
+          const batchIds = Array.from(
+            new Set([
+              ...(active?.broadcastId ? [active.broadcastId] : []),
+              ...liveReplays.map((v) => v.id),
+            ])
+          );
+          let videoDetailsMap = new Map<string, Awaited<ReturnType<YouTubeApiClient['getVideoDetails']>>[number]>();
+          if (batchIds.length > 0) {
+            const details = await ytApi.getVideoDetails(accessToken, batchIds).catch(() => []);
+            videoDetailsMap = new Map(details.map((d) => [d.id, d]));
           }
 
-          let pastStreams: Array<{
-            id: string;
-            title: string;
-            thumbnailUrl: string | null;
-            publishedAt: string | null;
-            views: number;
-            likes: number;
-            comments: number;
-            duration: string | null;
-          }> = [];
+          const unitsUsed = 3 + (batchIds.length > 0 ? 1 : 0);
+          await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'channels.list', units: unitsUsed });
 
-          try {
-            await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'playlistItems.list', units: 1 });
-            const grouped = await ytApi.listCategorizedVideos(accessToken, ch.channelId, 20);
-            const liveIds = grouped.lives.map((v) => v.id);
-            if (liveIds.length > 0) {
-              await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'videos.list' });
-              const details = await ytApi.getVideoDetails(accessToken, liveIds);
-              pastStreams = details.map((d) => ({
-                id: d.id,
-                title: d.title,
-                thumbnailUrl: d.thumbnailUrl,
-                publishedAt: d.actualStartTime || d.publishedAt,
-                views: d.views,
-                likes: d.likes,
-                comments: d.comments,
-                duration: d.duration,
-              }));
-            }
-          } catch {
-            pastStreams = [];
-          }
+          const activeDetail = active?.broadcastId ? videoDetailsMap.get(active.broadcastId) : undefined;
+          const liveDetails = activeDetail
+            ? {
+                concurrentViewers: activeDetail.concurrentViewers ?? null,
+                likes: activeDetail.likes,
+                comments: activeDetail.comments,
+                views: activeDetail.views,
+                actualStartTime: activeDetail.actualStartTime ?? active?.actualStartTime ?? null,
+              }
+            : null;
+
+          const pastStreams = Array.from(videoDetailsMap.values())
+            .filter((d) => !active?.broadcastId || d.id !== active.broadcastId || liveReplays.some((r) => r.id === d.id))
+            .map((d) => ({
+              id: d.id,
+              title: d.title,
+              thumbnailUrl: d.thumbnailUrl,
+              publishedAt: d.actualStartTime || d.publishedAt,
+              views: d.views,
+              likes: d.likes,
+              comments: d.comments,
+              duration: d.duration,
+            }));
 
           return { channelStats, activeBroadcast: active, liveDetails, pastStreams };
         },
@@ -1366,19 +1352,15 @@ export function createYouTubeApiRouter(deps: {
         ttlMs: 60 * 1000,
         forceRefresh: force,
         loader: async () => {
-          await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'superChatEvents.list' });
-          const superChats = await ytApi.listSuperChatEvents(accessToken, 25);
-
-          await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'commentThreads.list' });
-          const comments = await ytApi.listRecentComments(accessToken, ch.channelId, 20).catch(() => []);
+          const [superChats, comments, active] = await Promise.all([
+            ytApi.listSuperChatEvents(accessToken, 25),
+            ytApi.listRecentComments(accessToken, ch.channelId, 20).catch(() => []),
+            ytApi.listActiveBroadcasts(accessToken).catch(() => []),
+          ]);
 
           let chatMessages: Awaited<ReturnType<YouTubeApiClient['listLiveChatMessages']>>['items'] = [];
-          let activeLiveChatId: string | null = null;
-          await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'liveBroadcasts.list' });
-          const active = await ytApi.listActiveBroadcasts(accessToken).catch(() => []);
-          if (active[0]?.liveChatId) {
-            activeLiveChatId = active[0].liveChatId;
-            await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'liveChatMessages.list' });
+          const activeLiveChatId = active[0]?.liveChatId ?? null;
+          if (activeLiveChatId) {
             const chat = await ytApi.listLiveChatMessages(accessToken, activeLiveChatId).catch(() => ({
               items: [],
               nextPageToken: null,
@@ -1386,6 +1368,12 @@ export function createYouTubeApiRouter(deps: {
             }));
             chatMessages = chat.items.slice(-30).reverse();
           }
+          await consumeQuotaOrThrow({
+            store,
+            channelId: ch.id,
+            endpoint: 'superChatEvents.list',
+            units: 3 + (activeLiveChatId ? 1 : 0),
+          });
           return { superChats, comments, chatMessages, activeLiveChatId };
         },
       });

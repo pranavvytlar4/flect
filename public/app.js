@@ -519,7 +519,7 @@ function switchView(view) {
   if (view === 'ytlive' && state.authenticated) {
     void (async () => {
       try {
-        const mod = await import('/yt-tools.js?v=9');
+        const mod = await import('/yt-tools.js?v=10');
         if (typeof mod.initYouTubeToolView === 'function') {
           await mod.initYouTubeToolView('ytlive', {
             ytChannels: state.ytChannels || [],
@@ -1096,7 +1096,14 @@ async function loadDashboard(silent = false) {
           ? state.accounts[0].id
           : null;
 
-    if (targetAccId) {
+    if (state.platform === 'youtube') {
+      // Skip Instagram account/rules/logs fetch while inside YouTube workspace for instant loads
+      if (state.activeView === 'analytics') {
+        void loadAnalytics(state.analyticsDays || 14);
+      } else if (state.activeView === 'audience') {
+        void loadAudienceInsights(state.analyticsDays || 14);
+      }
+    } else if (targetAccId) {
       state.selectedAccountId = targetAccId;
       const tasks = [selectAccount(targetAccId)];
       if (state.activeView === 'content') {

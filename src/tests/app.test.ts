@@ -2189,13 +2189,21 @@ describe('YouTube Live Studio (Streamlabs-style stats, events, control & OBS ove
       }
       if (url.includes('/youtube/v3/videos?part=')) {
         return new Response(JSON.stringify({
-          items: [{
-            id: 'bc_live',
-            snippet: { title: 'GTA RP Night', description: '', categoryId: '20', publishedAt: new Date().toISOString() },
-            statistics: { viewCount: '520', likeCount: '45', commentCount: '12' },
-            contentDetails: { duration: 'PT1H15M' },
-            liveStreamingDetails: { concurrentViewers: '77', actualStartTime: new Date().toISOString() },
-          }],
+          items: [
+            {
+              id: 'bc_live',
+              snippet: { title: 'GTA RP Night', description: '', categoryId: '20', publishedAt: new Date().toISOString() },
+              statistics: { viewCount: '520', likeCount: '45', commentCount: '12' },
+              contentDetails: { duration: 'PT1H15M' },
+              liveStreamingDetails: { concurrentViewers: '77', actualStartTime: new Date().toISOString() },
+            },
+            {
+              id: 'bc_past',
+              snippet: { title: 'Past Stream', description: '', categoryId: '20', publishedAt: new Date().toISOString() },
+              statistics: { viewCount: '1200', likeCount: '95', commentCount: '34' },
+              contentDetails: { duration: 'PT2H05M' },
+            },
+          ],
         }), { status: 200, headers: { 'Content-Type': 'application/json' } });
       }
       if (url.includes('/youtube/v3/superChatEvents')) {
