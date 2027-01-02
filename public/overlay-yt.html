@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FLECT YouTube Live Overlay</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { background: transparent; font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif; color: #fff; overflow: hidden; }
+    .wrap { padding: 10px; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 10px;
+      background: rgba(14, 14, 18, 0.86); border: 1px solid rgba(255, 106, 0, 0.55);
+      border-radius: 999px; padding: 10px 18px; backdrop-filter: blur(8px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+    .dot { width: 10px; height: 10px; border-radius: 999px; background: #6b7280; }
+    .dot.live { background: #ef4444; box-shadow: 0 0 12px #ef4444; animation: pulse 1.4s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+    .num { font-size: 1.3rem; font-weight: 800; color: #ff8c2e; }
+    .lbl { font-size: 0.9rem; font-weight: 600; color: #e5e7eb; }
+    .goal {
+      max-width: 440px; background: rgba(14, 14, 18, 0.86);
+      border: 1px solid rgba(255, 106, 0, 0.45); border-radius: 16px; padding: 12px 16px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+    .goal-top { display: flex; justify-content: space-between; font-size: 0.86rem; font-weight: 700; margin-bottom: 8px; }
+    .bar { height: 16px; background: rgba(255,255,255,0.12); border-radius: 999px; overflow: hidden; }
+    .fill { height: 100%; background: linear-gradient(90deg, #ff6a00, #ff9d42); border-radius: 999px; transition: width 0.5s ease; }
+    .sc-list { display: flex; flex-direction: column; gap: 8px; max-width: 380px; }
+    .sc-item {
+      background: rgba(14, 14, 18, 0.88); border-left: 4px solid #ff6a00;
+      border-radius: 10px; padding: 9px 12px; box-shadow: 0 6px 18px rgba(0,0,0,0.3);
+    }
+    .sc-head { display: flex; justify-content: space-between; font-size: 0.84rem; font-weight: 700; }
+    .sc-amt { color: #ff8c2e; }
+    .sc-msg { font-size: 0.78rem; color: #e5e7eb; margin-top: 3px; }
+  </style>
+</head>
+<body>
+  <div class="wrap" id="out"></div>
+  <script>
+    const qs = new URLSearchParams(location.search);
+    const channel = qs.get('channel') || '';
+    const widget = qs.get('widget') || 'viewers';
+    const goal = Number(qs.get('goal') || '1000');
+    const sig = qs.get('sig') || '';
+    const esc = (v) => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+    async function load() {
+      try {
+        const res = await fetch(`/api/public/yt-overlay?channel=${encodeURIComponent(channel)}&widget=${encodeURIComponent(widget)}&goal=${encodeURIComponent(goal)}&sig=${encodeURIComponent(sig)}`);
+        if (!res.ok) return;
+        const d = await res.json();
+        const out = document.getElementById('out');
+        if (widget === 'subgoal') {
+          const subs = Number(d.subscriberCount || 0);
+          const pct = Math.min(100, Math.round((subs / Math.max(1, d.goal || goal)) * 100));
+          out.innerHTML = `<div class="goal"><div class="goal-top"><span>Subscriber Goal</span><span>${d.hidden ? 'Hidden' : `${subs.toLocaleString()} / ${(d.goal || goal).toLocaleString()} (${pct}%)`}</span></div><div class="bar"><div class="fill" style="width:${pct}%"></div></div></div>`;
+        } else if (widget === 'superchats') {
+          const list = d.superChats || [];
+          out.innerHTML = list.length
+            ? `<div class="sc-list">${list.slice(0, 4).map((s) => `<div class="sc-item"><div class="sc-head"><span>${esc(s.name)}</span><span class="sc-amt">${esc(s.amount)}</span></div>${s.text ? `<div class="sc-msg">${esc(s.text)}</div>` : ''}</div>`).join('')}</div>`
+            : `<div class="pill"><span class="lbl">No Super Chats yet</span></div>`;
+        } else {
+          out.innerHTML = `<div class="pill"><span class="dot ${d.isLive ? 'live' : ''}"></span><span class="lbl">${d.isLive ? 'LIVE' : 'OFFLINE'}</span><span class="num">${d.isLive ? Number(d.concurrentViewers || 0).toLocaleString() : '—'}</span><span class="lbl">${d.isLive ? 'watching' : esc(d.title || '')}</span></div>`;
+        }
+      } catch {}
+    }
+    load();
+    setInterval(load, 45000);
+  </script>
+</body>
+</html>

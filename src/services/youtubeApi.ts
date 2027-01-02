@@ -67,14 +67,46 @@ export interface YouTubeVideoDetails {
   views: number;
   likes: number;
   comments: number;
+  concurrentViewers?: number | null;
+  actualStartTime?: string | null;
+  actualEndTime?: string | null;
+  activeLiveChatId?: string | null;
   rawSnippet: Record<string, unknown>;
+}
+
+export interface YouTubeChannelStats {
+  channelId: string;
+  title: string;
+  handle: string | null;
+  thumbnailUrl: string | null;
+  subscriberCount: number | null;
+  hiddenSubscriberCount: boolean;
+  viewCount: number;
+  videoCount: number;
+}
+
+export interface YouTubeSuperChatItem {
+  id: string;
+  supporterName: string;
+  supporterAvatarUrl: string | null;
+  displayString: string;
+  amountMicros: number;
+  currency: string;
+  commentText: string;
+  createdAt: string;
+  messageType: number;
 }
 
 export interface YouTubeActiveBroadcast {
   broadcastId: string;
   title: string;
+  description?: string;
   liveChatId: string | null;
   lifeCycleStatus: string;
+  privacyStatus?: string | null;
+  scheduledStartTime?: string | null;
+  actualStartTime?: string | null;
+  thumbnailUrl?: string | null;
 }
 
 export interface YouTubeLiveChatMessageItem {
@@ -562,7 +594,7 @@ export class YouTubeApiClient {
     for (let i = 0; i < cleanIds.length; i += 50) {
       const chunk = cleanIds.slice(i, i + 50);
       const qs = new URLSearchParams({
-        part: 'snippet,statistics,status,processingDetails,contentDetails',
+        part: 'snippet,statistics,status,processingDetails,contentDetails,liveStreamingDetails',
         id: chunk.join(','),
       });
       const data = await this.requestJson<{
@@ -573,6 +605,12 @@ export class YouTubeApiClient {
           status?: { privacyStatus?: string };
           processingDetails?: { processingStatus?: string };
           contentDetails?: { duration?: string };
+          liveStreamingDetails?: {
+            concurrentViewers?: string;
+            actualStartTime?: string;
+            actualEndTime?: string;
+            activeLiveChatId?: string;
+          };
         }>;
       }>(`https://www.googleapis.com/youtube/v3/videos?${qs.toString()}`, {
         method: 'GET',
@@ -606,6 +644,13 @@ export class YouTubeApiClient {
           views: Number(item.statistics?.viewCount ?? 0) || 0,
           likes: Number(item.statistics?.likeCount ?? 0) || 0,
           comments: Number(item.statistics?.commentCount ?? 0) || 0,
+          concurrentViewers:
+            item.liveStreamingDetails?.concurrentViewers !== undefined
+              ? Number(item.liveStreamingDetails.concurrentViewers)
+              : null,
+          actualStartTime: item.liveStreamingDetails?.actualStartTime ?? null,
+          actualEndTime: item.liveStreamingDetails?.actualEndTime ?? null,
+          activeLiveChatId: item.liveStreamingDetails?.activeLiveChatId ?? null,
           rawSnippet: { ...snip },
         });
       }
@@ -749,8 +794,19 @@ export class YouTubeApiClient {
     const data = await this.requestJson<{
       items?: Array<{
         id?: string;
-        snippet?: { title?: string; liveChatId?: string };
-        status?: { lifeCycleStatus?: string };
+        snippet?: {
+          title?: string;
+          description?: string;
+          liveChatId?: string;
+          scheduledStartTime?: string;
+          actualStartTime?: string;
+          thumbnails?: {
+            high?: { url?: string };
+            medium?: { url?: string };
+            default?: { url?: string };
+          };
+        };
+        status?: { lifeCycleStatus?: string; privacyStatus?: string };
       }>;
     }>(`https://www.googleapis.com/youtube/v3/liveBroadcasts?${qs.toString()}`, {
       method: 'GET',
@@ -761,9 +817,209 @@ export class YouTubeApiClient {
       .map((it) => ({
         broadcastId: it.id!,
         title: it.snippet?.title || it.id!,
+        description: it.snippet?.description ?? '',
         liveChatId: it.snippet?.liveChatId ?? null,
         lifeCycleStatus: it.status?.lifeCycleStatus || 'live',
+        privacyStatus: it.status?.privacyStatus ?? null,
+        scheduledStartTime: it.snippet?.scheduledStartTime ?? null,
+        actualStartTime: it.snippet?.actualStartTime ?? null,
+        thumbnailUrl:
+          it.snippet?.thumbnails?.high?.url ||
+          it.snippet?.thumbnails?.medium?.url ||
+          it.snippet?.thumbnails?.default?.url ||
+          null,
       }));
+  }
+
+  async getChannelStats(accessToken: string, channelId: string): Promise<YouTubeChannelStats | null> {
+    const qs = new URLSearchParams({
+      part: 'snippet,statistics',
+      id: channelId,
+    });
+    const data = await this.requestJson<{
+      items?: Array<{
+        id?: string;
+        snippet?: {
+          title?: string;
+          customUrl?: string;
+          thumbnails?: {
+            medium?: { url?: string };
+            high?: { url?: string };
+            default?: { url?: string };
+          };
+        };
+        statistics?: {
+          subscriberCount?: string;
+          hiddenSubscriberCount?: boolean;
+          viewCount?: string;
+          videoCount?: string;
+        };
+      }>;
+    }>(`https://www.googleapis.com/youtube/v3/channels?${qs.toString()}`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    const ch = data.items?.[0];
+    if (!ch?.id) return null;
+    const hidden = Boolean(ch.statistics?.hiddenSubscriberCount);
+    return {
+      channelId: ch.id,
+      title: ch.snippet?.title || ch.id,
+      handle: ch.snippet?.customUrl ?? null,
+      thumbnailUrl:
+        ch.snippet?.thumbnails?.medium?.url ||
+        ch.snippet?.thumbnails?.high?.url ||
+        ch.snippet?.thumbnails?.default?.url ||
+        null,
+      subscriberCount: hidden ? null : Number(ch.statistics?.subscriberCount ?? 0) || 0,
+      hiddenSubscriberCount: hidden,
+      viewCount: Number(ch.statistics?.viewCount ?? 0) || 0,
+      videoCount: Number(ch.statistics?.videoCount ?? 0) || 0,
+    };
+  }
+
+  async listSuperChatEvents(accessToken: string, maxResults = 25): Promise<YouTubeSuperChatItem[]> {
+    const qs = new URLSearchParams({
+      part: 'snippet',
+      maxResults: String(Math.min(Math.max(maxResults, 1), 50)),
+    });
+    try {
+      const data = await this.requestJson<{
+        items?: Array<{
+          id?: string;
+          snippet?: {
+            createdAt?: string;
+            amountMicros?: string;
+            currency?: string;
+            displayString?: string;
+            commentText?: string;
+            messageType?: number;
+            supporterDetails?: {
+              displayName?: string;
+              profileImageUrl?: string;
+            };
+          };
+        }>;
+      }>(`https://www.googleapis.com/youtube/v3/superChatEvents?${qs.toString()}`, {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      return (data.items ?? [])
+        .filter((it) => Boolean(it.id && it.snippet))
+        .map((it) => ({
+          id: it.id!,
+          supporterName: it.snippet?.supporterDetails?.displayName || 'Supporter',
+          supporterAvatarUrl: it.snippet?.supporterDetails?.profileImageUrl ?? null,
+          displayString: it.snippet?.displayString || '',
+          amountMicros: Number(it.snippet?.amountMicros ?? 0) || 0,
+          currency: it.snippet?.currency || 'USD',
+          commentText: it.snippet?.commentText || '',
+          createdAt: it.snippet?.createdAt || new Date().toISOString(),
+          messageType: Number(it.snippet?.messageType ?? 1) || 1,
+        }));
+    } catch (err) {
+      // Channels without Super Chat / monetization return 403 or 400
+      if (err instanceof YouTubeApiError && (err.status === 403 || err.status === 404 || err.status === 400)) {
+        return [];
+      }
+      throw err;
+    }
+  }
+
+  async updateLiveBroadcast(
+    accessToken: string,
+    broadcastId: string,
+    updates: { title: string; description: string }
+  ): Promise<{ id: string; title: string; description: string }> {
+    const getQs = new URLSearchParams({ part: 'snippet', id: broadcastId });
+    const existing = await this.requestJson<{
+      items?: Array<{ id?: string; snippet?: Record<string, unknown> }>;
+    }>(`https://www.googleapis.com/youtube/v3/liveBroadcasts?${getQs.toString()}`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    const current = existing.items?.[0]?.snippet;
+    if (!current) {
+      throw new YouTubeApiError('Active broadcast not found.', 404);
+    }
+    const nextSnippet: Record<string, unknown> = {
+      ...current,
+      title: updates.title.slice(0, 100),
+      description: updates.description.slice(0, 5000),
+    };
+    delete nextSnippet.publishedAt;
+    delete nextSnippet.channelId;
+    delete nextSnippet.thumbnails;
+    delete nextSnippet.isDefaultBroadcast;
+    delete nextSnippet.liveChatId;
+    const saved = await this.requestJson<{ id?: string; snippet?: { title?: string; description?: string } }>(
+      'https://www.googleapis.com/youtube/v3/liveBroadcasts?part=snippet',
+      {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ id: broadcastId, snippet: nextSnippet }),
+      }
+    );
+    return {
+      id: saved.id ?? broadcastId,
+      title: saved.snippet?.title ?? updates.title,
+      description: saved.snippet?.description ?? updates.description,
+    };
+  }
+
+  async transitionLiveBroadcast(
+    accessToken: string,
+    broadcastId: string,
+    broadcastStatus: 'testing' | 'live' | 'complete'
+  ): Promise<{ id: string; lifeCycleStatus: string }> {
+    const qs = new URLSearchParams({
+      part: 'status',
+      id: broadcastId,
+      broadcastStatus,
+    });
+    const data = await this.requestJson<{ id?: string; status?: { lifeCycleStatus?: string } }>(
+      `https://www.googleapis.com/youtube/v3/liveBroadcasts/transition?${qs.toString()}`,
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${accessToken}` },
+      }
+    );
+    return {
+      id: data.id ?? broadcastId,
+      lifeCycleStatus: data.status?.lifeCycleStatus ?? broadcastStatus,
+    };
+  }
+
+  async banLiveChatUser(
+    accessToken: string,
+    liveChatId: string,
+    bannedChannelId: string,
+    banType: 'temporary' | 'permanent' = 'temporary',
+    banDurationSeconds = 300
+  ): Promise<{ id: string }> {
+    const snippet: Record<string, unknown> = {
+      liveChatId,
+      type: banType,
+      bannedUserDetails: { channelId: bannedChannelId },
+    };
+    if (banType === 'temporary') {
+      snippet.banDurationSeconds = String(Math.min(Math.max(Math.floor(banDurationSeconds), 10), 86400));
+    }
+    const data = await this.requestJson<{ id?: string }>(
+      'https://www.googleapis.com/youtube/v3/liveChat/bans?part=snippet',
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ snippet }),
+      }
+    );
+    return { id: data.id ?? '' };
   }
 
   async listLiveChatMessages(

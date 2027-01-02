@@ -2146,3 +2146,157 @@ describe('YouTube pro features (1-6) & quota guard', () => {
     }
   });
 });
+
+describe('YouTube Live Studio (Streamlabs-style stats, events, control & OBS overlays)', () => {
+  it('returns stats/events, updates & transitions broadcasts, guards self-ban, and signs OBS overlays', async () => {
+    const fakeFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      const method = (init?.method || 'GET').toUpperCase();
+
+      if (url.includes('/youtube/v3/channels?part=snippet%2Cstatistics')) {
+        return new Response(JSON.stringify({
+          items: [{
+            id: 'UC_LIVE',
+            snippet: { title: 'Pranav Live', customUrl: '@pranavlive' },
+            statistics: { subscriberCount: '2500', hiddenSubscriberCount: false, viewCount: '150000', videoCount: '42' },
+          }],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (url.includes('/youtube/v3/liveBroadcasts/transition')) {
+        return new Response(JSON.stringify({ id: 'bc_live', status: { lifeCycleStatus: 'complete' } }), {
+          status: 200, headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/youtube/v3/liveBroadcasts?part=snippet') && method === 'PUT') {
+        const b = JSON.parse(String(init?.body || '{}')) as { id: string; snippet: { title: string; description: string } };
+        return new Response(JSON.stringify({ id: b.id, snippet: b.snippet }), {
+          status: 200, headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/youtube/v3/liveBroadcasts?part=snippet') && method === 'GET') {
+        return new Response(JSON.stringify({
+          items: [{
+            id: 'bc_live',
+            snippet: { title: 'GTA RP Night', description: 'Live RP', liveChatId: 'chat_live', actualStartTime: new Date().toISOString() },
+            status: { lifeCycleStatus: 'live' },
+          }],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (url.includes('/youtube/v3/playlistItems')) {
+        return new Response(JSON.stringify({
+          items: [{ snippet: { title: 'Past Stream', publishedAt: new Date().toISOString(), resourceId: { videoId: 'bc_past' } } }],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (url.includes('/youtube/v3/videos?part=')) {
+        return new Response(JSON.stringify({
+          items: [{
+            id: 'bc_live',
+            snippet: { title: 'GTA RP Night', description: '', categoryId: '20', publishedAt: new Date().toISOString() },
+            statistics: { viewCount: '520', likeCount: '45', commentCount: '12' },
+            contentDetails: { duration: 'PT1H15M' },
+            liveStreamingDetails: { concurrentViewers: '77', actualStartTime: new Date().toISOString() },
+          }],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (url.includes('/youtube/v3/superChatEvents')) {
+        return new Response(JSON.stringify({
+          items: [{
+            id: 'sc_1',
+            snippet: {
+              createdAt: new Date().toISOString(),
+              amountMicros: '100000000',
+              currency: 'INR',
+              displayString: '₹100.00',
+              commentText: 'OP stream!',
+              messageType: 1,
+              supporterDetails: { displayName: 'SuperFan' },
+            },
+          }],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (url.includes('/youtube/v3/commentThreads')) {
+        return new Response(JSON.stringify({ items: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (url.includes('/youtube/v3/liveChat/messages') && method === 'GET') {
+        return new Response(JSON.stringify({
+          pollingIntervalMillis: 5000,
+          items: [{ id: 'lm1', snippet: { publishedAt: new Date().toISOString(), displayMessage: 'hi!' }, authorDetails: { channelId: 'UC_V', displayName: 'Viewer' } }],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (url.includes('/youtube/v3/liveChat/bans')) {
+        return new Response(JSON.stringify({ id: 'ban_1' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+    };
+
+    const config = makeTestConfig({ googleClientId: 'gid', googleClientSecret: 'gsec' });
+    const { app, store, encryptionKey } = createApp({ config, fetchImpl: fakeFetch });
+    await store.init();
+    const { channel } = await store.upsertYouTubeChannel({
+      channelId: 'UC_LIVE',
+      title: 'Pranav Live',
+      handle: '@pranavlive',
+      accessTokenEnc: encryptToken('yt-tok', encryptionKey),
+      refreshTokenEnc: encryptToken('yt-ref', encryptionKey),
+      tokenExpiresAt: Date.now() + 3600_000,
+    });
+    const server = app.listen(0);
+    await new Promise<void>((resolve) => server.once('listening', resolve));
+    const addr = server.address() as AddressInfo;
+    const root = `http://127.0.0.1:${addr.port}`;
+    const base = `${root}/api/youtube/channels/${channel.id}/live-studio`;
+    const hdr = { 'x-api-key': config.adminApiKey, 'Content-Type': 'application/json' };
+
+    try {
+      const stats = await (await fetch(`${base}/stats`, { headers: hdr })).json() as {
+        channelStats: { subscriberCount: number };
+        liveDetails: { concurrentViewers: number };
+        pastStreams: Array<{ id: string }>;
+      };
+      assert.equal(stats.channelStats.subscriberCount, 2500);
+      assert.equal(stats.liveDetails.concurrentViewers, 77);
+      assert.equal(stats.pastStreams.length, 1);
+
+      const ev = await (await fetch(`${base}/events`, { headers: hdr })).json() as {
+        superChats: Array<{ displayString: string }>;
+        chatMessages: Array<{ id: string }>;
+      };
+      assert.equal(ev.superChats[0].displayString, '₹100.00');
+      assert.equal(ev.chatMessages.length, 1);
+
+      const upd = await (await fetch(`${base}/broadcast/bc_live`, {
+        method: 'PUT', headers: hdr, body: JSON.stringify({ title: 'New Live Title', description: 'Updated' }),
+      })).json() as { updated: { title: string } };
+      assert.equal(upd.updated.title, 'New Live Title');
+
+      const tr = await (await fetch(`${base}/broadcast/bc_live/transition`, {
+        method: 'POST', headers: hdr, body: JSON.stringify({ status: 'complete' }),
+      })).json() as { transitioned: { lifeCycleStatus: string } };
+      assert.equal(tr.transitioned.lifeCycleStatus, 'complete');
+
+      // Blocks self-ban, allows viewer timeout
+      const selfBan = await fetch(`${base}/chat/ban`, {
+        method: 'POST', headers: hdr, body: JSON.stringify({ liveChatId: 'chat_live', authorChannelId: 'UC_LIVE' }),
+      });
+      assert.equal(selfBan.status, 400);
+      const okBan = await fetch(`${base}/chat/ban`, {
+        method: 'POST', headers: hdr, body: JSON.stringify({ liveChatId: 'chat_live', authorChannelId: 'UC_V' }),
+      });
+      assert.equal(okBan.status, 200);
+
+      // Signed OBS overlay URL rejects tampered sig & serves valid sig without cookie
+      const ov = await (await fetch(`${base}/overlays?goal=5000`, { headers: hdr })).json() as { urls: { subgoal: string; viewers: string } };
+      const u = new URL(ov.urls.subgoal);
+      const badRes = await fetch(`${root}/api/public/yt-overlay?channel=${channel.id}&widget=subgoal&goal=5000&sig=bad`);
+      assert.equal(badRes.status, 403);
+      const okRes = await fetch(`${root}/api/public/yt-overlay${u.search}`);
+      assert.equal(okRes.status, 200);
+      const okJson = await okRes.json() as { subscriberCount: number; goal: number };
+      assert.equal(okJson.subscriberCount, 2500);
+      assert.equal(okJson.goal, 5000);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await store.close();
+    }
+  });
+});

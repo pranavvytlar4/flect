@@ -1238,5 +1238,310 @@ export function createYouTubeApiRouter(deps: {
     }
   }));
 
+  // ---------- Live Studio: Streamlabs-Style Stats, Events, Control & OBS Overlays ----------
+  const signOverlay = (channelId: string, widget: string, goal: number): string =>
+    crypto
+      .createHmac('sha256', config.oauthStateSecret)
+      .update(`yt-overlay:${channelId}:${widget}:${goal}`)
+      .digest('hex');
+
+  router.get('/channels/:id/live-studio/stats', asyncHandler(async (req, res) => {
+    const ch = await store.getYouTubeChannelById(req.params.id);
+    if (!ch) {
+      res.status(404).json({ error: 'YouTube channel not found.' });
+      return;
+    }
+    const force = req.query.refresh === '1' || req.query.refresh === 'true';
+    try {
+      const accessToken = await getValidYouTubeToken({ channel: ch, store, ytApi, encryptionKey, now: Date.now() });
+      const cached = await withYouTubeCache({
+        store,
+        cacheKey: `yt:livestudio:stats:${ch.id}`,
+        channelId: ch.id,
+        ttlMs: 3 * 60 * 1000,
+        forceRefresh: force,
+        loader: async () => {
+          await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'channels.list' });
+          const channelStats = await ytApi.getChannelStats(accessToken, ch.channelId);
+
+          await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'liveBroadcasts.list' });
+          const activeBroadcasts = await ytApi.listActiveBroadcasts(accessToken).catch(() => []);
+          const active = activeBroadcasts[0] ?? null;
+
+          let liveDetails: {
+            concurrentViewers: number | null;
+            likes: number;
+            comments: number;
+            views: number;
+            actualStartTime: string | null;
+          } | null = null;
+
+          if (active?.broadcastId) {
+            await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'videos.list' });
+            const [d] = await ytApi.getVideoDetails(accessToken, [active.broadcastId]).catch(() => []);
+            if (d) {
+              liveDetails = {
+                concurrentViewers: d.concurrentViewers ?? null,
+                likes: d.likes,
+                comments: d.comments,
+                views: d.views,
+                actualStartTime: d.actualStartTime ?? active.actualStartTime ?? null,
+              };
+            }
+          }
+
+          let pastStreams: Array<{
+            id: string;
+            title: string;
+            thumbnailUrl: string | null;
+            publishedAt: string | null;
+            views: number;
+            likes: number;
+            comments: number;
+            duration: string | null;
+          }> = [];
+
+          try {
+            await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'playlistItems.list', units: 1 });
+            const grouped = await ytApi.listCategorizedVideos(accessToken, ch.channelId, 20);
+            const liveIds = grouped.lives.map((v) => v.id);
+            if (liveIds.length > 0) {
+              await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'videos.list' });
+              const details = await ytApi.getVideoDetails(accessToken, liveIds);
+              pastStreams = details.map((d) => ({
+                id: d.id,
+                title: d.title,
+                thumbnailUrl: d.thumbnailUrl,
+                publishedAt: d.actualStartTime || d.publishedAt,
+                views: d.views,
+                likes: d.likes,
+                comments: d.comments,
+                duration: d.duration,
+              }));
+            }
+          } catch {
+            pastStreams = [];
+          }
+
+          return { channelStats, activeBroadcast: active, liveDetails, pastStreams };
+        },
+      });
+      const quota = await getQuotaSummary({ store, channelId: ch.id });
+      res.json({ ...cached.data, cached: cached.fromCache, quota });
+    } catch (err) {
+      if (isQuotaApiErr(err)) {
+        await markQuotaExhaustedForToday({ store, channelId: ch.id, endpoint: 'channels.list' });
+      }
+      sendYouTubeError(res, err, 'Could not load Live Studio stats.');
+    }
+  }));
+
+  router.get('/channels/:id/live-studio/events', asyncHandler(async (req, res) => {
+    const ch = await store.getYouTubeChannelById(req.params.id);
+    if (!ch) {
+      res.status(404).json({ error: 'YouTube channel not found.' });
+      return;
+    }
+    const force = req.query.refresh === '1' || req.query.refresh === 'true';
+    try {
+      const accessToken = await getValidYouTubeToken({ channel: ch, store, ytApi, encryptionKey, now: Date.now() });
+      const cached = await withYouTubeCache({
+        store,
+        cacheKey: `yt:livestudio:events:${ch.id}`,
+        channelId: ch.id,
+        ttlMs: 60 * 1000,
+        forceRefresh: force,
+        loader: async () => {
+          await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'superChatEvents.list' });
+          const superChats = await ytApi.listSuperChatEvents(accessToken, 25);
+
+          await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'commentThreads.list' });
+          const comments = await ytApi.listRecentComments(accessToken, ch.channelId, 20).catch(() => []);
+
+          let chatMessages: Awaited<ReturnType<YouTubeApiClient['listLiveChatMessages']>>['items'] = [];
+          let activeLiveChatId: string | null = null;
+          await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'liveBroadcasts.list' });
+          const active = await ytApi.listActiveBroadcasts(accessToken).catch(() => []);
+          if (active[0]?.liveChatId) {
+            activeLiveChatId = active[0].liveChatId;
+            await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'liveChatMessages.list' });
+            const chat = await ytApi.listLiveChatMessages(accessToken, activeLiveChatId).catch(() => ({
+              items: [],
+              nextPageToken: null,
+              pollingIntervalMillis: 10000,
+            }));
+            chatMessages = chat.items.slice(-30).reverse();
+          }
+          return { superChats, comments, chatMessages, activeLiveChatId };
+        },
+      });
+      const quota = await getQuotaSummary({ store, channelId: ch.id });
+      res.json({ ...cached.data, cached: cached.fromCache, quota });
+    } catch (err) {
+      if (isQuotaApiErr(err)) {
+        await markQuotaExhaustedForToday({ store, channelId: ch.id, endpoint: 'superChatEvents.list' });
+      }
+      sendYouTubeError(res, err, 'Could not load recent live events.');
+    }
+  }));
+
+  router.put('/channels/:id/live-studio/broadcast/:broadcastId', asyncHandler(async (req, res) => {
+    const ch = await store.getYouTubeChannelById(req.params.id);
+    if (!ch) {
+      res.status(404).json({ error: 'YouTube channel not found.' });
+      return;
+    }
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const title = typeof body.title === 'string' ? body.title.trim() : '';
+    const description = typeof body.description === 'string' ? body.description : '';
+    if (!title || title.length > 100) {
+      res.status(400).json({ error: 'Stream title must be between 1 and 100 characters.' });
+      return;
+    }
+    try {
+      const accessToken = await getValidYouTubeToken({ channel: ch, store, ytApi, encryptionKey, now: Date.now() });
+      await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'liveBroadcasts.list' });
+      await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'liveBroadcasts.update' });
+      const updated = await ytApi.updateLiveBroadcast(accessToken, req.params.broadcastId, { title, description });
+      await store.setYouTubeCache(`yt:livestudio:stats:${ch.id}`, ch.id, '', 0);
+      const quota = await getQuotaSummary({ store, channelId: ch.id });
+      res.json({ updated, quota });
+    } catch (err) {
+      if (isQuotaApiErr(err)) {
+        await markQuotaExhaustedForToday({ store, channelId: ch.id, endpoint: 'liveBroadcasts.update' });
+      }
+      sendYouTubeError(res, err, 'Could not update stream details.');
+    }
+  }));
+
+  router.post('/channels/:id/live-studio/broadcast/:broadcastId/transition', asyncHandler(async (req, res) => {
+    const ch = await store.getYouTubeChannelById(req.params.id);
+    if (!ch) {
+      res.status(404).json({ error: 'YouTube channel not found.' });
+      return;
+    }
+    const status = req.body?.status;
+    if (status !== 'testing' && status !== 'live' && status !== 'complete') {
+      res.status(400).json({ error: 'Invalid broadcast status.' });
+      return;
+    }
+    try {
+      const accessToken = await getValidYouTubeToken({ channel: ch, store, ytApi, encryptionKey, now: Date.now() });
+      await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'liveBroadcasts.transition' });
+      const transitioned = await ytApi.transitionLiveBroadcast(accessToken, req.params.broadcastId, status);
+      await store.setYouTubeCache(`yt:livestudio:stats:${ch.id}`, ch.id, '', 0);
+      const quota = await getQuotaSummary({ store, channelId: ch.id });
+      res.json({ transitioned, quota });
+    } catch (err) {
+      if (isQuotaApiErr(err)) {
+        await markQuotaExhaustedForToday({ store, channelId: ch.id, endpoint: 'liveBroadcasts.transition' });
+      }
+      sendYouTubeError(res, err, 'Could not change stream status.');
+    }
+  }));
+
+  router.post('/channels/:id/live-studio/chat/send', asyncHandler(async (req, res) => {
+    const ch = await store.getYouTubeChannelById(req.params.id);
+    if (!ch) {
+      res.status(404).json({ error: 'YouTube channel not found.' });
+      return;
+    }
+    const liveChatId = typeof req.body?.liveChatId === 'string' ? req.body.liveChatId.trim() : '';
+    const messageText = typeof req.body?.messageText === 'string' ? req.body.messageText.trim() : '';
+    if (!liveChatId || !messageText) {
+      res.status(400).json({ error: 'Live chat ID and message text are required.' });
+      return;
+    }
+    try {
+      const accessToken = await getValidYouTubeToken({ channel: ch, store, ytApi, encryptionKey, now: Date.now() });
+      await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'liveChatMessages.insert' });
+      const sent = await ytApi.sendLiveChatMessage(accessToken, liveChatId, messageText.slice(0, 200));
+      await store.setYouTubeCache(`yt:livestudio:events:${ch.id}`, ch.id, '', 0);
+      const quota = await getQuotaSummary({ store, channelId: ch.id });
+      res.json({ sent, quota });
+    } catch (err) {
+      if (isQuotaApiErr(err)) {
+        await markQuotaExhaustedForToday({ store, channelId: ch.id, endpoint: 'liveChatMessages.insert' });
+      }
+      sendYouTubeError(res, err, 'Could not send chat message.');
+    }
+  }));
+
+  router.delete('/channels/:id/live-studio/chat/:messageId', asyncHandler(async (req, res) => {
+    const ch = await store.getYouTubeChannelById(req.params.id);
+    if (!ch) {
+      res.status(404).json({ error: 'YouTube channel not found.' });
+      return;
+    }
+    try {
+      const accessToken = await getValidYouTubeToken({ channel: ch, store, ytApi, encryptionKey, now: Date.now() });
+      await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'liveChatMessages.delete' });
+      await ytApi.deleteLiveChatMessage(accessToken, req.params.messageId);
+      await store.setYouTubeCache(`yt:livestudio:events:${ch.id}`, ch.id, '', 0);
+      const quota = await getQuotaSummary({ store, channelId: ch.id });
+      res.json({ deleted: true, quota });
+    } catch (err) {
+      if (isQuotaApiErr(err)) {
+        await markQuotaExhaustedForToday({ store, channelId: ch.id, endpoint: 'liveChatMessages.delete' });
+      }
+      sendYouTubeError(res, err, 'Could not delete chat message.');
+    }
+  }));
+
+  router.post('/channels/:id/live-studio/chat/ban', asyncHandler(async (req, res) => {
+    const ch = await store.getYouTubeChannelById(req.params.id);
+    if (!ch) {
+      res.status(404).json({ error: 'YouTube channel not found.' });
+      return;
+    }
+    const liveChatId = typeof req.body?.liveChatId === 'string' ? req.body.liveChatId.trim() : '';
+    const authorChannelId = typeof req.body?.authorChannelId === 'string' ? req.body.authorChannelId.trim() : '';
+    const banType = req.body?.banType === 'permanent' ? 'permanent' : 'temporary';
+    if (!liveChatId || !authorChannelId) {
+      res.status(400).json({ error: 'Live chat ID and user channel ID are required.' });
+      return;
+    }
+    if (authorChannelId === ch.channelId) {
+      res.status(400).json({ error: 'You cannot ban your own channel.' });
+      return;
+    }
+    try {
+      const accessToken = await getValidYouTubeToken({ channel: ch, store, ytApi, encryptionKey, now: Date.now() });
+      await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'liveChatBans.insert' });
+      const ban = await ytApi.banLiveChatUser(accessToken, liveChatId, authorChannelId, banType, 300);
+      const quota = await getQuotaSummary({ store, channelId: ch.id });
+      res.json({ banned: true, ban, quota });
+    } catch (err) {
+      if (isQuotaApiErr(err)) {
+        await markQuotaExhaustedForToday({ store, channelId: ch.id, endpoint: 'liveChatBans.insert' });
+      }
+      sendYouTubeError(res, err, 'Could not ban user.');
+    }
+  }));
+
+  router.get('/channels/:id/live-studio/overlays', asyncHandler(async (req, res) => {
+    const goalRaw = Number(req.query.goal ?? 1000);
+    const goal = Number.isFinite(goalRaw) ? Math.min(Math.max(Math.floor(goalRaw), 10), 100_000_000) : 1000;
+    const base = `${config.publicBaseUrl}/overlay-yt.html`;
+    const mk = (widget: 'subgoal' | 'viewers' | 'superchats') => {
+      const sig = signOverlay(req.params.id, widget, goal);
+      const qs = new URLSearchParams({
+        channel: req.params.id,
+        widget,
+        goal: String(goal),
+        sig,
+      });
+      return `${base}?${qs.toString()}`;
+    };
+    res.json({
+      goal,
+      urls: {
+        subgoal: mk('subgoal'),
+        viewers: mk('viewers'),
+        superchats: mk('superchats'),
+      },
+    });
+  }));
+
   return router;
 }

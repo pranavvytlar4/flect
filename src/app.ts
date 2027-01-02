@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import express, { type Express, type Request, type Response } from 'express';
 import path from 'node:path';
 import {
@@ -14,7 +15,8 @@ import {
   type FrameAnalysis,
 } from './services/thumbnailAgent';
 import type { AppConfig } from './config';
-import { parseCookies, parseEncryptionKey, verifySessionToken } from './crypto';
+import { parseCookies, parseEncryptionKey, timingSafeStringEqual, verifySessionToken } from './crypto';
+import { consumeQuotaOrThrow, withYouTubeCache } from './services/youtubeQuota';
 import { getValidAccountToken } from './services/tokenRefresher';
 import { getValidYouTubeToken } from './services/youtubePoller';
 import { createStore, type AutomationStore } from './db';
@@ -599,6 +601,68 @@ export function createApp(options: {
         return;
       }
       res.status(502).json({ error: 'Thumbnail generation failed. Please try again.' });
+    }
+  });
+
+  // Signed read-only OBS Browser Source overlay data endpoint (zero login cookies, zero write access)
+  app.get('/api/public/yt-overlay', async (req: Request, res: Response) => {
+    const channelId = typeof req.query.channel === 'string' ? req.query.channel.trim() : '';
+    const widget = typeof req.query.widget === 'string' ? req.query.widget.trim() : 'viewers';
+    const sig = typeof req.query.sig === 'string' ? req.query.sig.trim() : '';
+    const goalRaw = Number(req.query.goal ?? 1000);
+    const goal = Number.isFinite(goalRaw) ? Math.min(Math.max(Math.floor(goalRaw), 10), 100_000_000) : 1000;
+    if (!channelId || !['subgoal', 'viewers', 'superchats'].includes(widget) || !sig) {
+      res.status(400).json({ error: 'Invalid overlay parameters.' });
+      return;
+    }
+    const expected = crypto
+      .createHmac('sha256', config.oauthStateSecret)
+      .update(`yt-overlay:${channelId}:${widget}:${goal}`)
+      .digest('hex');
+    if (!timingSafeStringEqual(sig, expected)) {
+      res.status(403).json({ error: 'Invalid overlay signature.' });
+      return;
+    }
+    try {
+      const ch = await store.getYouTubeChannelById(channelId);
+      if (!ch) {
+        res.status(404).json({ error: 'Channel not found.' });
+        return;
+      }
+      const accessToken = await getValidYouTubeToken({ channel: ch, store, ytApi, encryptionKey, now: Date.now() });
+      const data = await withYouTubeCache({
+        store,
+        cacheKey: `yt:overlay:${ch.id}:${widget}`,
+        channelId: ch.id,
+        ttlMs: 45 * 1000,
+        loader: async () => {
+          if (widget === 'subgoal') {
+            await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'channels.list', isBackground: true });
+            const st = await ytApi.getChannelStats(accessToken, ch.channelId);
+            return { title: st?.title || ch.title, subscriberCount: st?.subscriberCount ?? 0, hidden: Boolean(st?.hiddenSubscriberCount) };
+          }
+          if (widget === 'superchats') {
+            await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'superChatEvents.list', isBackground: true });
+            const items = await ytApi.listSuperChatEvents(accessToken, 6);
+            return { title: ch.title, superChats: items.map((s) => ({ name: s.supporterName, amount: s.displayString, text: s.commentText, createdAt: s.createdAt })) };
+          }
+          await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'liveBroadcasts.list', isBackground: true });
+          const active = await ytApi.listActiveBroadcasts(accessToken).catch(() => []);
+          let viewers = 0;
+          let streamTitle = '';
+          if (active[0]?.broadcastId) {
+            streamTitle = active[0].title;
+            await consumeQuotaOrThrow({ store, channelId: ch.id, endpoint: 'videos.list', isBackground: true });
+            const [d] = await ytApi.getVideoDetails(accessToken, [active[0].broadcastId]).catch(() => []);
+            viewers = d?.concurrentViewers ?? 0;
+          }
+          return { title: ch.title, isLive: Boolean(active[0]), streamTitle, concurrentViewers: viewers };
+        },
+      });
+      res.setHeader('Cache-Control', 'public, max-age=30');
+      res.json({ widget, goal, ...data.data });
+    } catch {
+      res.status(503).json({ error: 'Overlay temporarily unavailable.' });
     }
   });
 

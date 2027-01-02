@@ -12,7 +12,7 @@ const VIEW_TITLES = {
   youtube: 'YouTube',
   ytcontent: 'My Content',
   ytlogs: 'YouTube Logs',
-  ytlive: 'Live Chat Bot',
+  ytlive: 'Live Studio',
   thumbnails: 'Thumbnail Studio',
   settings: 'Settings',
 };
@@ -519,7 +519,7 @@ function switchView(view) {
   if (view === 'ytlive' && state.authenticated) {
     void (async () => {
       try {
-        const mod = await import('/yt-tools.js?v=6');
+        const mod = await import('/yt-tools.js?v=7');
         if (typeof mod.initYouTubeToolView === 'function') {
           await mod.initYouTubeToolView('ytlive', {
             ytChannels: state.ytChannels || [],
