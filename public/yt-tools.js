@@ -100,9 +100,6 @@ async function loadLiveBotView() {
 
   root.innerHTML = `
     <div class="yt-quota-banner bento-card"></div>
-    <div class="yt-tool-note">
-      <strong>Persistent worker required for full streams:</strong> Serverless functions cannot stay open for hours. Run <code>.\\worker\\start-local.ps1</code> ($0/mo while streaming) or deploy <code>worker/Dockerfile</code> to Oracle Always Free ($0/mo), Fly.io (~$2.20/mo), Railway ($5/mo min), or Render ($7/mo).
-    </div>
     <div class="yt-tool-grid">
       <article class="bento-card stack" style="gap:12px;">
         <div class="row" style="justify-content:space-between;align-items:center;">
@@ -185,7 +182,7 @@ async function loadLiveBotView() {
   el('ytLiveStartBtn')?.addEventListener('click', async () => {
     try {
       await apiJson(`/api/youtube/channels/${encodeURIComponent(state.channelId)}/live-bot/sessions/start`, { method: 'POST' });
-      notify('Live Chat Bot session started! Run the worker script for continuous replies.');
+      notify('Live Chat Bot session started!');
       void loadLiveBotView();
     } catch (err) { notify(err.message, 'bad'); }
   });
