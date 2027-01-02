@@ -12,11 +12,6 @@ const VIEW_TITLES = {
   youtube: 'YouTube',
   ytcontent: 'My Content',
   ytlogs: 'YouTube Logs',
-  ytthumb: 'Set Thumbnail',
-  ytmod: 'Comment Moderation',
-  ytopt: 'Title & Tags AI',
-  ytfirst: 'Auto First Comment',
-  ytgrowth: 'Growth Alerts',
   ytlive: 'Live Chat Bot',
   thumbnails: 'Thumbnail Studio',
   settings: 'Settings',
@@ -521,30 +516,25 @@ function switchView(view) {
   if (view === 'ytcontent' && state.authenticated) {
     void loadYtContentGallery(false);
   }
-  if (['ytthumb', 'ytmod', 'ytopt', 'ytfirst', 'ytgrowth', 'ytlive'].includes(view) && state.authenticated) {
+  if (view === 'ytlive' && state.authenticated) {
     void (async () => {
       try {
-        const mod = await import('/yt-tools.js?v=4');
+        const mod = await import('/yt-tools.js?v=5');
         if (typeof mod.initYouTubeToolView === 'function') {
-          const chId = state.ytChannels?.[0]?.id || '';
-          const cachedVids = chId && state.ytVideosCache?.[chId] ? state.ytVideosCache[chId] : [];
-          await mod.initYouTubeToolView(view, {
+          await mod.initYouTubeToolView('ytlive', {
             ytChannels: state.ytChannels || [],
-            ytVideos: cachedVids,
-            prefillDataUrl: view === 'ytthumb' ? (window.__flectPendingThumbDataUrl || '') : '',
           });
-          if (view === 'ytthumb') window.__flectPendingThumbDataUrl = '';
         }
       } catch (err) {
-        console.error('Failed to load YouTube tools:', err);
-        toast('Could not load YouTube tool.', 'bad');
+        console.error('Failed to load Live Chat Bot:', err);
+        toast('Could not load Live Chat Bot.', 'bad');
       }
     })();
   }
   if (view === 'thumbnails') {
     void (async () => {
       try {
-        const mod = await import('/thumbnail-gen.js?v=14');
+        const mod = await import('/thumbnail-gen.js?v=15');
         if (typeof mod.initThumbnailGenerator === 'function') {
           await mod.initThumbnailGenerator({
             platform: state.platform,
@@ -1094,8 +1084,8 @@ async function loadDashboard(silent = false) {
       void loadYtContentGallery(false);
     } else if (state.activeView === 'ytlogs') {
       void loadYtLogsView();
-    } else if (['ytthumb', 'ytmod', 'ytopt', 'ytfirst', 'ytgrowth', 'ytlive'].includes(state.activeView)) {
-      switchView(state.activeView);
+    } else if (state.activeView === 'ytlive') {
+      switchView('ytlive');
     }
 
     renderAccountsSidebar();
@@ -2833,13 +2823,6 @@ document.getElementById('sbContentToggle')?.addEventListener('click', (e) => {
 document.getElementById('sbYtContentToggle')?.addEventListener('click', (e) => {
   const btn = e.currentTarget;
   const sub = document.getElementById('sbYtContentSub');
-  const next = btn.getAttribute('aria-expanded') !== 'true';
-  btn.setAttribute('aria-expanded', String(next));
-  sub?.classList.toggle('hidden', !next);
-});
-document.getElementById('sbYtToolsToggle')?.addEventListener('click', (e) => {
-  const btn = e.currentTarget;
-  const sub = document.getElementById('sbYtToolsSub');
   const next = btn.getAttribute('aria-expanded') !== 'true';
   btn.setAttribute('aria-expanded', String(next));
   sub?.classList.toggle('hidden', !next);
