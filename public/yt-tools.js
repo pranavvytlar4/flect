@@ -10,6 +10,7 @@
 
 const state = {
   channelId: '',
+  ytChannelId: '',
   channelTitle: '',
   tab: 'stats',
   eventFilter: 'all',
@@ -279,7 +280,7 @@ async function renderStatsTab(force = false) {
         </div>
         <div class="ls-studio-note">
           <span>Watch time, peak retention &amp; ad revenue are shown directly in YouTube Studio.</span>
-          <a href="https://studio.youtube.com" target="_blank" rel="noopener">Open YouTube Studio &#8599;</a>
+          <a href="${state.ytChannelId ? `https://studio.youtube.com/channel/${encodeURIComponent(state.ytChannelId)}/analytics/tab-overview` : 'https://studio.youtube.com'}" target="_blank" rel="noopener">Open YouTube Studio &#8599;</a>
         </div>
       </article>
     </div>
@@ -438,7 +439,7 @@ async function renderControlTab(force = false) {
         <h3>You&rsquo;re not live right now</h3>
         <p class="muted">Start a live stream in YouTube Studio (or OBS), then come back here and click Refresh to edit your title, end the stream, reply in chat, or remove spam.</p>
         <div class="row" style="gap:10px;justify-content:center;flex-wrap:wrap;margin-top:8px;">
-          <a href="https://studio.youtube.com/channel/live_streaming" target="_blank" rel="noopener" class="btn-primary" style="text-decoration:none;padding:9px 18px;border-radius:10px;">Open YouTube Live &#8599;</a>
+          <a href="${state.ytChannelId ? `https://studio.youtube.com/channel/${encodeURIComponent(state.ytChannelId)}/livestreaming` : 'https://www.youtube.com/live_dashboard'}" target="_blank" rel="noopener" class="btn-primary" style="text-decoration:none;padding:9px 18px;border-radius:10px;">Open YouTube Live &#8599;</a>
           <button type="button" class="btn-ghost" id="lsCheckLiveBtn">Check Again</button>
         </div>
       </article>
@@ -788,6 +789,7 @@ export async function initYouTubeToolView(_view, ctx = {}) {
     state.overlays = null;
   }
   state.channelId = ch?.id || '';
+  state.ytChannelId = ch?.channelId || '';
   state.channelTitle = ch?.title || '';
   await renderCurrentTab(false);
 }
